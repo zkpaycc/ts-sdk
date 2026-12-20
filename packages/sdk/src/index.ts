@@ -1,10 +1,10 @@
-import { FAMILY_EVM } from '@zkpay/family-evm';
+import { eip155Adapter } from '@zkpay/family-evm';
 import { FAMILY_SOLANA } from '@zkpay/family-solana';
 import { FAMILY_SUI } from '@zkpay/family-sui';
 import { REGISTRY_PACKAGE_NAME } from '@zkpay/registry';
 
 export const SDK_LAUNCH_FAMILIES = [
-  FAMILY_EVM.family,
+  eip155Adapter.family,
   FAMILY_SOLANA.family,
   FAMILY_SUI.family,
 ] as const;

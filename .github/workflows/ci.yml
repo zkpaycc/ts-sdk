@@ -151,3 +151,34 @@ jobs:
 
       - name: Run format vectors in Chromium, Firefox, and WebKit
         run: pnpm --filter @zkpay/core test:browser
+
+  evm-anvil:
+    name: Family EVM Foundry v1.11.0 Anvil tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install Foundry v1.11.0
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @zkpay/core and @zkpay/family-evm
+        run: |
+          pnpm --filter @zkpay/core build
+          pnpm --filter @zkpay/family-evm build
+
+      - name: Run @zkpay/family-evm Anvil suite (Nick proxy deploy, 1,000 CREATE2 pairs, sweep, 7702 checkDestination)
+        env:
+          ZKPAY_REQUIRE_ANVIL: "1"
+        run: pnpm --filter @zkpay/family-evm test:anvil
