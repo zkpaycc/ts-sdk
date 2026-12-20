@@ -182,3 +182,40 @@ jobs:
         env:
           ZKPAY_REQUIRE_ANVIL: "1"
         run: pnpm --filter @zkpay/family-evm test:anvil
+
+  sui-localnet:
+    name: Family Sui local validator (mainnet-v1.86.1) end-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install checksum-pinned Sui CLI mainnet-v1.86.1
+        run: |
+          mkdir -p "$HOME/.local/bin" /tmp/sui-bin
+          curl -fsSL https://github.com/MystenLabs/sui/releases/download/mainnet-v1.86.1/sui-mainnet-v1.86.1-ubuntu-x86_64.tgz \
+            -o /tmp/sui-bin/sui.tgz
+          echo "9a632333709e0b61703e0cf63def76082ebec2b14dbc33aedf734107d41139f0  /tmp/sui-bin/sui.tgz" | sha256sum -c -
+          tar -xzf /tmp/sui-bin/sui.tgz -C /tmp/sui-bin
+          find /tmp/sui-bin -type f -name sui -exec install -m 0755 {} "$HOME/.local/bin/sui" \;
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/sui" --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @zkpay/core and @zkpay/family-sui
+        run: |
+          pnpm --filter @zkpay/core build
+          pnpm --filter @zkpay/family-sui build
+
+      - name: Run @zkpay/family-sui localnet suite (immutable publish, anchor verify, checkDestination, coin+balance sweep, dust no-op)
+        env:
+          ZKPAY_REQUIRE_SUI: "1"
+        run: pnpm --filter @zkpay/family-sui test:localnet
