@@ -4,3 +4,6 @@ coverage/
 *.tsbuildinfo
 *.tgz
 .DS_Store
+**/test/browser/.out/
+playwright-report/
+test-results/

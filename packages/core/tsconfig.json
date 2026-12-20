@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
     "noEmit": true,
     "types": [
       "node"
@@ -8,6 +9,8 @@
   },
   "include": [
     "src/**/*.ts",
+    "test/**/*.ts",
+    "playwright.config.ts",
     "tsdown.config.ts"
   ]
 }
