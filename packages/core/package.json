@@ -36,11 +36,17 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
-    "clean": "rm -rf dist *.tsbuildinfo",
+    "bundle:browser": "esbuild ./dist/index.js --bundle --minify --format=iife --global-name=zkpayCore --outfile=test/browser/.out/core.js",
+    "clean": "rm -rf dist test/browser/.out *.tsbuildinfo",
+    "test:browser": "pnpm run bundle:browser && playwright test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",
     "@scure/base": "^2.5.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2"
   }
 }
