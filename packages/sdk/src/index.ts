@@ -1,3 +1,4 @@
+import { keccak_256 } from '@noble/hashes/sha3.js';
 import {
   FAMILY_CODES,
   ZkpayError,
@@ -40,9 +41,16 @@ import {
 } from './api/client.js';
 import type {
   CreateOrderRequest,
+  ForwardLedgerItem,
+  ForwardListResponse,
   ListPaymentsResponse,
+  OpenApiComponents,
+  OpenApiPaths,
+  OpenApiWebhooks,
   Order,
+  OrderListResponse,
   Payment,
+  PaymentOwner,
   PaymentSettlement,
   PaymentTransfer,
   RegisterPaymentRequest,
@@ -121,16 +129,25 @@ export {
   verifyWebhook,
   type AmountInput,
   type AssetInput,
+  type CreateOrderRequest,
   type CustomAssetInput,
+  type ForwardLedgerItem,
+  type ForwardListResponse,
   type KnownApiErrorCode,
   type ListPaymentsResponse,
   type MintContext,
   type MintParams,
   type MintedId,
+  type OpenApiComponents,
+  type OpenApiPaths,
+  type OpenApiWebhooks,
   type Order,
+  type OrderListResponse,
   type Payment,
+  type PaymentOwner,
   type PaymentSettlement,
   type PaymentTransfer,
+  type RegisterPaymentRequest,
   type ResolvedAssetTerm,
   type SdkLogger,
   type VerifiedWebhook,
@@ -621,15 +638,21 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
 
       const digests = registered.map((r) => r.payment.digest);
       const orderReq: CreateOrderRequest = {
-        digests,
+        payments: digests,
         ...(params.label !== undefined ? { label: params.label } : {}),
       };
+
+      const orderIdemBytes = keccak_256(TEXT_ENCODER.encode(digests.join(',')));
+      let orderIdemHex = '';
+      for (const byte of orderIdemBytes) {
+        orderIdemHex += byte.toString(16).padStart(2, '0');
+      }
 
       const order = await transport.request<Order>({
         method: 'POST',
         path: '/v2/orders',
         body: orderReq,
-        idempotencyKey: digests.join(','),
+        idempotencyKey: `ord_${orderIdemHex}`,
       });
 
       // Decode-and-assert every payment returned inside the order
