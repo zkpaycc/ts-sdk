@@ -33,6 +33,7 @@
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
+    "test:anvil": "vitest run src/anvil.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

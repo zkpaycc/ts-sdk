@@ -12,6 +12,7 @@
     "build": "pnpm -r --workspace-concurrency=4 build",
     "clean": "pnpm -r clean",
     "gen:registry-types": "node tools/gen-registry-types.ts",
+    "gen:schemes": "node tools/gen-schemes.ts",
     "check:tsconfigs": "node tools/check-tsconfigs.ts",
     "check:packaging": "node tools/check-packaging.ts",
     "check:exports": "node tools/check-exports.ts",
@@ -31,6 +32,7 @@
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.1.2",
     "canonicalize": "5.1.0",
+    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "json-schema-to-typescript": "16.0.0",
     "publint": "0.3.25",
@@ -38,6 +40,7 @@
     "tsdown": "0.23.11",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.76.0",
+    "viem": "2.58.14",
     "vite": "8.4.4",
     "vitest": "5.1.2"
   }
