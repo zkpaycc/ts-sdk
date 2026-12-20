@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "vitest run",
+    "test:vectors": "node tools/run-spec-vectors.ts",
     "changeset": "changeset",
     "version-packages": "changeset version"
   },
