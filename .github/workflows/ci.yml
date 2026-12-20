@@ -90,6 +90,9 @@ jobs:
           pnpm gen:registry-types
           git diff --exit-code packages/registry/src/types.gen.ts
 
+      - name: Verify Codama Solana client has no drift
+        run: node tools/gen-solana-client.ts --check
+
       - name: Verify bundled registry snapshot integrity
         run: pnpm --filter @zkpay/registry verify
 
