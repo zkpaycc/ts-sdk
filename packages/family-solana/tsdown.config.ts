@@ -24,8 +24,5 @@ export default defineConfig([
     target: 'node26',
     platform: 'neutral',
     fixedExtension: false,
-    deps: {
-      neverBundle: ['./index.js'],
-    },
   },
 ]);

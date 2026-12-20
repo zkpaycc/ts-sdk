@@ -10,6 +10,11 @@
     "limit": "50 kB"
   },
   {
+    "name": "@zkpay/registry (snapshot.json)",
+    "path": "../packages/registry/snapshot.json",
+    "limit": "10 kB"
+  },
+  {
     "name": "@zkpay/family-evm (root)",
     "path": "../packages/family-evm/dist/index.js",
     "limit": "15 kB"
