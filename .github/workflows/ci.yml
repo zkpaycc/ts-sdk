@@ -90,6 +90,9 @@ jobs:
           pnpm gen:registry-types
           git diff --exit-code packages/registry/src/types.gen.ts
 
+      - name: Verify generated OpenAPI types have no drift (SDK-11)
+        run: node tools/gen-openapi-types.ts --check
+
       - name: Verify Codama Solana client has no drift
         run: node tools/gen-solana-client.ts --check
 
