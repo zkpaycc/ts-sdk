@@ -1,3 +1,3 @@
 spec_repo=https://github.com/zkpaycc/spec
-spec_commit=5cef2fc63d73b4f2bd2b5ca70e60167aa67cdb64
-notes=Pinned to spec ID-06 (format golden vectors); vendored while zkpaycc/spec is private (D-135)
+spec_commit=77928ed4f4461f143ab9770b945cdfed9bbb1c9d
+notes=Pinned to spec ARCH-03/04/05 (format vectors + live-probed launch registry schemas/data); vendored while zkpaycc/spec is private (D-135)

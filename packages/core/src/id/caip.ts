@@ -62,7 +62,7 @@ export function toCaip2(
 
   if (name === 'tron') {
     if (!isValidMinimalNonZeroUint(networkRef, 1, 32)) return undefined;
-    return `tron:0x${bytesToHex(networkRef)}`;
+    return `tron:${decodeMinimalUint(networkRef).toString(10)}`;
   }
 
   if (name === 'solana') {
@@ -116,9 +116,9 @@ export function fromCaip2(
   }
 
   if (ns === 'tron') {
-    if (!/^0x([0-9a-f]{2})+$/.test(ref)) return undefined;
-    const networkRef = hexToBytes(ref);
-    if (!isValidMinimalNonZeroUint(networkRef, 1, 32)) return undefined;
+    if (!/^[1-9][0-9]*$/.test(ref)) return undefined;
+    const networkRef = encodeMinimalUint(BigInt(ref));
+    if (networkRef.length > 32) return undefined;
     return { family: 'tron', familyCode: FAMILY_CODES_BY_NAME.tron, networkRef };
   }
 

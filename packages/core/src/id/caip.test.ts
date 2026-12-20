@@ -22,8 +22,8 @@ describe('CAIP-2 / CAIP-10 / CAIP-19 mapping (ID-07)', () => {
       { family: FAMILY_CODES.eip155, ref: hexToBytes('89'), caip2: 'eip155:137' },
       { family: FAMILY_CODES.eip155, ref: hexToBytes('38'), caip2: 'eip155:56' },
       { family: FAMILY_CODES.eip155, ref: hexToBytes('aa36a7'), caip2: 'eip155:11155111' },
-      { family: FAMILY_CODES.tron, ref: hexToBytes('2b6653dc'), caip2: 'tron:0x2b6653dc' },
-      { family: FAMILY_CODES.tron, ref: hexToBytes('cd8690dc'), caip2: 'tron:0xcd8690dc' },
+      { family: FAMILY_CODES.tron, ref: hexToBytes('2b6653dc'), caip2: 'tron:728126428' },
+      { family: FAMILY_CODES.tron, ref: hexToBytes('cd8690dc'), caip2: 'tron:3448148188' },
       { family: FAMILY_CODES.tvm, ref: hexToBytes('ffffff11'), caip2: 'tvm:-239' },
       { family: FAMILY_CODES.tvm, ref: hexToBytes('fffffffd'), caip2: 'tvm:-3' },
       { family: FAMILY_CODES.sui, ref: hexToBytes('35834a8a'), caip2: 'sui:mainnet' },
@@ -61,7 +61,7 @@ describe('CAIP-2 / CAIP-10 / CAIP-19 mapping (ID-07)', () => {
 
     // Native SLIP-44
     expect(toCaip19('eip155', hexToBytes('2105'), undefined)).toBe('eip155:8453/slip44:60');
-    expect(toCaip19('tron', hexToBytes('2b6653dc'), undefined)).toBe('tron:0x2b6653dc/slip44:195');
+    expect(toCaip19('tron', hexToBytes('2b6653dc'), undefined)).toBe('tron:728126428/slip44:195');
     expect(
       toCaip19(
         'solana',
@@ -81,9 +81,9 @@ describe('CAIP-2 / CAIP-10 / CAIP-19 mapping (ID-07)', () => {
     ).toBe('eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913');
     expect(
       toCaip19('tron', hexToBytes('2b6653dc'), hexToBytes('a614f803b6fd780986a42c78ec9c7f77e6ded13c')),
-    ).toBe('tron:0x2b6653dc/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+    ).toBe('tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
     expect(toCaip19('tron', hexToBytes('2b6653dc'), hexToBytes('100f4a10'))).toBe(
-      'tron:0x2b6653dc/trc10:1002000',
+      'tron:728126428/trc10:1002000',
     );
     expect(
       toCaip19(
