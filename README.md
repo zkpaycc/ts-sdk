@@ -1,113 +1,38 @@
-# zkpay Merchant SDK
+# zkpay TypeScript SDK (v2)
 
-## Overview
+pnpm workspace hosting the zkpay v2 protocol libraries, family adapters, merchant SDK, and permissionless recovery CLI.
 
-The **Merchant SDK** is a lightweight TypeScript library designed for seamless integration with the zkpay payment gateway. It provides an intuitive API for merchants to initiate and manage payment transactions efficiently.
+## Packages
 
-## Features
+| Package | Path | Role |
+| --- | --- | --- |
+| `@zkpay/core` | `packages/core` | Payment id codec, bech32m text layer, `parse(input)`, digest, payment ref, CAIP mapping, error types, and `FamilyAdapter` interface |
+| `@zkpay/registry` | `packages/registry` | Hash-pinned registry snapshot (`SNAPSHOT_SHA256`, `SPEC_REF`) and keyless fallback RPC hints (`./public-rpcs`) |
+| `@zkpay/family-evm` | `packages/family-evm` | Pure-JS `eip155/1` derivation, offline anchor check, ERC-681, balances; sweep calldata on `./sweep` (optional peer `viem`) |
+| `@zkpay/family-solana` | `packages/family-solana` | Pure-JS `solana/1` PDA/ATA derivation, ProgramData anchor check, balances; sweep builder on `./sweep` (optional peer `@solana/kit`) |
+| `@zkpay/family-sui` | `packages/family-sui` | Pure-JS `sui/1` derivation, GraphQL reads, `sui:pay`; optional `./grpc` and `./sweep` (optional peer `@mysten/sui`) |
+| `@zkpay/family-ton` | `packages/family-ton` | `tvm/1` StateInit derivation, UQ formatting, balances; sweep messages on `./sweep` (optional peers `@ton/ton`, `@ton/crypto`) |
+| `@zkpay/family-near` | `packages/family-near` | `near/1` `0u` derivation, global-code check, balances; sweep actions on `./sweep` (optional peer `near-api-js`) |
+| `@zkpay/family-tron` | `packages/family-tron` | Pure-JS `tron/1` `0x41` CREATE2 derivation, base58check, masked-runtime anchor check; sweep on `./sweep` (optional peer `tronweb`) |
+| `@zkpay/sdk` | `packages/sdk` | Single-entrypoint merchant SDK auto-wiring launched pure-JS family roots, local minting (`./mint`), zero-`viem` webhook verification (`./webhooks`), and typed API client |
+| `zkpay-recover` | `packages/recover` | Permissionless recovery CLI requiring no zkpay server |
 
-- Initiate payment requests with configurable parameters
-- Associate payments with a signer for enhanced traceability
-- Interact with the payment vault to compute payment address and manage fund on your own
-- Validate webhook signatures
+## Toolchain and Build System
 
-## Installation
+- **Runtime**: Node.js `>= 26` (`.nvmrc` pinned to `26`), `pnpm@12.30.1`.
+- **Output format**: ESM-only (`"type": "module"`, no CommonJS build, `sideEffects: false`).
+- **Bundler**: `tsdown` `0.23.11` (configured with `dts: false` so JavaScript bundles come from `tsdown` and `.d.ts` declarations are emitted strictly by TypeScript `7.1.2` via `tsc -p tsconfig.build.json --emitDeclarationOnly`, per `D-153`).
+- **TypeScript**: Side-by-side TypeScript `7.1.2` (`@typescript/native`) for typechecking and shipped declarations, with TypeScript `6.0.2` (`@typescript/typescript6`) solely for `typescript-eslint` `8.76.0` (`strictTypeChecked`).
+- **Verification**: `publint` (`0.3.25`), `@arethetypeswrong/cli` (`0.18.6`, `--profile esm-only`), `size-limit` (`14.3.0`), `tools/check-tsconfigs.ts`, and `tools/check-packaging.ts`.
 
-```sh
-npm install @zkpay/sdk
-```
+## Versioning and Releases
 
-or
-
-```sh
-yarn add @zkpay/sdk
-```
-
-## Usage
-
-### Initialization
-
-```typescript
-import { Merchant, chains } from "@zkpay/sdk";
-
-// const signer = new ethers.Wallet(privateKey, provider);
-const merchant = new Merchant({
-  merchantAddress: "0xYourMerchantAddress",
-  redirectUrl: "https://yourdomain.com/webhook",
-  webhookUrl: "https://yourdomain.com/order/ZKPAY-ID-PLACEHOLDER/success",
-  signer: signer, // Optional: Enables payment association and querying
-});
-```
-
-### Creating a Payment
-
-```typescript
-const payment = await merchant.createPayment({
-  chain: chains.sepolia,
-  currency: "ETH",
-  amount: "0.01",
-  metadata: {
-    referenceId: "ORDER#1233456",
-  },
-});
-
-console.log("Payment URL:", payment.url);
-```
-
-#### Payment Association with Signer
-
-If a signer is specified during `Merchant` initialization, the payment will be linked to the signer, facilitating later retrieval.
-
-### Querying Payments
-
-Retrieve previously created payments associated with the signer:
-
-```typescript
-const payments = await merchant.queryPayments();
-
-console.log("Retrieved Payments:", payments);
-```
-
-### Retrieving Payment Details
-
-```typescript
-const paymentDetails = await merchant.getPayment(payment.id);
-console.log("Payment Status:", paymentDetails.status);
-```
-
-### Vault Operations
-
-#### Computing Vault Address
-
-```typescript
-// This function is publicly accessible; any party willing to cover the gas fees may invoke it.
-const wallet = new ethers.Wallet(privateKey, provider);
-const vault = new Vault(wallet);
-
-const address = await vault.computeAddress(
-  "6oyWE4vmosa6kmdP2aGvcnckH8KKQbqatxf5enrhfF8tY1K" // payment.id
-);
-```
-
-#### Sweeping Funds from Vault
-
-```typescript
-const tx = await vault.sweep({
-  id: "6oyWE4vmosa6kmdP2aGvcnckH8KKQbqatxf5enrhfF8tY1K", // payment.id
-  tokens: ["0xdAC17F958D2ee523a2206206994597C13D831ec7"], // ERC-20 tokens to transfer; leave empty to process only the native token
-});
-```
-
-### Webhook Signature Verification
-
-```typescript
-const result = await verifySignature(payload, signature);
-```
-
-## Contribution
-
-Contributions are welcome. Please submit issues or pull requests to enhance the SDK.
+- Managed per package with Changesets (`@changesets/cli` `3.2.0`).
+- Releases run exclusively in `.github/workflows/publish.yml` from **signed git tags** via npm Trusted Publishing over OIDC (`--provenance`, zero `NPM_TOKEN` secret), gated on passing CI for the tagged commit.
+- Dist-tag policy: prereleases (`-next.N`) publish under `--tag next` until v2.0 mainnet launch (`OPS-15`); stable releases publish under `latest`.
 
 ## License
 
-This project is licensed under the MIT License.
+All TypeScript sources and packages in this repository are licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE)).
+
+**Contract artifact notice (`D-148`)**: Generated contract bytecode and deployment artifacts committed under `packages/family-*/src/schemes/` originate from `zkpaycc/contracts` and remain subject to the contracts repository license (`BUSL-1.1` with canonical-deployment and permissionless-recovery grants).

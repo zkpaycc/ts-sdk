@@ -1,0 +1,52 @@
+[
+  {
+    "name": "@zkpay/core (root)",
+    "path": "../packages/core/dist/index.js",
+    "limit": "20 kB"
+  },
+  {
+    "name": "@zkpay/registry (root)",
+    "path": "../packages/registry/dist/index.js",
+    "limit": "50 kB"
+  },
+  {
+    "name": "@zkpay/family-evm (root)",
+    "path": "../packages/family-evm/dist/index.js",
+    "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/family-solana (root)",
+    "path": "../packages/family-solana/dist/index.js",
+    "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/family-sui (root)",
+    "path": "../packages/family-sui/dist/index.js",
+    "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/family-ton (root)",
+    "path": "../packages/family-ton/dist/index.js",
+    "limit": "35 kB"
+  },
+  {
+    "name": "@zkpay/family-near (root)",
+    "path": "../packages/family-near/dist/index.js",
+    "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/family-tron (root)",
+    "path": "../packages/family-tron/dist/index.js",
+    "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/sdk (root)",
+    "path": "../packages/sdk/dist/index.js",
+    "limit": "45 kB"
+  },
+  {
+    "name": "@zkpay/sdk/webhooks",
+    "path": "../packages/sdk/dist/webhooks.js",
+    "limit": "15 kB"
+  }
+]
