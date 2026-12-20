@@ -1,0 +1,108 @@
+name: Publish Packages (OIDC Provenance)
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - '*@*'
+
+permissions: read-all
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-tag-and-ci:
+    name: Verify signed tag and green CI on commit
+    runs-on: ubuntu-latest
+    outputs:
+      dist_tag: ${{ steps.dist-tag.outputs.dist_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Require cryptographically signed and GitHub-verified annotated tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          OBJ_TYPE="$(git cat-file -t "refs/tags/$TAG_NAME")"
+          if [ "$OBJ_TYPE" != "tag" ]; then
+            echo "ERROR: tag $TAG_NAME is not an annotated tag (type=$OBJ_TYPE); lightweight tags cannot be signed" >&2
+            exit 1
+          fi
+          TAG_SHA="$(git rev-parse "refs/tags/$TAG_NAME")"
+          VERIFIED="$(gh api "repos/$REPO/git/tags/$TAG_SHA" --jq '.verification.verified')"
+          REASON="$(gh api "repos/$REPO/git/tags/$TAG_SHA" --jq '.verification.reason')"
+          if [ "$VERIFIED" != "true" ]; then
+            echo "ERROR: tag $TAG_NAME signature is not verified by GitHub (reason=$REASON)" >&2
+            exit 1
+          fi
+          echo "OK: tag $TAG_NAME is signed and verified ($REASON)"
+
+      - name: Require passing CI workflow on tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          SUCCESS_COUNT="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$COMMIT_SHA&status=completed" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${SUCCESS_COUNT:-0}" -lt 1 ]; then
+            echo "ERROR: CI workflow (ci.yml) has no passing run on commit $COMMIT_SHA" >&2
+            exit 1
+          fi
+          echo "OK: CI workflow passed on commit $COMMIT_SHA"
+
+      - name: Determine npm dist-tag policy (next for prereleases, latest for stable)
+        id: dist-tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG_NAME" == *"-next."* || "$TAG_NAME" == *"-rc."* || "$TAG_NAME" == *"-alpha."* || "$TAG_NAME" == *"-beta."* ]]; then
+            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Build, verify, and publish with OIDC provenance
+    needs: verify-tag-and-ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: 'https://registry.npmjs.org'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run full verification gate before publish
+        run: |
+          pnpm check:tsconfigs
+          pnpm build
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm check:packaging
+          pnpm check:exports
+          pnpm check:size
+
+      - name: Publish changed packages over npm OIDC trusted publishing with provenance
+        env:
+          DIST_TAG: ${{ needs.verify-tag-and-ci.outputs.dist_tag }}
+          NPM_CONFIG_PROVENANCE: 'true'
+        run: |
+          pnpm exec changeset publish --tag "$DIST_TAG"

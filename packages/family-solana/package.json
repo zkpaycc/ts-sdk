@@ -1,0 +1,63 @@
+{
+  "name": "@zkpay/family-solana",
+  "version": "1.0.0-next.0",
+  "description": "zkpay v2 pure-JS solana/1 adapter with optional @solana/kit sweep subpath",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zkpaycc/ts-sdk.git",
+    "directory": "packages/family-solana"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./sweep": {
+      "types": "./dist/sweep.d.ts",
+      "default": "./dist/sweep.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@zkpay/core": "workspace:^"
+  },
+  "peerDependencies": {
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.19.0",
+    "@solana-program/token-2022": "^0.21.0",
+    "@solana/kit": "^8.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@solana-program/system": {
+      "optional": true
+    },
+    "@solana-program/token": {
+      "optional": true
+    },
+    "@solana-program/token-2022": {
+      "optional": true
+    },
+    "@solana/kit": {
+      "optional": true
+    }
+  }
+}
