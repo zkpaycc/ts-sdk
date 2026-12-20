@@ -496,12 +496,16 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       }
 
       if (method === 'POST' && urlStr.endsWith('/v2/orders')) {
-        const rawDigests = parsedBody?.['digests'];
-        const digests = Array.isArray(rawDigests) ? (rawDigests as string[]) : [];
+        const rawPayments = parsedBody?.['payments'];
+        const digests = Array.isArray(rawPayments) ? (rawPayments as string[]) : [];
         const order: Order = {
-          handle: 'ord_abc123',
+          handle: '01H9X3Y5Z7K2',
+          status: 'open',
           label: typeof parsedBody?.['label'] === 'string' ? parsedBody['label'] : null,
-          checkout_url: 'https://pay.zkpay.cc/o#ord_abc123',
+          line_items: [],
+          fiat: null,
+          due_date: null,
+          short_url: 'https://pay.zkpay.cc/o/01H9X3Y5Z7K2',
           payments: digests.flatMap((d) => {
             const found = registeredPayments.get(d);
             return found !== undefined ? [found] : [];
