@@ -194,6 +194,9 @@ importers:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.17.0(supports-color@7.2.0))
+      '@mysten/sui':
+        specifier: 3.2.0
+        version: 3.2.0(@typescript/typescript6@6.0.2)
       '@size-limit/file':
         specifier: 14.3.0
         version: 14.3.0(size-limit@14.3.0)

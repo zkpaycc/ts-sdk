@@ -37,6 +37,7 @@
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
+    "test:localnet": "vitest run src/localnet.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
