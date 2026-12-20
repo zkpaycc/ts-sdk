@@ -1,0 +1,551 @@
+{
+  "kind": "rootNode",
+  "standard": "codama",
+  "version": "1.9.2",
+  "program": {
+    "kind": "programNode",
+    "name": "zkpay",
+    "publicKey": "11111111111111111111111111111111",
+    "version": "0.1.0",
+    "docs": [
+      "Immutable solana/1 deposit sweep program for zkpay."
+    ],
+    "instructions": [
+      {
+        "kind": "instructionNode",
+        "name": "sweepNative",
+        "docs": [
+          "Sweeps the full native SOL balance of a canonical deposit PDA to destination and treasury."
+        ],
+        "optionalAccountStrategy": "programId",
+        "accounts": [
+          {
+            "kind": "instructionAccountNode",
+            "name": "deposit",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "destination",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "treasury",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false,
+            "defaultValue": {
+              "kind": "publicKeyValueNode",
+              "publicKey": "EfFMQjuLmZCLvpJ8HQAyBmMh6t3zyRsSGtnUosnGKMdb"
+            }
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "systemProgram",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false,
+            "defaultValue": {
+              "kind": "publicKeyValueNode",
+              "publicKey": "11111111111111111111111111111111"
+            }
+          }
+        ],
+        "arguments": [
+          {
+            "kind": "instructionArgumentNode",
+            "name": "discriminator",
+            "defaultValueStrategy": "omitted",
+            "type": {
+              "kind": "numberTypeNode",
+              "format": "u8",
+              "endian": "le"
+            },
+            "defaultValue": {
+              "kind": "numberValueNode",
+              "number": 0
+            }
+          },
+          {
+            "kind": "instructionArgumentNode",
+            "name": "digest",
+            "type": {
+              "kind": "fixedSizeTypeNode",
+              "size": 32,
+              "type": {
+                "kind": "bytesTypeNode"
+              }
+            }
+          }
+        ],
+        "discriminators": [
+          {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          }
+        ]
+      },
+      {
+        "kind": "instructionNode",
+        "name": "sweepToken",
+        "docs": [
+          "Sweeps the full SPL Token or Token-2022 ATA balance of a canonical deposit PDA to destination and treasury."
+        ],
+        "optionalAccountStrategy": "programId",
+        "accounts": [
+          {
+            "kind": "instructionAccountNode",
+            "name": "sweeper",
+            "isWritable": true,
+            "isSigner": true,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "deposit",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "depositAta",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "mint",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "destination",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "destinationAta",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "treasuryAta",
+            "isWritable": true,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "tokenProgram",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "associatedTokenProgram",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false,
+            "defaultValue": {
+              "kind": "publicKeyValueNode",
+              "publicKey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+            }
+          },
+          {
+            "kind": "instructionAccountNode",
+            "name": "systemProgram",
+            "isWritable": false,
+            "isSigner": false,
+            "isOptional": false,
+            "defaultValue": {
+              "kind": "publicKeyValueNode",
+              "publicKey": "11111111111111111111111111111111"
+            }
+          }
+        ],
+        "arguments": [
+          {
+            "kind": "instructionArgumentNode",
+            "name": "discriminator",
+            "defaultValueStrategy": "omitted",
+            "type": {
+              "kind": "numberTypeNode",
+              "format": "u8",
+              "endian": "le"
+            },
+            "defaultValue": {
+              "kind": "numberValueNode",
+              "number": 1
+            }
+          },
+          {
+            "kind": "instructionArgumentNode",
+            "name": "digest",
+            "type": {
+              "kind": "fixedSizeTypeNode",
+              "size": 32,
+              "type": {
+                "kind": "bytesTypeNode"
+              }
+            }
+          }
+        ],
+        "discriminators": [
+          {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          }
+        ]
+      }
+    ],
+    "definedTypes": [
+      {
+        "kind": "definedTypeNode",
+        "name": "feeTo",
+        "docs": [
+          "Destination of the protocol fee in a Swept log record."
+        ],
+        "type": {
+          "kind": "enumTypeNode",
+          "variants": [
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "treasury"
+            },
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "destination"
+            }
+          ],
+          "size": {
+            "kind": "numberTypeNode",
+            "format": "u8",
+            "endian": "le"
+          }
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "deferReason",
+        "docs": [
+          "Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositAtaFrozen, 3=DestinationFrozen)."
+        ],
+        "type": {
+          "kind": "enumTypeNode",
+          "variants": [
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "none"
+            },
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "destinationBelowRent"
+            },
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "depositAtaFrozen"
+            },
+            {
+              "kind": "enumEmptyVariantTypeNode",
+              "name": "destinationFrozen"
+            }
+          ],
+          "size": {
+            "kind": "numberTypeNode",
+            "format": "u8",
+            "endian": "le"
+          }
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "sweptLog",
+        "docs": [
+          "Binary log record emitted under tag \"zkpay.swept\" via sol_log_data."
+        ],
+        "type": {
+          "kind": "structTypeNode",
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "version",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u8",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "mint",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "digest",
+              "type": {
+                "kind": "fixedSizeTypeNode",
+                "size": 32,
+                "type": {
+                  "kind": "bytesTypeNode"
+                }
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "destination",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "merchantAmount",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u64",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "fee",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u64",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "feeTo",
+              "type": {
+                "kind": "definedTypeLinkNode",
+                "name": "feeTo"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "definedTypeNode",
+        "name": "payoutDeferredLog",
+        "docs": [
+          "Binary log record emitted under tag \"zkpay.deferred\" via sol_log_data."
+        ],
+        "type": {
+          "kind": "structTypeNode",
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "version",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u8",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "mint",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "digest",
+              "type": {
+                "kind": "fixedSizeTypeNode",
+                "size": 32,
+                "type": {
+                  "kind": "bytesTypeNode"
+                }
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "destination",
+              "type": {
+                "kind": "publicKeyTypeNode"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "amountHeld",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u64",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
+              "name": "reason",
+              "type": {
+                "kind": "definedTypeLinkNode",
+                "name": "deferReason"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "pdas": [
+      {
+        "kind": "pdaNode",
+        "name": "deposit",
+        "docs": [
+          "Canonical deposit PDA derived from [\"zkpay\", destination, digest]."
+        ],
+        "seeds": [
+          {
+            "kind": "constantPdaSeedNode",
+            "type": {
+              "kind": "stringTypeNode",
+              "encoding": "utf8"
+            },
+            "value": {
+              "kind": "stringValueNode",
+              "string": "zkpay"
+            }
+          },
+          {
+            "kind": "variablePdaSeedNode",
+            "name": "destination",
+            "type": {
+              "kind": "publicKeyTypeNode"
+            }
+          },
+          {
+            "kind": "variablePdaSeedNode",
+            "name": "digest",
+            "type": {
+              "kind": "fixedSizeTypeNode",
+              "size": 32,
+              "type": {
+                "kind": "bytesTypeNode"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "kind": "errorNode",
+        "name": "badInstructionData",
+        "code": 0,
+        "message": "Instruction data must be 33 bytes with a known discriminator."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongDeposit",
+        "code": 1,
+        "message": "Deposit account does not match canonical PDA for (destination, digest)."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongTreasury",
+        "code": 2,
+        "message": "Treasury account does not match fixed TREASURY."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongSystemProgram",
+        "code": 3,
+        "message": "System program account does not match 11111111111111111111111111111111."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongTokenProgram",
+        "code": 4,
+        "message": "Token program must be classic SPL Token or Token-2022."
+      },
+      {
+        "kind": "errorNode",
+        "name": "tokenProgramMintMismatch",
+        "code": 5,
+        "message": "Mint account is not owned by the supplied token program."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongAtaProgram",
+        "code": 6,
+        "message": "Associated token program account does not match ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongDepositAta",
+        "code": 7,
+        "message": "Deposit ATA does not match ATA(deposit, mint, token_program)."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongDestinationAta",
+        "code": 8,
+        "message": "Destination ATA does not match ATA(destination, mint, token_program)."
+      },
+      {
+        "kind": "errorNode",
+        "name": "wrongTreasuryAta",
+        "code": 9,
+        "message": "Treasury ATA does not match ATA(TREASURY, mint, token_program)."
+      },
+      {
+        "kind": "errorNode",
+        "name": "extrasNotAllowed",
+        "code": 10,
+        "message": "Trailing hook extra accounts are not allowed with classic SPL Token."
+      },
+      {
+        "kind": "errorNode",
+        "name": "balanceMismatch",
+        "code": 11,
+        "message": "Deposit ATA balance did not decrease by the exact merchant amount."
+      },
+      {
+        "kind": "errorNode",
+        "name": "missingSigner",
+        "code": 12,
+        "message": "Sweeper account must sign sweep_token."
+      },
+      {
+        "kind": "errorNode",
+        "name": "notWritable",
+        "code": 13,
+        "message": "A required writable account was passed read-only."
+      },
+      {
+        "kind": "errorNode",
+        "name": "notEnoughAccounts",
+        "code": 14,
+        "message": "Instruction received fewer accounts than required."
+      },
+      {
+        "kind": "errorNode",
+        "name": "tooManyHookExtras",
+        "code": 15,
+        "message": "Too many trailing hook extra accounts (max 20)."
+      }
+    ]
+  }
+}

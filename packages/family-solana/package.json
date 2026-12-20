@@ -41,21 +41,9 @@
     "@zkpay/core": "workspace:^"
   },
   "peerDependencies": {
-    "@solana-program/system": "^0.16.0",
-    "@solana-program/token": "^0.19.0",
-    "@solana-program/token-2022": "^0.21.0",
     "@solana/kit": "^8.6.0"
   },
   "peerDependenciesMeta": {
-    "@solana-program/system": {
-      "optional": true
-    },
-    "@solana-program/token": {
-      "optional": true
-    },
-    "@solana-program/token-2022": {
-      "optional": true
-    },
     "@solana/kit": {
       "optional": true
     }
