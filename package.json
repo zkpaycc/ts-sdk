@@ -18,6 +18,8 @@
     "check:packaging": "node tools/check-packaging.ts",
     "check:exports": "node tools/check-exports.ts",
     "check:size": "size-limit --config tools/size-limit.json",
+    "check:registry-anchors": "node tools/check-registry-anchors.ts",
+    "build:recover-sea": "node tools/build-recover-sea.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "vitest run",
