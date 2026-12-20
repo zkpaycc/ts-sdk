@@ -12,6 +12,7 @@ export default defineConfig(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/*.gen.ts',
+      'packages/family-solana/src/generated/**',
       'spec/**',
     ],
   },
@@ -36,6 +37,19 @@ export default defineConfig(
           'ts-nocheck': true,
           'ts-check': false,
           minimumDescriptionLength: 10,
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "Literal[value='getTokenAccountsByOwner']",
+          message:
+            'getTokenAccountsByOwner is deprecated in Agave 4.5 (D-89); derive ATAs directly and read them with getMultipleAccounts.',
+        },
+        {
+          selector: "TemplateElement[value.raw*='getTokenAccountsByOwner']",
+          message:
+            'getTokenAccountsByOwner is deprecated in Agave 4.5 (D-89); derive ATAs directly and read them with getMultipleAccounts.',
         },
       ],
       'no-restricted-imports': [
