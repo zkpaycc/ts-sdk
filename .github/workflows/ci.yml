@@ -85,6 +85,14 @@ jobs:
       - name: Build all packages
         run: pnpm build
 
+      - name: Verify generated registry types have no drift
+        run: |
+          pnpm gen:registry-types
+          git diff --exit-code packages/registry/src/types.gen.ts
+
+      - name: Verify bundled registry snapshot integrity
+        run: pnpm --filter @zkpay/registry verify
+
       - name: Check D-148/D-153/D-169/D-174 packaging rules
         run: pnpm check:packaging
 

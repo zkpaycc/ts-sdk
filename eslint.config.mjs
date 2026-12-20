@@ -11,6 +11,7 @@ export default defineConfig(
       '**/test/browser/.out/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      '**/*.gen.ts',
       'spec/**',
     ],
   },

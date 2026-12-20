@@ -11,6 +11,7 @@
   "scripts": {
     "build": "pnpm -r --workspace-concurrency=4 build",
     "clean": "pnpm -r clean",
+    "gen:registry-types": "node tools/gen-registry-types.ts",
     "check:tsconfigs": "node tools/check-tsconfigs.ts",
     "check:packaging": "node tools/check-packaging.ts",
     "check:exports": "node tools/check-exports.ts",
@@ -29,7 +30,9 @@
     "@size-limit/file": "14.3.0",
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.1.2",
+    "canonicalize": "5.1.0",
     "eslint": "10.17.0",
+    "json-schema-to-typescript": "16.0.0",
     "publint": "0.3.25",
     "size-limit": "14.3.0",
     "tsdown": "0.23.11",
