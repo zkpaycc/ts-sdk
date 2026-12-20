@@ -7,7 +7,7 @@ import { renderVisitor } from '@codama/renderers-js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(__dirname, '..');
-const DEFAULT_IDL_PATH = path.resolve(WORKSPACE_ROOT, '../contracts/solana/idl/zkpay.json');
+const DEFAULT_IDL_PATH = path.resolve(WORKSPACE_ROOT, 'packages/family-solana/idl/zkpay.json');
 const GENERATED_DIR = path.resolve(WORKSPACE_ROOT, 'packages/family-solana/src/generated');
 
 function walkFiles(rootDir: string, baseDir: string = rootDir): string[] {
