@@ -16,8 +16,14 @@
     "url": "https://github.com/zkpaycc/ts-sdk.git",
     "directory": "packages/registry"
   },
+  "bin": {
+    "zkpay-registry": "./dist/cli.js"
+  },
   "files": [
     "dist",
+    "snapshot.json",
+    "spec-ref.json",
+    "public-rpcs.json",
     "README.md"
   ],
   "exports": {
@@ -28,11 +34,17 @@
     "./public-rpcs": {
       "types": "./dist/public-rpcs.d.ts",
       "default": "./dist/public-rpcs.js"
-    }
+    },
+    "./snapshot.json": "./snapshot.json"
   },
   "scripts": {
-    "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "node scripts/sync-and-verify.ts && tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
-    "typecheck": "tsc --noEmit"
+    "sync": "node scripts/sync-and-verify.ts --write",
+    "typecheck": "tsc --noEmit",
+    "verify": "node dist/cli.js verify"
+  },
+  "devDependencies": {
+    "@zkpay/core": "workspace:^"
   }
 }
