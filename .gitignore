@@ -1,3 +1,6 @@
 node_modules/
 dist/
-.gitconfig
+coverage/
+*.tsbuildinfo
+*.tgz
+.DS_Store
