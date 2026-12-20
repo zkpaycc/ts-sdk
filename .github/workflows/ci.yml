@@ -96,6 +96,9 @@ jobs:
       - name: Verify bundled registry snapshot integrity
         run: pnpm --filter @zkpay/registry verify
 
+      - name: Gate active registry anchors against published adapters (SDK-17)
+        run: pnpm check:registry-anchors
+
       - name: Check D-148/D-153/D-169/D-174 packaging rules
         run: pnpm check:packaging
 
@@ -176,15 +179,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @zkpay/core and @zkpay/family-evm
-        run: |
-          pnpm --filter @zkpay/core build
-          pnpm --filter @zkpay/family-evm build
+      - name: Build workspace packages for EVM & recover Anvil tests
+        run: pnpm build
 
       - name: Run @zkpay/family-evm Anvil suite (Nick proxy deploy, 1,000 CREATE2 pairs, sweep, 7702 checkDestination)
         env:
           ZKPAY_REQUIRE_ANVIL: "1"
         run: pnpm --filter @zkpay/family-evm test:anvil
+
+      - name: Run zkpay-recover Anvil E2E drill (deploy-anchors + ETH/ERC-20 sweep)
+        env:
+          ZKPAY_REQUIRE_ANVIL: "1"
+        run: pnpm --filter zkpay-recover test:anvil
+
+      - name: Build and smoke-test linux-x64 Node 26 SEA binary for zkpay-recover (SDK-12)
+        run: |
+          node tools/build-recover-sea.ts --out /tmp/zkpay-recover-linux-x64
+          /tmp/zkpay-recover-linux-x64 show zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c --json | grep -q '"ref": "7W301-Z651K"'
+          rm -f /tmp/zkpay-recover-linux-x64
 
   sui-localnet:
     name: Family Sui local validator (mainnet-v1.86.1) end-to-end tests
@@ -213,12 +225,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @zkpay/core and @zkpay/family-sui
-        run: |
-          pnpm --filter @zkpay/core build
-          pnpm --filter @zkpay/family-sui build
+      - name: Build workspace packages for Sui & recover localnet tests
+        run: pnpm build
 
       - name: Run @zkpay/family-sui localnet suite (immutable publish, anchor verify, checkDestination, coin+balance sweep, dust no-op)
         env:
           ZKPAY_REQUIRE_SUI: "1"
         run: pnpm --filter @zkpay/family-sui test:localnet
+
+      - name: Run zkpay-recover Sui localnet E2E drill (coin objects + address balance sweep)
+        env:
+          ZKPAY_REQUIRE_SUI: "1"
+        run: pnpm --filter zkpay-recover test:localnet

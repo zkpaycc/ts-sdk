@@ -363,30 +363,30 @@ importers:
 
   packages/recover:
     dependencies:
+      '@mysten/sui':
+        specifier: 3.2.0
+        version: 3.2.0(@typescript/typescript6@6.0.2)
+      '@solana/kit':
+        specifier: 8.6.0
+        version: 8.6.0(@typescript/typescript6@6.0.2)
       '@zkpay/core':
         specifier: workspace:*
         version: link:../core
       '@zkpay/family-evm':
         specifier: workspace:*
         version: link:../family-evm
-      '@zkpay/family-near':
-        specifier: workspace:*
-        version: link:../family-near
       '@zkpay/family-solana':
         specifier: workspace:*
         version: link:../family-solana
       '@zkpay/family-sui':
         specifier: workspace:*
         version: link:../family-sui
-      '@zkpay/family-ton':
-        specifier: workspace:*
-        version: link:../family-ton
-      '@zkpay/family-tron':
-        specifier: workspace:*
-        version: link:../family-tron
       '@zkpay/registry':
         specifier: workspace:*
         version: link:../registry
+      viem:
+        specifier: 2.58.14
+        version: 2.58.14(@typescript/typescript6@6.0.2)(zod@3.25.76)
 
   packages/registry:
     devDependencies:

@@ -29,19 +29,21 @@
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
+    "test:anvil": "vitest run src/anvil.test.ts",
+    "test:localnet": "vitest run src/localnet.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "bin": {
     "zkpay-recover": "./dist/cli.js"
   },
   "dependencies": {
+    "@mysten/sui": "3.2.0",
+    "@solana/kit": "8.6.0",
     "@zkpay/core": "workspace:*",
     "@zkpay/family-evm": "workspace:*",
-    "@zkpay/family-near": "workspace:*",
     "@zkpay/family-solana": "workspace:*",
     "@zkpay/family-sui": "workspace:*",
-    "@zkpay/family-ton": "workspace:*",
-    "@zkpay/family-tron": "workspace:*",
-    "@zkpay/registry": "workspace:*"
+    "@zkpay/registry": "workspace:*",
+    "viem": "2.58.14"
   }
 }

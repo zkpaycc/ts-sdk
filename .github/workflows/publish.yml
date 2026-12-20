@@ -99,6 +99,7 @@ jobs:
           pnpm check:packaging
           pnpm check:exports
           pnpm check:size
+          pnpm check:registry-anchors
 
       - name: Publish changed packages over npm OIDC trusted publishing with provenance
         env:
