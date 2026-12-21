@@ -220,6 +220,29 @@ function validateFields(fields: IdFields): {
 }
 
 /**
+ * Encodes a sorted list of format `0x02` TLV terms into canonical bytes (`SPEC.md` §1.7).
+ * Enforces strictly ascending non-zero tags (`P11`) and minimal length prefixes (`P5`).
+ */
+export function encodeTerms(terms: readonly Term[]): Uint8Array {
+  const out: number[] = [];
+  let prevTag = 0;
+  for (const term of terms) {
+    if (!Number.isInteger(term.tag) || term.tag < 0x01 || term.tag > 0xff || term.tag <= prevTag) {
+      throw new IdError(
+        'ID_TERM_ORDER',
+        `Term tags must be 0x01..0xff in strictly ascending order (saw 0x${term.tag.toString(16)})`,
+        'P11',
+      );
+    }
+    prevTag = term.tag;
+    out.push(term.tag);
+    encodeLengthPrefix(term.value.length, out);
+    for (const b of term.value) out.push(b);
+  }
+  return Uint8Array.from(out);
+}
+
+/**
  * Encodes format `0x02` payment ID fields into canonical binary payload bytes.
  * Enforces all `P1`..`P12` and `F-<family>-1..4` rules before returning.
  */
@@ -247,11 +270,7 @@ export function encodePayload(fields: IdFields): Uint8Array {
 
   for (const b of fields.nonce) out.push(b);
 
-  for (const term of fields.terms ?? []) {
-    out.push(term.tag);
-    encodeLengthPrefix(term.value.length, out);
-    for (const b of term.value) out.push(b);
-  }
+  for (const b of encodeTerms(fields.terms ?? [])) out.push(b);
 
   if (out.length > MAX_PAYLOAD_BYTES) {
     throw new IdError(

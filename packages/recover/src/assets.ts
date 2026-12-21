@@ -75,7 +75,14 @@ function parseAssetFlag(
   // 3. Explicit CAIP-19 string for a custom/unlisted asset
   if (spec.includes('/')) {
     const slashIdx = spec.indexOf('/');
+    const netPart = spec.slice(0, slashIdx);
     const assetPart = spec.slice(slashIdx + 1);
+    if (caip2 !== undefined && netPart !== caip2) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.USAGE,
+        `--asset network "${netPart}" does not match payment ID network "${caip2}"`,
+      );
+    }
     const colonIdx = assetPart.indexOf(':');
     if (colonIdx === -1) {
       throw new RecoverCliError(RECOVER_EXIT_CODES.USAGE, `Invalid --asset CAIP-19: "${spec}"`);
@@ -85,39 +92,57 @@ function parseAssetFlag(
     if (ns === 'slip44') {
       return { caip19: spec, raw: null, decimals: family === 'eip155' ? 18 : 9 };
     }
-    if (family === 'eip155') {
-      return { caip19: spec, raw: adapter.parseAddress(ref), decimals: 0 };
-    }
-    if (family === 'solana') {
-      const kind = ns === 'token-2022' ? 'token-2022' : 'token';
-      return { caip19: spec, raw: encodeSolanaAssetTerm(kind, ref), decimals: 0 };
-    }
-    if (family === 'sui') {
-      return { caip19: spec, raw: TEXT_ENCODER.encode(decodeURIComponent(ref)), decimals: 0 };
+    try {
+      if (family === 'eip155') {
+        return { caip19: spec, raw: adapter.parseAddress(ref), decimals: 0 };
+      }
+      if (family === 'solana') {
+        const kind = ns === 'token-2022' ? 'token-2022' : 'token';
+        return { caip19: spec, raw: encodeSolanaAssetTerm(kind, ref), decimals: 0 };
+      }
+      if (family === 'sui') {
+        return { caip19: spec, raw: TEXT_ENCODER.encode(decodeURIComponent(ref)), decimals: 0 };
+      }
+    } catch (err) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.USAGE,
+        `Invalid --asset "${spec}": ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
   // 4. Raw contract/mint/coinType shorthand
-  if (family === 'eip155') {
-    const raw = adapter.parseAddress(spec);
-    const netPrefix = caip2 ?? 'eip155:0';
-    return { caip19: `${netPrefix}/erc20:${adapter.formatAddress(raw, new Uint8Array([1])).toLowerCase()}`, raw, decimals: 0 };
-  }
-  if (family === 'solana') {
-    // Allow "token-2022:<mint>" or "<mint>" (classic SPL default)
-    const isT22 = spec.startsWith('token-2022:');
-    const mint = isT22 ? spec.slice('token-2022:'.length) : spec;
-    const raw = encodeSolanaAssetTerm(isT22 ? 'token-2022' : 'token', mint);
-    const netPrefix = caip2 ?? 'solana:unknown';
-    return { caip19: `${netPrefix}/token:${mint}`, raw, decimals: 0 };
-  }
-  if (family === 'sui' && spec.includes('::')) {
-    const netPrefix = caip2 ?? 'sui:unknown';
-    return {
-      caip19: `${netPrefix}/coin:${encodeURIComponent(spec)}`,
-      raw: TEXT_ENCODER.encode(spec),
-      decimals: 0,
-    };
+  try {
+    if (family === 'eip155') {
+      const raw = adapter.parseAddress(spec);
+      const netPrefix = caip2 ?? 'eip155:0';
+      return {
+        caip19: `${netPrefix}/erc20:${adapter.formatAddress(raw, new Uint8Array([1])).toLowerCase()}`,
+        raw,
+        decimals: 0,
+      };
+    }
+    if (family === 'solana') {
+      // Allow "token-2022:<mint>" or "<mint>" (classic SPL default)
+      const isT22 = spec.startsWith('token-2022:');
+      const mint = isT22 ? spec.slice('token-2022:'.length) : spec;
+      const raw = encodeSolanaAssetTerm(isT22 ? 'token-2022' : 'token', mint);
+      const netPrefix = caip2 ?? 'solana:unknown';
+      return { caip19: `${netPrefix}/token:${mint}`, raw, decimals: 0 };
+    }
+    if (family === 'sui' && spec.includes('::')) {
+      const netPrefix = caip2 ?? 'sui:unknown';
+      return {
+        caip19: `${netPrefix}/coin:${encodeURIComponent(spec)}`,
+        raw: TEXT_ENCODER.encode(spec),
+        decimals: 0,
+      };
+    }
+  } catch (err) {
+    throw new RecoverCliError(
+      RECOVER_EXIT_CODES.USAGE,
+      `Invalid --asset "${spec}": ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 
   throw new RecoverCliError(

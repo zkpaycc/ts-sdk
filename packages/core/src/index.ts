@@ -39,6 +39,7 @@ export {
   NONCE_BYTES,
   decodePayload,
   encodePayload,
+  encodeTerms,
 } from './id/payload.js';
 
 export {

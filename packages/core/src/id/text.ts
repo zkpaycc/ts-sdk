@@ -105,6 +105,19 @@ export function encodeId(input: IdFields | Uint8Array): string {
 }
 
 /**
+ * ASCII-only lowercase (`A`..`Z` -> `a`..`z`), never applying Unicode case folding so look-alike
+ * code points such as `U+212A` (Kelvin sign) cannot silently fold into ASCII `'k'` (`SPEC.md` §6.1).
+ */
+function asciiLowercase(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    out += code >= 0x41 && code <= 0x5a ? String.fromCharCode(code + 0x20) : text[i] ?? '';
+  }
+  return out;
+}
+
+/**
  * Strictly decodes a bech32m `zkpay1...` payment ID following `SPEC.md` Section 6.1 (`T1`..`T7` + `P1`..`P13`).
  */
 export function decodeId(text: string): DecodedId {
@@ -129,8 +142,8 @@ export function decodeId(text: string): DecodedId {
     }
   }
 
-  // T3: HRP before the last '1' must be exactly "zkpay".
-  const lower = text.toLowerCase();
+  // T3: HRP before the last '1' must be exactly ASCII "zkpay" after ASCII-only lowercasing.
+  const lower = asciiLowercase(text);
   const sepIdx = lower.lastIndexOf('1');
   if (sepIdx < 1 || lower.slice(0, sepIdx) !== ID_HRP) {
     throw new IdError('ID_TEXT_HRP', 'Payment ID HRP must be "zkpay"', 'T3');

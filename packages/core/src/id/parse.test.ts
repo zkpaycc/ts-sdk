@@ -198,9 +198,12 @@ describe('parse(input) dispatch (ID-03)', () => {
     });
   });
 
-  it('Step 7: returns unknown for empty or unrecognized input', () => {
+  it('Step 7: returns unknown for empty, unrecognized, or malformed percent-encoded URLs', () => {
     expect(parse('')).toEqual({ kind: 'unknown' });
     expect(parse('   ')).toEqual({ kind: 'unknown' });
     expect(parse('not a payment at all!')).toEqual({ kind: 'unknown' });
+    expect(parse('https://pay.zkpay.cc/p/%ZZ')).toEqual({ kind: 'unknown' });
+    expect(parse('https://pay.zkpay.cc/o#%E0%A4%A')).toEqual({ kind: 'unknown' });
+    expect(parse('https://pay.zkpay.cc/#/o/%ZZ')).toEqual({ kind: 'unknown' });
   });
 });

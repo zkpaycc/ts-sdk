@@ -2,7 +2,10 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { Signature, recoverPublicKey } from '@noble/secp256k1';
 import {
   decodeId,
+  digest as computeIdDigest,
+  digestHex as computeIdDigestHex,
   familyNameByCode,
+  paymentRef as computeIdPaymentRef,
   toCaip19,
   toCaip2,
   type DecodedId,
@@ -475,6 +478,39 @@ export async function verifyWebhook(
       throw new WebhookVerificationError(
         'destination_not_pinned',
         `Payment id destination for family "${familyName}" is not in pinnedDestinations`,
+      );
+    }
+
+    const expectedDigestHex = computeIdDigestHex(decoded.payload);
+    if (
+      typeof payment.digest === 'string' &&
+      payment.digest.length > 0 &&
+      payment.digest.toLowerCase() !== expectedDigestHex
+    ) {
+      throw new WebhookVerificationError(
+        'body_mismatch',
+        `Event data.payment.digest ("${payment.digest}") disagrees with decoded id digest ("${expectedDigestHex}")`,
+      );
+    }
+
+    const expectedRef = computeIdPaymentRef(computeIdDigest(decoded.payload));
+    if (
+      typeof payment.ref === 'string' &&
+      payment.ref.length > 0 &&
+      payment.ref.toUpperCase() !== expectedRef
+    ) {
+      throw new WebhookVerificationError(
+        'body_mismatch',
+        `Event data.payment.ref ("${payment.ref}") disagrees with decoded id payment ref ("${expectedRef}")`,
+      );
+    }
+
+    const expectedAmountStr =
+      decoded.terms.amount !== undefined ? decoded.terms.amount.toString(10) : null;
+    if (Object.hasOwn(payment, 'amount') && payment.amount !== expectedAmountStr) {
+      throw new WebhookVerificationError(
+        'body_mismatch',
+        `Event data.payment.amount ("${String(payment.amount)}") disagrees with decoded id amount ("${String(expectedAmountStr)}")`,
       );
     }
 
