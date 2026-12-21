@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bytesEqual, hexToBytes } from '../bytes.js';
 import { IdError, type IdErrorCode } from '../errors.js';
-import { decodePayload, encodePayload, FORMAT_VERSION_V2, MAX_PAYLOAD_BYTES } from './payload.js';
+import { decodePayload, encodePayload, encodeTerms, FORMAT_VERSION_V2, MAX_PAYLOAD_BYTES } from './payload.js';
 import { CORE_TERM_TAGS, FAMILY_CODES, type IdFields } from './types.js';
 
 // Worked example & six sample payloads from docs/03-payment-id.md and spec/id/SPEC.md Appendix A.2
@@ -426,9 +426,11 @@ describe('payload codec (ID-02)', () => {
       expectIdError(() => encodePayload({ ...solBase, networkRef: new Uint8Array(31).fill(1) }), 'ID_NETWORK', 'F-solana-1');
       expectIdError(() => encodePayload({ ...solBase, anchor: new Uint8Array(31).fill(1) }), 'ID_ANCHOR', 'F-solana-2');
       expectIdError(() => encodePayload({ ...solBase, destination: new Uint8Array(31).fill(1) }), 'ID_DESTINATION', 'F-solana-3');
+      expectIdError(() => encodePayload({ ...solBase, destination: new Uint8Array(32) }), 'ID_DESTINATION', 'F-solana-3');
       const badProg = new Uint8Array(33).fill(0x77);
       badProg[0] = 0x02;
       expectIdError(() => encodePayload({ ...solBase, terms: [{ tag: 0x01, value: badProg }] }), 'ID_TERM_VALUE', 'F-solana-4');
+      expectIdError(() => encodePayload({ ...solBase, terms: [{ tag: 0x01, value: new Uint8Array(33) }] }), 'ID_TERM_VALUE', 'F-solana-4');
     });
 
     it('validates tvm rules F-tvm-1..4 (memo-less 32B destination per D-154)', () => {
@@ -445,7 +447,9 @@ describe('payload codec (ID-02)', () => {
       expectIdError(() => encodePayload({ ...tvmBase, networkRef: new Uint8Array(3) }), 'ID_NETWORK', 'F-tvm-1');
       expectIdError(() => encodePayload({ ...tvmBase, anchor: new Uint8Array(31).fill(1) }), 'ID_ANCHOR', 'F-tvm-2');
       expectIdError(() => encodePayload({ ...tvmBase, destination: new Uint8Array(33).fill(1) }), 'ID_DESTINATION', 'F-tvm-3');
+      expectIdError(() => encodePayload({ ...tvmBase, destination: new Uint8Array(32) }), 'ID_DESTINATION', 'F-tvm-3');
       expectIdError(() => encodePayload({ ...tvmBase, terms: [{ tag: 0x01, value: new Uint8Array(31).fill(1) }] }), 'ID_TERM_VALUE', 'F-tvm-4');
+      expectIdError(() => encodePayload({ ...tvmBase, terms: [{ tag: 0x01, value: new Uint8Array(32) }] }), 'ID_TERM_VALUE', 'F-tvm-4');
     });
 
     it('validates sui rules F-sui-1..4 including Move struct tags and native SUI ban', () => {
@@ -471,6 +475,7 @@ describe('payload codec (ID-02)', () => {
       expectIdError(() => encodePayload({ ...suiBase, networkRef: new Uint8Array(3) }), 'ID_NETWORK', 'F-sui-1');
       expectIdError(() => encodePayload({ ...suiBase, anchor: new Uint8Array(31).fill(1) }), 'ID_ANCHOR', 'F-sui-2');
       expectIdError(() => encodePayload({ ...suiBase, destination: new Uint8Array(31).fill(1) }), 'ID_DESTINATION', 'F-sui-3');
+      expectIdError(() => encodePayload({ ...suiBase, destination: new Uint8Array(32) }), 'ID_DESTINATION', 'F-sui-3');
 
       const invalidMoveTypes = [
         // Native SUI banned in asset term
@@ -603,5 +608,24 @@ describe('payload codec (ID-02)', () => {
     }
     // Sanity: ensure mode 4 produced plenty of valid decodes so the assertion actually ran.
     expect(decodedOk).toBeGreaterThan(15_000);
+  });
+
+  it('encodeTerms serializes canonical TLV bytes matching payload suffix even with escaped family and long fields', () => {
+    const terms = [
+      { tag: 0x02, value: hexToBytes('05f5e100') },
+      { tag: 0x7f, value: new Uint8Array(260).fill(0xab) },
+    ];
+    const encoded = encodeTerms(terms);
+    const payload = encodePayload({
+      family: 0x0100,
+      scheme: 1,
+      networkRef: new Uint8Array([0x01]),
+      anchor: new Uint8Array(20).fill(0xaa),
+      destination: new Uint8Array(20).fill(0xbb),
+      nonce: NONCE,
+      terms,
+    });
+    expect(bytesEqual(payload.subarray(payload.length - encoded.length), encoded)).toBe(true);
+    expectIdError(() => encodeTerms([{ tag: 0x02, value: new Uint8Array([1]) }, { tag: 0x01, value: new Uint8Array([1]) }]), 'ID_TERM_ORDER', 'P11');
   });
 });

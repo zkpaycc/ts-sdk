@@ -1,4 +1,4 @@
-import { bytesToUtf8Strict } from '../../bytes.js';
+import { bytesToUtf8Strict, isAllZero } from '../../bytes.js';
 import { IdError } from '../../errors.js';
 
 const NATIVE_SUI_COIN_TYPE =
@@ -135,10 +135,10 @@ export function validateSuiScheme1Anchor(bytes: Uint8Array): void {
 }
 
 export function validateSuiScheme1Destination(bytes: Uint8Array): void {
-  if (bytes.length !== 32) {
+  if (bytes.length !== 32 || isAllZero(bytes)) {
     throw new IdError(
       'ID_DESTINATION',
-      `sui/1 destination must be a 32-byte Sui address (got ${String(bytes.length)})`,
+      'sui/1 destination must be a non-zero 32-byte Sui address',
       'F-sui-3',
     );
   }

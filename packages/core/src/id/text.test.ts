@@ -194,4 +194,18 @@ describe('bech32m text layer (ID-03)', () => {
       expect(res?.constant).not.toBe('bech32m');
     }
   });
+
+  it('rejects Unicode Kelvin sign (U+212A) look-alikes in HRP, data part, and uppercase IDs', () => {
+    const sample =
+      'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c';
+    expectIdError(() => decodeId(sample.replace('k', '\u212A')), 'ID_TEXT_HRP', 'T3');
+    expectIdError(() => decodeId(sample.toUpperCase().replace('K', '\u212A')), 'ID_TEXT_HRP', 'T3');
+    const idxK = sample.indexOf('k', 6);
+    expect(idxK).toBeGreaterThanOrEqual(6);
+    expectIdError(
+      () => decodeId(`${sample.slice(0, idxK)}\u212A${sample.slice(idxK + 1)}`),
+      'ID_TEXT_CHARSET',
+      'T4',
+    );
+  });
 });

@@ -685,4 +685,36 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       expect(inputs.some((p) => p.includes(forbidden))).toBe(false);
     }
   });
+
+  it('rejects body_mismatch when payment.digest, payment.ref, or payment.amount disagrees with decoded id', async () => {
+    const baseEvent = JSON.parse(GOLDEN_BODY) as { data: { payment: Record<string, unknown> } };
+    const mutations: Array<{ label: string; mutate: (p: Record<string, unknown>) => void }> = [
+      { label: 'digest', mutate: (p) => { p['digest'] = '0'.repeat(64); } },
+      { label: 'ref', mutate: (p) => { p['ref'] = 'AAAAA-AAAAA'; } },
+      { label: 'amount', mutate: (p) => { p['amount'] = '999999999'; } },
+    ];
+    for (const { mutate } of mutations) {
+      const cloned = structuredClone(baseEvent);
+      mutate(cloned.data.payment);
+      const raw = JSON.stringify(cloned);
+      const signed = await signEip712Webhook(GOLDEN_EVENT_ID, GOLDEN_TIMESTAMP, raw, ANVIL0_PRIV);
+      await expectWebhookError(
+        verifyWebhook(
+          raw,
+          {
+            'webhook-id': GOLDEN_EVENT_ID,
+            'webhook-timestamp': String(GOLDEN_TIMESTAMP),
+            'webhook-signature': signed.header,
+          },
+          {
+            expectedPaymentId: GOLDEN_PAYMENT_ID,
+            pinnedDestinations: { eip155: PINNED_DEST_11 },
+            signers: [ANVIL0_ADDR],
+            nowSeconds: GOLDEN_TIMESTAMP,
+          },
+        ),
+        'body_mismatch',
+      );
+    }
+  });
 });

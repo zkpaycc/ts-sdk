@@ -1,6 +1,5 @@
 import {
   CORE_TERM_TAGS,
-  FAMILY_CODES,
   UnsupportedAnchorError,
   UnsupportedFamilyError,
   UnsupportedSchemeError,
@@ -238,11 +237,7 @@ export function anchorFromRegistry(
   }
 
   const adapterSet = createAdapterSet(adapters);
-  const familyCode = (FAMILY_CODES as Readonly<Record<string, number>>)[family];
-  if (familyCode === undefined) {
-    throw new UnsupportedFamilyError(family);
-  }
-  const adapter = adapterSet.getByCode(familyCode);
+  const adapter = adapterSet.getByFamily(family);
   if (adapter === undefined) {
     throw new UnsupportedFamilyError(family);
   }
@@ -356,7 +351,13 @@ function parseCustomAssetBytes(
       return { raw: encodeSolanaAssetTerm(kind, reference), decimals };
     }
     if (network.family === 'sui') {
-      return { raw: TEXT_ENCODER.encode(decodeURIComponent(reference)), decimals };
+      let decodedRef: string;
+      try {
+        decodedRef = decodeURIComponent(reference);
+      } catch {
+        throw new SdkConfigError(`Malformed percent-encoding in custom Sui CAIP-19 asset: "${input.caip19}"`);
+      }
+      return { raw: TEXT_ENCODER.encode(decodedRef), decimals };
     }
     return { raw: TEXT_ENCODER.encode(reference), decimals };
   }
@@ -482,14 +483,11 @@ export async function mintId(params: MintParams, context: MintContext): Promise<
 
   const adapterList = context.adapters ?? DEFAULT_LAUNCH_ADAPTERS;
   const adapterSet: AdapterSet = createAdapterSet(adapterList);
-  const familyCode = (FAMILY_CODES as Readonly<Record<string, number>>)[net.family];
-  if (familyCode === undefined) {
-    throw new UnsupportedFamilyError(net.family);
-  }
-  const adapter = adapterSet.getByCode(familyCode);
+  const adapter = adapterSet.getByFamily(net.family);
   if (adapter === undefined) {
     throw new UnsupportedFamilyError(net.family);
   }
+  const familyCode = adapter.code;
 
   let verifiedAnchor: VerifiedAnchor;
   if (context.anchorOverride !== undefined) {

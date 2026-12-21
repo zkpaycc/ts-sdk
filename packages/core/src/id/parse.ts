@@ -56,6 +56,14 @@ function decodeOrderList(rawList: string): ParseResult {
   return { kind: 'order', ids: results };
 }
 
+function safeDecodeUriComponent(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function tryParseUrl(trimmed: string): ParseResult | null {
   if (!/^https?:\/\//i.test(trimmed)) return null;
   let url: URL;
@@ -70,7 +78,9 @@ function tryParseUrl(trimmed: string): ParseResult | null {
 
   // Hash routes: /#/p/<id>, /#/P/<ID>, /#/x/<id>, /#/o/<id>,<id>, /o#<id>,<id>
   if (pathname === '/o' && hash.length > 1) {
-    return decodeOrderList(decodeURIComponent(hash.slice(1)));
+    const decodedHash = safeDecodeUriComponent(hash.slice(1));
+    if (decodedHash === null) return { kind: 'unknown' };
+    return decodeOrderList(decodedHash);
   }
 
   const hashPath = hash.startsWith('#/') ? hash.slice(1) : null;
@@ -78,7 +88,9 @@ function tryParseUrl(trimmed: string): ParseResult | null {
 
   const singleMatch = /^\/(?:[pPxX])\/([^/]+)\/?$/.exec(route);
   if (singleMatch !== null && singleMatch[1] !== undefined) {
-    const candidate = decodeURIComponent(singleMatch[1]).trim();
+    const decodedSegment = safeDecodeUriComponent(singleMatch[1]);
+    if (decodedSegment === null) return { kind: 'unknown' };
+    const candidate = decodedSegment.trim();
     // Step 2 runs step 1 once — never recursively parses nested URLs or unrelated path segments.
     if (!/^zkpay1/i.test(candidate)) {
       return { kind: 'unknown' };
@@ -89,7 +101,9 @@ function tryParseUrl(trimmed: string): ParseResult | null {
   if (hashPath !== null) {
     const hashOrderMatch = /^\/o\/(.+?)\/?$/.exec(hashPath);
     if (hashOrderMatch !== null && hashOrderMatch[1] !== undefined) {
-      return decodeOrderList(decodeURIComponent(hashOrderMatch[1]));
+      const decodedOrder = safeDecodeUriComponent(hashOrderMatch[1]);
+      if (decodedOrder === null) return { kind: 'unknown' };
+      return decodeOrderList(decodedOrder);
     }
   }
 
