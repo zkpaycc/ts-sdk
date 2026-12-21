@@ -1,3 +1,4 @@
+import { isAllZero } from '../../bytes.js';
 import { IdError } from '../../errors.js';
 
 export function validateTvmNetworkRef(bytes: Uint8Array): void {
@@ -21,21 +22,21 @@ export function validateTvmScheme1Anchor(bytes: Uint8Array): void {
 }
 
 export function validateTvmScheme1Destination(bytes: Uint8Array): void {
-  // D-154: exactly 32 bytes (workchain 0 account ID), no bound memo.
-  if (bytes.length !== 32) {
+  // D-154: exactly 32 bytes (workchain 0 account ID), non-zero, no bound memo.
+  if (bytes.length !== 32 || isAllZero(bytes)) {
     throw new IdError(
       'ID_DESTINATION',
-      `tvm/1 destination must be exactly 32 bytes with no bound memo (got ${String(bytes.length)})`,
+      'tvm/1 destination must be a non-zero 32-byte account ID with no bound memo',
       'F-tvm-3',
     );
   }
 }
 
 export function validateTvmScheme1Asset(bytes: Uint8Array): void {
-  if (bytes.length !== 32) {
+  if (bytes.length !== 32 || isAllZero(bytes)) {
     throw new IdError(
       'ID_TERM_VALUE',
-      `tvm/1 asset term must be the 32-byte jetton master account ID (got ${String(bytes.length)})`,
+      'tvm/1 asset term must be a non-zero 32-byte jetton master account ID',
       'F-tvm-4',
     );
   }

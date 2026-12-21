@@ -2,10 +2,10 @@ import readline from 'node:readline/promises';
 import {
   CORE_PACKAGE_NAME,
   createAdapterSet,
-  decodeId,
   digest,
   digestHex,
   familyNameByCode,
+  parse as parsePaymentInput,
   paymentRef,
   toCaip19,
   toCaip2,
@@ -230,18 +230,29 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   };
 }
 
+// RFC 3339 upper bound (`9999-12-31T23:59:59Z`) for safe ISO-8601 Date formatting.
+const MAX_RFC3339_EPOCH_SECONDS = 253_402_300_799n;
+
 function decodePaymentIdOrThrow(idText: string | undefined): DecodedId {
   if (idText === undefined || idText.trim().length === 0) {
     throw new RecoverCliError(RECOVER_EXIT_CODES.USAGE, 'Missing required <id> argument');
   }
-  try {
-    return decodeId(idText.trim());
-  } catch (err) {
+  const parsed = parsePaymentInput(idText);
+  if (parsed.kind === 'id') {
+    return parsed.id;
+  }
+  if (parsed.kind === 'error') {
+    const err = parsed.error;
     throw new RecoverCliError(
       RECOVER_EXIT_CODES.INVALID_ID,
-      `Invalid payment ID: ${err instanceof Error ? err.message : String(err)}`,
+      `Invalid payment ID: ${err.message}`,
+      { code: err.code, ...(err.rule !== undefined ? { rule: err.rule } : {}) },
     );
   }
+  throw new RecoverCliError(
+    RECOVER_EXIT_CODES.INVALID_ID,
+    'Invalid payment ID: expected a zkpay1... ID or /p/<id> /x/<id> URL',
+  );
 }
 
 function createFamilyReaderForRecover(
@@ -285,6 +296,14 @@ async function verifyAnchorOrThrow(
     throw new RecoverCliError(
       RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
       SOLANA_NOT_DEPLOYED_MESSAGE,
+      { status: check.status, reason: check.reason },
+    );
+  }
+
+  if (check.status === 'unchecked' && check.reason === 'reader-failed') {
+    throw new RecoverCliError(
+      RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
+      `Unable to verify anchor via RPC (reader-failed). Check --rpc connectivity and retry; nothing sent.`,
       { status: check.status, reason: check.reason },
     );
   }
@@ -381,16 +400,6 @@ export async function runRecoverCli(
   try {
     const decoded = decodePaymentIdOrThrow(parsed.idText);
     const family = familyNameByCode(decoded.fields.family);
-    let adapter: AnyFamilyAdapter;
-    try {
-      adapter = adapterSet.forId(decoded);
-    } catch (err) {
-      throw new RecoverCliError(
-        RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
-        err instanceof Error ? err.message : String(err),
-      );
-    }
-
     const caip2 = toCaip2(decoded.fields.family, decoded.fields.networkRef, SUI_NETWORK_REF_MAP);
     const assetCaip19 = toCaip19(
       decoded.fields.family,
@@ -400,19 +409,53 @@ export async function runRecoverCli(
     );
     const idDigest = digestHex(decoded.payload);
     const ref = paymentRef(digest(decoded.payload));
-    const anchorDisplay = adapter.formatAddress(decoded.fields.anchor, decoded.fields.networkRef);
-    const destDisplay = adapter.formatAddress(decoded.fields.destination, decoded.fields.networkRef);
-    const schemeSlug = `${family ?? adapter.family}/${String(decoded.fields.scheme)}`;
 
     // ------------------------------------------------------------------
-    // Command: show <id> (strictly offline, no network)
+    // Command: show <id> (strictly offline, no network; works even on unknown family/scheme per SPEC.md §1)
     // ------------------------------------------------------------------
     if (parsed.command === 'show') {
-      const offlineAnchor = await adapter.checkAnchor(decoded);
+      const maybeAdapter = adapterSet.getByCode(decoded.fields.family);
+      const schemeSupported =
+        maybeAdapter !== undefined && maybeAdapter.schemes.includes(decoded.fields.scheme);
+      const familyLabel = family ?? maybeAdapter?.family ?? `0x${decoded.fields.family.toString(16)}`;
+      const schemeSlug = `${familyLabel}/${String(decoded.fields.scheme)}`;
+      const anchorDisplay =
+        schemeSupported && decoded.schemeKnown
+          ? maybeAdapter.formatAddress(decoded.fields.anchor, decoded.fields.networkRef)
+          : bytesToHex(decoded.fields.anchor);
+      const destDisplay =
+        schemeSupported && decoded.schemeKnown
+          ? maybeAdapter.formatAddress(decoded.fields.destination, decoded.fields.networkRef)
+          : bytesToHex(decoded.fields.destination);
+      const offlineAnchor: AnchorCheck = schemeSupported
+        ? await maybeAdapter.checkAnchor(decoded)
+        : {
+            status: 'unsupported',
+            reason: maybeAdapter === undefined ? 'anchor-mismatch' : 'unknown-scheme',
+          };
+
+      const quoteExpirySeconds =
+        decoded.terms.quoteExpiry !== undefined ? decoded.terms.quoteExpiry.toString(10) : null;
+      const quoteExpiryIso =
+        decoded.terms.quoteExpiry !== undefined &&
+        decoded.terms.quoteExpiry <= MAX_RFC3339_EPOCH_SECONDS
+          ? new Date(Number(decoded.terms.quoteExpiry) * 1000).toISOString()
+          : null;
+
+      const unknownTerms = decoded.unknownTerms.map((t) => ({
+        tag: t.tag,
+        valueHex: bytesToHex(t.value),
+        mustUnderstand: t.mustUnderstand,
+      }));
+
       const data = {
         format: decoded.format,
         scheme: schemeSlug,
-        family: adapter.family,
+        family: familyLabel,
+        familyCode: decoded.fields.family,
+        familyKnown: decoded.familyKnown,
+        schemeKnown: decoded.schemeKnown,
+        payable: decoded.payable,
         network: caip2 ?? bytesToHex(decoded.fields.networkRef),
         networkRef: bytesToHex(decoded.fields.networkRef),
         anchor: anchorDisplay,
@@ -421,18 +464,26 @@ export async function runRecoverCli(
         digest: idDigest,
         ref,
         terms: {
-          asset: assetCaip19 ?? (decoded.terms.asset !== undefined ? bytesToHex(decoded.terms.asset) : 'native'),
+          asset:
+            assetCaip19 ??
+            (decoded.terms.asset !== undefined ? bytesToHex(decoded.terms.asset) : 'native'),
           amount: decoded.terms.amount !== undefined ? decoded.terms.amount.toString(10) : null,
-          quoteExpiry:
-            decoded.terms.quoteExpiry !== undefined
-              ? new Date(Number(decoded.terms.quoteExpiry) * 1000).toISOString()
-              : null,
+          quoteExpiry: quoteExpiryIso,
+          quoteExpirySeconds,
         },
+        unknownTerms,
         offlineAnchor:
           offlineAnchor.status === 'verified'
             ? { status: 'verified', source: offlineAnchor.anchor.source }
             : { status: offlineAnchor.status, reason: offlineAnchor.reason },
       };
+
+      const quoteExpDisplay =
+        quoteExpiryIso !== null
+          ? quoteExpiryIso
+          : quoteExpirySeconds !== null
+            ? `${quoteExpirySeconds}s (beyond RFC 3339 range)`
+            : 'none';
 
       emitOutput(
         parsed.json,
@@ -444,15 +495,40 @@ export async function runRecoverCli(
           `Destination: ${data.destination}`,
           `Digest:      ${data.digest}`,
           `Payment Ref: ${data.ref}`,
+          `Payable:     ${String(data.payable)}`,
           `Asset:       ${data.terms.asset}`,
           `Amount:      ${data.terms.amount ?? 'open'}`,
-          `Quote Exp:   ${data.terms.quoteExpiry ?? 'none'}`,
+          `Quote Exp:   ${quoteExpDisplay}`,
+          ...(unknownTerms.length > 0
+            ? [
+                `Unknown Terms: ${unknownTerms
+                  .map(
+                    (t) =>
+                      `0x${t.tag.toString(16).padStart(2, '0')}${t.mustUnderstand ? ' (must-understand)' : ''}=${t.valueHex}`,
+                  )
+                  .join(', ')}`,
+              ]
+            : []),
           `Anchor (offline): ${offlineAnchor.status === 'verified' ? `verified (${offlineAnchor.anchor.source})` : `${offlineAnchor.status} (${offlineAnchor.reason})`}`,
         ],
         stdout,
       );
       return { exitCode: RECOVER_EXIT_CODES.DONE, data };
     }
+
+    let adapter: AnyFamilyAdapter;
+    try {
+      adapter = adapterSet.forId(decoded);
+    } catch (err) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+
+    const anchorDisplay = adapter.formatAddress(decoded.fields.anchor, decoded.fields.networkRef);
+    const destDisplay = adapter.formatAddress(decoded.fields.destination, decoded.fields.networkRef);
+    const schemeSlug = `${family ?? adapter.family}/${String(decoded.fields.scheme)}`;
 
     // ------------------------------------------------------------------
     // Command: address <id> [--rpc <url>]

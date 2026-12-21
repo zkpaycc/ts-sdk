@@ -579,4 +579,64 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
     expect(res.exitCode).toBe(RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED);
     expect(cap.err.join('\n')).toContain('code-mismatch');
   });
+
+  it('show succeeds offline on huge uint64 quoteExpiry, unknown families, must-understand terms, and checkout URLs', async () => {
+    // 1. Huge 8-byte uint64 quoteExpiry (2^64 - 1) + must-understand term 0xff
+    const hugeExpiryId = encodeId({
+      family: FAMILY_CODES.eip155,
+      scheme: 1,
+      networkRef: new Uint8Array([0x21, 0x05]),
+      anchor: evmSchemeConstants().factoryBytes,
+      destination: new Uint8Array(20).fill(0x22),
+      nonce: new Uint8Array(16).fill(0x33),
+      terms: [
+        { tag: CORE_TERM_TAGS.quoteExpiry, value: new Uint8Array(8).fill(0xff) },
+        { tag: 0xff, value: new Uint8Array([0x01]) },
+      ],
+    });
+    const hugeCap = makeCapturedIo();
+    const hugeRes = await runRecoverCli(
+      ['show', `https://pay.zkpay.cc/p/${hugeExpiryId}`, '--json'],
+      hugeCap.io,
+    );
+    expect(hugeRes.exitCode).toBe(RECOVER_EXIT_CODES.DONE);
+    const parsedShow = JSON.parse(hugeCap.out.join('\n')) as {
+      payable: boolean;
+      terms: { quoteExpiry: string | null; quoteExpirySeconds: string | null };
+      unknownTerms: Array<{ tag: number; mustUnderstand: boolean }>;
+    };
+    expect(parsedShow.payable).toBe(false);
+    expect(parsedShow.terms.quoteExpiry).toBeNull();
+    expect(parsedShow.terms.quoteExpirySeconds).toBe('18446744073709551615');
+    expect(parsedShow.unknownTerms).toEqual([{ tag: 255, valueHex: '0x01', mustUnderstand: true }]);
+
+    // 2. Must-understand unknown term 0xff does NOT block address derivation / recovery (SPEC.md §3.1)
+    const addrCap = makeCapturedIo();
+    const addrRes = await runRecoverCli(['address', hugeExpiryId, '--json'], addrCap.io);
+    expect(addrRes.exitCode).toBe(RECOVER_EXIT_CODES.DONE);
+
+    // 3. Unknown escaped family 0x0100 works offline in show (SPEC.md §1)
+    const unknownFamId = encodeId({
+      family: 0x0100,
+      scheme: 1,
+      networkRef: new Uint8Array([0x01]),
+      anchor: new Uint8Array(20).fill(0xaa),
+      destination: new Uint8Array(20).fill(0xbb),
+      nonce: new Uint8Array(16).fill(0x44),
+    });
+    const unkCap = makeCapturedIo();
+    const unkRes = await runRecoverCli(['show', unknownFamId, '--json'], unkCap.io);
+    expect(unkRes.exitCode).toBe(RECOVER_EXIT_CODES.DONE);
+    const unkData = JSON.parse(unkCap.out.join('\n')) as { familyKnown: boolean; familyCode: number };
+    expect(unkData.familyKnown).toBe(false);
+    expect(unkData.familyCode).toBe(0x0100);
+
+    // 4. Malformed --asset flag exits USAGE (1), never TX_FAILED (6)
+    const badAssetCap = makeCapturedIo();
+    const badAssetRes = await runRecoverCli(
+      ['balances', hugeExpiryId, '--rpc', 'http://127.0.0.1:8545', '--asset', 'eip155:1/erc20:0x1111111111111111111111111111111111111111'],
+      badAssetCap.io,
+    );
+    expect(badAssetRes.exitCode).toBe(RECOVER_EXIT_CODES.USAGE);
+  });
 });
