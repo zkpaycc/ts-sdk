@@ -22,15 +22,6 @@ export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
       "https://bsc-dataseed.bnbchain.org",
       "https://1rpc.io/bnb"
     ],
-    "eip155:42161": [
-      "https://arb1.arbitrum.io/rpc",
-      "https://arbitrum-one-rpc.publicnode.com",
-      "https://1rpc.io/arb"
-    ],
-    "eip155:137": [
-      "https://polygon-bor-rpc.publicnode.com",
-      "https://1rpc.io/matic"
-    ],
     "eip155:11155111": [
       "https://ethereum-sepolia-rpc.publicnode.com",
       "https://1rpc.io/sepolia"
@@ -42,10 +33,6 @@ export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
     "eip155:97": [
       "https://bsc-testnet-rpc.publicnode.com",
       "https://data-seed-prebsc-1-s1.bnbchain.org:8545"
-    ],
-    "eip155:421614": [
-      "https://sepolia-rollup.arbitrum.io/rpc",
-      "https://arbitrum-sepolia-rpc.publicnode.com"
     ],
     "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp": [
       "https://api.mainnet-beta.solana.com",
