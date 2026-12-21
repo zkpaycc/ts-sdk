@@ -550,13 +550,13 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       fetch: fetchMock,
     });
 
-    // Multi-asset order (USDC on Base + ETH on Arbitrum)
+    // Multi-asset order (USDC on Base + ETH on Ethereum)
     const order1 = await zkpay.createOrder({
       orderId: 'CART-99',
       label: 'Order #99',
       options: [
         { network: NETWORKS.BASE, asset: 'USDC', amount: '25.00' },
-        { network: NETWORKS.ARBITRUM, amount: '0.01' },
+        { network: NETWORKS.ETHEREUM, amount: '0.01' },
       ],
     });
     const order2 = await zkpay.createOrder({
@@ -564,7 +564,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       label: 'Order #99',
       options: [
         { network: NETWORKS.BASE, asset: 'USDC', amount: '25.00' },
-        { network: NETWORKS.ARBITRUM, amount: '0.01' },
+        { network: NETWORKS.ETHEREUM, amount: '0.01' },
       ],
     });
     expect(order1.payments).toHaveLength(2);

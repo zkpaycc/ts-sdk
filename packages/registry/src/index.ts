@@ -23,29 +23,16 @@ export type {
 };
 
 /**
- * Typed CAIP-2 network constants for the v2.0 launch networks and testnets (`D-169`, `ARCH-04`).
+ * Typed CAIP-2 network constants for the v2.0 launch networks and testnets (`D-169`, `D-178`, `ARCH-04`).
  * Network inputs across `@zkpay/*` remain open `string`s so unlisted or future chains work without SDK edits.
  */
 export const NETWORKS = Object.freeze({
   ETHEREUM: 'eip155:1',
   BASE: 'eip155:8453',
-  ARBITRUM: 'eip155:42161',
-  OPTIMISM: 'eip155:10',
-  POLYGON: 'eip155:137',
   BSC: 'eip155:56',
-  AVALANCHE: 'eip155:43114',
-  LINEA: 'eip155:59144',
-  SCROLL: 'eip155:534352',
-  GNOSIS: 'eip155:100',
-  MANTLE: 'eip155:5000',
-  SONIC: 'eip155:146',
-  OPBNB: 'eip155:204',
-  CELO: 'eip155:42220',
   SEPOLIA: 'eip155:11155111',
   BASE_SEPOLIA: 'eip155:84532',
   BSC_TESTNET: 'eip155:97',
-  ARBITRUM_SEPOLIA: 'eip155:421614',
-  OPTIMISM_SEPOLIA: 'eip155:11155420',
   SOLANA_MAINNET: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
   SOLANA_DEVNET: 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
   SUI_MAINNET: 'sui:mainnet',
