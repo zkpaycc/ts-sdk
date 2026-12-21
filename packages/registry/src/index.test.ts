@@ -50,11 +50,11 @@ describe('@zkpay/registry (ARCH-04)', () => {
     expect(SPEC_REF.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it('exposes all 23 launch networks, 57 assets, 19 planned deployments, and ./public-rpcs', () => {
+  it('exposes all 13 launch networks, 30 assets, 9 planned deployments, and ./public-rpcs', () => {
     const snap = getSnapshot();
-    expect(snap.networks).toHaveLength(23);
-    expect(snap.assets).toHaveLength(57);
-    expect(snap.schemeDeployments).toHaveLength(19);
+    expect(snap.networks).toHaveLength(13);
+    expect(snap.assets).toHaveLength(30);
+    expect(snap.schemeDeployments).toHaveLength(9);
     expect(listWebhookSigners()).toEqual([]);
 
     expect(getNetwork(NETWORKS.BASE)?.name).toBe('Base');
@@ -81,14 +81,14 @@ describe('@zkpay/registry (ARCH-04)', () => {
 
     // Filtering
     expect(listNetworks({ family: 'sui' })).toHaveLength(2);
-    expect(listNetworks({ family: 'eip155', scheme: 'eip155/1', status: 'planned' })).toHaveLength(19);
+    expect(listNetworks({ family: 'eip155', scheme: 'eip155/1', status: 'planned' })).toHaveLength(9);
     expect(listNetworks({ status: 'active' })).toHaveLength(0);
 
     // Separate non-hashed ./public-rpcs subpath covers every launch network with >= 2 RPC URLs
     for (const net of snap.networks) {
       expect(getPublicRpcs(net.caip2).length, net.caip2).toBeGreaterThanOrEqual(2);
     }
-    expect(Object.keys(PUBLIC_RPCS)).toHaveLength(23);
+    expect(Object.keys(PUBLIC_RPCS)).toHaveLength(13);
     expect(getPublicRpcs('unknown:1')).toEqual([]);
   });
 
