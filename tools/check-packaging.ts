@@ -35,6 +35,11 @@ export interface PackageJsonLike {
   readonly sideEffects?: boolean;
   readonly main?: string;
   readonly engines?: Readonly<Record<string, string>>;
+  readonly repository?: {
+    readonly type?: string;
+    readonly url?: string;
+    readonly directory?: string;
+  };
   readonly exports?: unknown;
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
@@ -113,6 +118,12 @@ export function validatePackageJson(
 
   if (pkg.sideEffects !== false) {
     errors.push(`${label}: published package must declare "sideEffects": false`);
+  }
+
+  if (pkg.repository !== undefined && pkg.repository.url !== 'git+https://github.com/zkpaycc/ts-sdk.git') {
+    errors.push(
+      `${label}: repository.url must be canonical "git+https://github.com/zkpaycc/ts-sdk.git" for npm OIDC provenance (got "${pkg.repository.url ?? ''}")`,
+    );
   }
 
   checkExportsNoCjs(pkg.exports, label, errors);
@@ -206,7 +217,46 @@ export function checkWorkflowsNoNpmToken(rootDir: string): string[] {
     if (content.includes('NPM_TOKEN')) {
       errors.push(`.github/workflows/${entry}: NPM_TOKEN is forbidden; use npm OIDC trusted publishing`);
     }
+    if (content.includes('NODE_AUTH_TOKEN')) {
+      errors.push(`.github/workflows/${entry}: NODE_AUTH_TOKEN is forbidden; use npm OIDC trusted publishing`);
+    }
+    if (entry === 'publish.yml') {
+      if (/^\s*registry-url\s*:/m.test(content)) {
+        errors.push(
+          '.github/workflows/publish.yml: registry-url in setup-node breaks npm OIDC trusted publishing',
+        );
+      }
+      if (!content.includes('name: npm-release')) {
+        errors.push(
+          '.github/workflows/publish.yml: publish job must target protected environment "npm-release"',
+        );
+      }
+      if (!content.includes('git merge-base --is-ancestor')) {
+        errors.push(
+          '.github/workflows/publish.yml: must verify tagged commit is an ancestor of origin/main',
+        );
+      }
+      if (!content.includes('changeset pack') || !content.includes('--from-pack-dir')) {
+        errors.push(
+          '.github/workflows/publish.yml: must isolate build/pack from OIDC publish via changeset pack + --from-pack-dir',
+        );
+      }
+      if (!content.includes('persist-credentials: false')) {
+        errors.push(
+          '.github/workflows/publish.yml: checkout steps must set persist-credentials: false',
+        );
+      }
+    }
   }
+
+  const wsFile = path.join(rootDir, 'pnpm-workspace.yaml');
+  if (fs.existsSync(wsFile)) {
+    const wsContent = fs.readFileSync(wsFile, 'utf8');
+    if (!/minimumReleaseAge\s*:\s*\d+/.test(wsContent)) {
+      errors.push('pnpm-workspace.yaml: must declare minimumReleaseAge dependency cooldown');
+    }
+  }
+
   return errors;
 }
 

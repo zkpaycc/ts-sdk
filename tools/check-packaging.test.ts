@@ -80,4 +80,24 @@ describe('check-packaging', () => {
     );
     expect(errors.some((e) => e.includes('optional peerDependency'))).toBe(true);
   });
+
+  it('rejects non-canonical repository.url for npm OIDC provenance', () => {
+    const errors = validatePackageJson(
+      {
+        name: '@zkpay/sdk',
+        type: 'module',
+        license: 'Apache-2.0',
+        sideEffects: false,
+        engines: { node: '>=26' },
+        repository: {
+          type: 'git',
+          url: 'https://github.com/zkpaycc/ts-sdk.git',
+          directory: 'packages/sdk',
+        },
+        exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
+      },
+      { isRoot: false, folderName: 'sdk' },
+    );
+    expect(errors.some((e) => e.includes('git+https://github.com/zkpaycc/ts-sdk.git'))).toBe(true);
+  });
 });
