@@ -13,8 +13,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-tag-and-ci:
+    name: Verify signed tag, main ancestry, and green CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require cryptographically signed tag and main ancestry on tag push
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          OBJ_TYPE="$(git cat-file -t "refs/tags/$TAG_NAME")"
+          if [ "$OBJ_TYPE" != "tag" ]; then
+            echo "ERROR: tag $TAG_NAME is not an annotated tag (type=$OBJ_TYPE)" >&2
+            exit 1
+          fi
+          TAG_SHA="$(git rev-parse "refs/tags/$TAG_NAME")"
+          VERIFIED="$(gh api "repos/$REPO/git/tags/$TAG_SHA" --jq '.verification.verified')"
+          if [ "$VERIFIED" != "true" ]; then
+            echo "ERROR: tag $TAG_NAME signature is not verified by GitHub" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" "refs/remotes/origin/main"; then
+            echo "ERROR: commit $COMMIT_SHA is not reachable from origin/main" >&2
+            exit 1
+          fi
+          SUCCESS_COUNT="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$COMMIT_SHA&status=completed" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${SUCCESS_COUNT:-0}" -lt 1 ]; then
+            echo "ERROR: CI workflow (ci.yml) has no passing run on commit $COMMIT_SHA" >&2
+            exit 1
+          fi
+          echo "OK: signed tag, main ancestry, and passing CI verified"
+
   build-binaries:
     name: Build SEA binary (${{ matrix.target }})
+    needs: verify-tag-and-ci
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +75,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -69,6 +112,8 @@ jobs:
     name: Generate SHA256SUMS, attest provenance, and publish release
     needs: build-binaries
     runs-on: ubuntu-latest
+    environment:
+      name: npm-release
     permissions:
       contents: write
       id-token: write
