@@ -85,9 +85,30 @@ export interface Network {
     [k: string]: unknown | undefined;
   };
   /**
-   * Optional per-scheme network cost inputs (e.g. schemes['eip155/1'].sweepGas populated by EVM-08).
+   * Optional per-scheme network cost inputs (e.g. schemes['eip155/1'].sweepGas populated by EVM-08, schemes['solana/1'].sweepCost populated by SOL-06).
    */
   schemes?: {
+    'eip155/1'?: {
+      sweepGas?: {
+        firstSweep: number;
+        repeatSweep: number;
+        extraAsset: number;
+        l1DataBytes: number;
+      };
+      [k: string]: unknown | undefined;
+    };
+    'solana/1'?: {
+      sweepCost?: {
+        nativeCu: number;
+        classicTokenCreateAtaCu: number;
+        classicTokenExistingAtaCu: number;
+        token2022CreateAtaCu: number;
+        token2022ExistingAtaCu: number;
+        classicAtaSizeBytes: number;
+        token2022AtaBaseSizeBytes: number;
+      };
+      [k: string]: unknown | undefined;
+    };
     [k: string]: unknown | undefined;
   };
   /**
@@ -136,6 +157,9 @@ export interface Asset {
   decimals: number;
   symbol: string;
   name?: string;
+  /**
+   * HTTPS URL or repo-relative image path; never a data: URI or inline SVG/HTML markup (SDK-17).
+   */
   logo?: string;
   /**
    * Minimum base-unit balance worth sweeping, or TBD-<task id> before economics calibration (D-102, D-140).

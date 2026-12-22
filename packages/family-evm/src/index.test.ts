@@ -225,18 +225,18 @@ describe('@zkpay/family-evm derivation & scheme constants', () => {
     const c = schemeConstants();
     expect(c.scheme).toBe(1);
     expect(c.status).toBe('draft');
-    expect(c.factory).toBe('0xd58a5B1b86059CD1f9e3306112E4Bb6977DF5f20');
-    expect(c.implementation).toBe('0x592c44993443438017E873D3CaF9e0af0dA814A1');
+    expect(c.factory).toBe('0x7226662bFF074F0E23B1af96D2c9f101921d3CA6');
+    expect(c.implementation).toBe('0x6c21DA1E9A0C4E6d13E044B54e54436EBf7c276e');
     expect(c.saltFactory).toBe(
       '0x486283cf18b7f99d38f1b1e17765bcd495a5b34f6dd8f67e03f0115d4eef2a9b',
     );
-    expect(c.feeGas).toBe(150_000);
-    expect(c.feeOverhead).toBe(30_000);
+    expect(c.feeGas).toBe(153_000);
+    expect(c.feeOverhead).toBe(23_000);
 
     // Defensive copies on byte getters
     const copy1 = schemeConstants().factoryBytes;
     copy1[0] = (copy1[0] ?? 0) ^ 0xff;
-    expect(schemeConstants().factory).toBe('0xd58a5B1b86059CD1f9e3306112E4Bb6977DF5f20');
+    expect(schemeConstants().factory).toBe('0x7226662bFF074F0E23B1af96D2c9f101921d3CA6');
   });
 
   it('computes exact 71-byte expectedDepositRuntime and rejects unverified anchors', async () => {

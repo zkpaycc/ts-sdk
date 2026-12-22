@@ -51,7 +51,7 @@ export type SweepNativeInstruction<
   TAccountDeposit extends string | AccountMeta<string> = string,
   TAccountDestination extends string | AccountMeta<string> = string,
   TAccountTreasury extends string | AccountMeta<string> =
-    "EfFMQjuLmZCLvpJ8HQAyBmMh6t3zyRsSGtnUosnGKMdb",
+    "517rjVxcxSLtAmAZorkgBqdwjNUXvjLC7bgSdc1ynZAr",
   TAccountSystemProgram extends string | AccountMeta<string> =
     "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -202,7 +202,7 @@ export function getSweepNativeInstruction<
   // Resolve default values.
   if (!accounts.treasury.value) {
     accounts.treasury.value =
-      "EfFMQjuLmZCLvpJ8HQAyBmMh6t3zyRsSGtnUosnGKMdb" as Address<"EfFMQjuLmZCLvpJ8HQAyBmMh6t3zyRsSGtnUosnGKMdb">;
+      "517rjVxcxSLtAmAZorkgBqdwjNUXvjLC7bgSdc1ynZAr" as Address<"517rjVxcxSLtAmAZorkgBqdwjNUXvjLC7bgSdc1ynZAr">;
   }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
