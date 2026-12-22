@@ -85,7 +85,7 @@ export interface Network {
     [k: string]: unknown | undefined;
   };
   /**
-   * Optional per-scheme network cost inputs (e.g. schemes['eip155/1'].sweepGas populated by EVM-08, schemes['solana/1'].sweepCost populated by SOL-06).
+   * Optional per-scheme network cost inputs (e.g. schemes['eip155/1'].sweepGas populated by EVM-08, schemes['solana/1'].sweepCost populated by SOL-06, schemes['sui/1'].sweepCost populated by SUI-04).
    */
   schemes?: {
     'eip155/1'?: {
@@ -106,6 +106,25 @@ export interface Network {
         token2022ExistingAtaCu: number;
         classicAtaSizeBytes: number;
         token2022AtaBaseSizeBytes: number;
+      };
+      [k: string]: unknown | undefined;
+    };
+    'sui/1'?: {
+      sweepCost?: {
+        singleCoinsComputationMist: number;
+        singleCoinsStorageMist: number;
+        singleCoinsRebateMist: number;
+        singleCoinsNetMist: number;
+        singleBalanceComputationMist: number;
+        singleBalanceStorageMist: number;
+        singleBalanceRebateMist: number;
+        singleBalanceNetMist: number;
+        batch10CoinsNetPerSweepMist: number;
+        batch10BalanceNetPerSweepMist: number;
+        accumulatorWritesPerCoinsSweep: number;
+        accumulatorWritesPerBalanceSweep: number;
+        eventsPerSweep: number;
+        maxSweepsPerPtb: number;
       };
       [k: string]: unknown | undefined;
     };
