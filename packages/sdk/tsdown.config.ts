@@ -5,6 +5,7 @@ export default defineConfig({
     'index': 'src/index.ts',
     'mint': 'src/mint.ts',
     'webhooks': 'src/webhooks.ts',
+    'testing': 'src/testing.ts',
   },
   format: ['esm'],
   dts: false,
