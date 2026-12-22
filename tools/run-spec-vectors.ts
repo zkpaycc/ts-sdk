@@ -64,6 +64,7 @@ function runCli(): void {
 
   const knownRunners: readonly { readonly suite: string; readonly testPath: string }[] = [
     { suite: 'format', testPath: 'packages/core/test/vectors/format.test.ts' },
+    { suite: 'deposit', testPath: 'packages/sdk/test/vectors/deposit.test.ts' },
   ];
 
   const vitestBin = path.join(rootDir, 'node_modules', '.bin', 'vitest');
