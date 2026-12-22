@@ -1,6 +1,12 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkWorkspacePackaging, validatePackageJson } from './check-packaging.ts';
+import {
+  checkWorkflowsNoNpmToken,
+  checkWorkspacePackaging,
+  validatePackageJson,
+} from './check-packaging.ts';
 
 describe('check-packaging', () => {
   it('passes on the real ts-sdk workspace', () => {
@@ -99,5 +105,47 @@ describe('check-packaging', () => {
       { isRoot: false, folderName: 'sdk' },
     );
     expect(errors.some((e) => e.includes('git+https://github.com/zkpaycc/ts-sdk.git'))).toBe(true);
+  });
+
+  it('rejects un-staged publish, leaked NPM_TOKEN in build jobs, and missing stagedPublishing', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zkpay-pkg-check-'));
+    try {
+      fs.mkdirSync(path.join(tmpDir, '.github', 'workflows'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, '.changeset'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'pnpm-workspace.yaml'), 'minimumReleaseAge: 4320\n');
+      fs.writeFileSync(path.join(tmpDir, '.changeset', 'config.json'), JSON.stringify({ access: 'public' }));
+      fs.writeFileSync(
+        path.join(tmpDir, '.github', 'workflows', 'ci.yml'),
+        'jobs:\n  test:\n    env:\n      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}\n',
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, '.github', 'workflows', 'publish.yml'),
+        [
+          'jobs:',
+          '  build-and-pack:',
+          '    env:',
+          '      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}',
+          '    steps:',
+          '      - run: git merge-base --is-ancestor a b && changeset pack --out-dir release-pack',
+          '  stage:',
+          '    environment:',
+          '      name: npm-release',
+          '    steps:',
+          '      - uses: actions/checkout@v7.0.1',
+          '        with:',
+          '          persist-credentials: false',
+          '      - run: pnpm exec changeset publish --from-pack-dir release-pack --no-git-tag',
+        ].join('\n'),
+      );
+
+      const errors = checkWorkflowsNoNpmToken(tmpDir);
+      expect(errors.some((e) => e.includes('ci.yml: NPM_TOKEN'))).toBe(true);
+      expect(errors.some((e) => e.includes('must use staged publishing (--stage)'))).toBe(true);
+      expect(errors.some((e) => e.includes('PNPM_CONFIG_PROVENANCE'))).toBe(true);
+      expect(errors.some((e) => e.includes('must not be exposed to unprivileged'))).toBe(true);
+      expect(errors.some((e) => e.includes('stagedPublishing'))).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

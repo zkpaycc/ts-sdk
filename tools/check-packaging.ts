@@ -205,30 +205,31 @@ export function checkBundleIsolation(rootDir: string): string[] {
 export function checkWorkflowsNoNpmToken(rootDir: string): string[] {
   const errors: string[] = [];
   const wfDir = path.join(rootDir, '.github', 'workflows');
-  if (!fs.existsSync(wfDir)) {
-    return errors;
-  }
-  for (const entry of fs.readdirSync(wfDir)) {
-    if (!entry.endsWith('.yml') && !entry.endsWith('.yaml')) {
-      continue;
-    }
-    const fullPath = path.join(wfDir, entry);
-    const content = fs.readFileSync(fullPath, 'utf8');
-    if (content.includes('NPM_TOKEN')) {
-      errors.push(`.github/workflows/${entry}: NPM_TOKEN is forbidden; use npm OIDC trusted publishing`);
-    }
-    if (content.includes('NODE_AUTH_TOKEN')) {
-      errors.push(`.github/workflows/${entry}: NODE_AUTH_TOKEN is forbidden; use npm OIDC trusted publishing`);
-    }
-    if (entry === 'publish.yml') {
+  if (fs.existsSync(wfDir)) {
+    for (const entry of fs.readdirSync(wfDir)) {
+      if (!entry.endsWith('.yml') && !entry.endsWith('.yaml')) {
+        continue;
+      }
+      const fullPath = path.join(wfDir, entry);
+      const content = fs.readFileSync(fullPath, 'utf8');
+      if (content.includes('NODE_AUTH_TOKEN')) {
+        errors.push(`.github/workflows/${entry}: NODE_AUTH_TOKEN is forbidden; use ephemeral PNPM_CONFIG_NPMRC_AUTH_FILE or OIDC`);
+      }
+      if (entry !== 'publish.yml') {
+        if (content.includes('NPM_TOKEN')) {
+          errors.push(`.github/workflows/${entry}: NPM_TOKEN is only permitted in the isolated stage job of publish.yml`);
+        }
+        continue;
+      }
+
       if (/^\s*registry-url\s*:/m.test(content)) {
         errors.push(
-          '.github/workflows/publish.yml: registry-url in setup-node breaks npm OIDC trusted publishing',
+          '.github/workflows/publish.yml: registry-url in setup-node breaks npm OIDC fallback and writes global .npmrc',
         );
       }
       if (!content.includes('name: npm-release')) {
         errors.push(
-          '.github/workflows/publish.yml: publish job must target protected environment "npm-release"',
+          '.github/workflows/publish.yml: stage job must target protected environment "npm-release"',
         );
       }
       if (!content.includes('git merge-base --is-ancestor')) {
@@ -238,7 +239,17 @@ export function checkWorkflowsNoNpmToken(rootDir: string): string[] {
       }
       if (!content.includes('changeset pack') || !content.includes('--from-pack-dir')) {
         errors.push(
-          '.github/workflows/publish.yml: must isolate build/pack from OIDC publish via changeset pack + --from-pack-dir',
+          '.github/workflows/publish.yml: must isolate build/pack from staging via changeset pack + --from-pack-dir',
+        );
+      }
+      if (!content.includes('changeset publish --from-pack-dir release-pack --stage')) {
+        errors.push(
+          '.github/workflows/publish.yml: must use staged publishing (--stage) so CI cannot publish without human 2FA approval',
+        );
+      }
+      if (!content.includes("PNPM_CONFIG_PROVENANCE: 'true'")) {
+        errors.push(
+          '.github/workflows/publish.yml: must set PNPM_CONFIG_PROVENANCE to true for pnpm 12 provenance attestations',
         );
       }
       if (!content.includes('persist-credentials: false')) {
@@ -246,6 +257,24 @@ export function checkWorkflowsNoNpmToken(rootDir: string): string[] {
           '.github/workflows/publish.yml: checkout steps must set persist-credentials: false',
         );
       }
+
+      const stageJobIndex = content.indexOf('\n  stage:');
+      const beforeStageJob = stageJobIndex === -1 ? content : content.slice(0, stageJobIndex);
+      if (beforeStageJob.includes('NPM_TOKEN')) {
+        errors.push(
+          '.github/workflows/publish.yml: NPM_TOKEN must not be exposed to unprivileged verify/build-and-pack jobs',
+        );
+      }
+    }
+  }
+
+  const changesetConfigPath = path.join(rootDir, '.changeset', 'config.json');
+  if (fs.existsSync(changesetConfigPath)) {
+    const csConfig = JSON.parse(fs.readFileSync(changesetConfigPath, 'utf8')) as {
+      stagedPublishing?: boolean;
+    };
+    if (csConfig.stagedPublishing !== true) {
+      errors.push('.changeset/config.json: must set "stagedPublishing": true');
     }
   }
 
