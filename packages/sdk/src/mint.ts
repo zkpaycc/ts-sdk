@@ -128,6 +128,8 @@ export interface MintedId {
 }
 
 const TEXT_ENCODER = new TextEncoder();
+const CLOSED_SCHEME_STATUSES = new Set(['issuance-closed', 'recovery-only']);
+const SDK_UPGRADE_GUIDANCE = 'Update @zkpay/sdk to the latest version.';
 
 function hexToBytes(hex: string): Uint8Array {
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
@@ -168,7 +170,7 @@ function buildSchemeConstantsForDeployment(
     const c = evmSchemeConstants();
     if (!bytesEqual(anchorBytes, c.factoryBytes)) {
       throw new UnsupportedAnchorError(
-        `Registry eip155/1 anchor (${dep.anchor}) does not match compiled factory (${c.factory})`,
+        `Registry eip155/1 anchor (${dep.anchor}) does not match compiled factory (${c.factory}). ${SDK_UPGRADE_GUIDANCE}`,
         'anchor-mismatch',
       );
     }
@@ -228,10 +230,17 @@ export function anchorFromRegistry(
       'network-mismatch',
     );
   }
-  const dep = client.getSchemeDeployment(network, `${family}/${String(scheme)}`);
+  const schemeSlug = `${family}/${String(scheme)}`;
+  const dep = client.getSchemeDeployment(network, schemeSlug);
+  if (dep !== undefined && CLOSED_SCHEME_STATUSES.has(dep.status)) {
+    throw new UnsupportedAnchorError(
+      `Scheme "${schemeSlug}" on "${network}" is closed for new payments (status: ${dep.status}). ${SDK_UPGRADE_GUIDANCE}`,
+      'not-deployed',
+    );
+  }
   if (dep === undefined || dep.status !== 'active') {
     throw new UnsupportedAnchorError(
-      `No active ${family}/${String(scheme)} deployment for "${network}" in registry snapshot`,
+      `No active ${schemeSlug} deployment for "${network}" in registry snapshot`,
       'not-deployed',
     );
   }
@@ -276,8 +285,21 @@ function resolveNewestActiveScheme(
   if (explicitScheme !== undefined) {
     const exact = matching.find((m) => m.parsed.version === explicitScheme);
     if (exact === undefined) {
+      const requestedSlug = `${family}/${String(explicitScheme)}`;
+      const closed = snapshot.schemeDeployments.find(
+        (dep) =>
+          dep.caip2 === caip2 &&
+          dep.scheme === requestedSlug &&
+          CLOSED_SCHEME_STATUSES.has(dep.status),
+      );
+      if (closed !== undefined) {
+        throw new UnsupportedAnchorError(
+          `Scheme "${requestedSlug}" on "${caip2}" is closed for new payments (status: ${closed.status}). ${SDK_UPGRADE_GUIDANCE}`,
+          'not-deployed',
+        );
+      }
       throw new UnsupportedAnchorError(
-        `No active ${family}/${String(explicitScheme)} deployment for "${caip2}"`,
+        `No active ${requestedSlug} deployment for "${caip2}"`,
         'not-deployed',
       );
     }
@@ -287,6 +309,19 @@ function resolveNewestActiveScheme(
   matching.sort((a, b) => b.parsed.version - a.parsed.version);
   const newest = matching[0];
   if (newest === undefined) {
+    const hasClosed = snapshot.schemeDeployments.some((dep) => {
+      if (dep.caip2 !== caip2 || !CLOSED_SCHEME_STATUSES.has(dep.status)) {
+        return false;
+      }
+      const parsed = parseSchemeSlug(dep.scheme);
+      return parsed?.family === family;
+    });
+    if (hasClosed) {
+      throw new UnsupportedAnchorError(
+        `All ${family} schemes on "${caip2}" are closed for new payments. ${SDK_UPGRADE_GUIDANCE}`,
+        'not-deployed',
+      );
+    }
     throw new UnsupportedAnchorError(
       `No active ${family} scheme deployment for "${caip2}" in registry snapshot`,
       'not-deployed',
