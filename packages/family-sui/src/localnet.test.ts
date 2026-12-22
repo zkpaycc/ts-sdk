@@ -17,6 +17,7 @@ import {
   SUI_NATIVE_COIN_TYPE,
   chainIdentifierToNetworkRef,
   parseSuiAddress,
+  schemeConstants,
   suiAdapter,
   verifyPublishedSuiPackage,
 } from './index.js';
@@ -278,7 +279,7 @@ describe.skipIf(suiBin === null)('@zkpay/family-sui local Sui 1.86.1 validator e
     expect(destTotal).toBe(29_850n);
 
     const treasCoins = await reader.listCoins(
-      '0x0000000000000000000000000000000000000000000000000000000000000000',
+      schemeConstants().treasury,
       SUI_NATIVE_COIN_TYPE,
     );
     const treasTotal = treasCoins.reduce((sum, c) => sum + c.balance, 0n);
