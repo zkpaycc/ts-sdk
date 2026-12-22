@@ -7,5 +7,9 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": []
+  "ignore": [
+    "@zkpay/family-near",
+    "@zkpay/family-ton",
+    "@zkpay/family-tron"
+  ]
 }

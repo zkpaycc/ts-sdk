@@ -489,7 +489,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         const depositAddress = String(parsedBody?.['deposit_address']);
         const digest = headers['idempotency-key'] ?? '00'.repeat(32);
         const p = stubPaymentResponse({ id, digest, ref: 'REF-1', depositAddress });
-        registeredPayments.set(digest, p);
+        registeredPayments.set(id, p);
         return Promise.resolve(
           new Response(JSON.stringify(p), {
             status: 201,
@@ -500,7 +500,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
 
       if (method === 'POST' && urlStr.endsWith('/v2/orders')) {
         const rawPayments = parsedBody?.['payments'];
-        const digests = Array.isArray(rawPayments) ? (rawPayments as string[]) : [];
+        const paymentIds = Array.isArray(rawPayments) ? (rawPayments as string[]) : [];
         const order: Order = {
           handle: '01H9X3Y5Z7K2',
           status: 'open',
@@ -509,8 +509,8 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
           fiat: null,
           due_date: null,
           short_url: 'https://pay.zkpay.cc/o/01H9X3Y5Z7K2',
-          payments: digests.flatMap((d) => {
-            const found = registeredPayments.get(d);
+          payments: paymentIds.flatMap((id) => {
+            const found = registeredPayments.get(id);
             return found !== undefined ? [found] : [];
           }),
           created_at: '2026-12-20T00:00:00Z',
@@ -581,7 +581,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
     if (firstOrderPayment === undefined) {
       throw new Error('Expected first order payment');
     }
-    const fetched = await zkpay.getPayment(firstOrderPayment.digest);
+    const fetched = await zkpay.getPayment(firstOrderPayment.id);
     expect(fetched.id).toBe(firstOrderPayment.id);
     const listed = await zkpay.listPayments({ limit: 10 });
     expect(listed.data.length).toBe(2);

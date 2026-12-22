@@ -14,6 +14,7 @@ import {
   DESTINATION_REFUSAL_CODES,
   FAMILY_CODES,
   digest,
+  encodeId,
   toCaip19,
 } from '@zkpay/core';
 import { assertVerifiedAnchorForId, issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
@@ -225,24 +226,15 @@ export function verifyUpgradeableProgramAccounts(
 }
 
 export interface SolanaPaymentRequestOptions {
-  /** Use hosted Transaction Request endpoint `/api/solana/tx/<digestHex>` (`D-172`). */
   readonly mode?: 'server' | 'address' | 'uri';
-  /** Caller-attested flag required before emitting a Solana Pay Transfer Request URI (`WAL-05`). */
   readonly ataExists?: boolean;
-  /** Caller-attested flag confirming the wallet passed `WAL-05` for off-curve PDAs. */
   readonly walletSupportsOffCurveTransferRequest?: boolean;
-  /** Human-readable decimal amount string when emitting a Transfer Request URI. */
   readonly displayAmount?: string;
 }
 
 const NATIVE_RENT_NOTE =
   'When empty, a Solana deposit needs at least the 0-byte rent minimum (about 0.00033 SOL) to receive native SOL.';
 
-/**
- * Builds a Solana payment request (`D-172`): defaults to the own-origin Transaction Request
- * (`/api/solana/tx/<digestHex>`), with explicit opt-ins for raw address display (`mode: 'address'`)
- * or WAL-05 gated Solana Pay Transfer Request URI (`mode: 'uri'`).
- */
 export function buildSolanaPaymentRequest(
   id: DecodedId,
   deposit: Deposit,
@@ -250,7 +242,7 @@ export function buildSolanaPaymentRequest(
 ): PaymentRequest {
   const opts = options ?? {};
   const idDigest = digest(id.payload);
-  const digestHex = bytesToHex(idDigest);
+  const idText = encodeId(id.payload);
   const isNative = id.terms.asset === undefined;
 
   if (opts.mode === 'uri') {
@@ -281,7 +273,7 @@ export function buildSolanaPaymentRequest(
 
   return {
     kind: 'server',
-    endpointPath: `/api/solana/tx/${digestHex}`,
+    endpointPath: `/api/solana/tx/${idText}`,
     address: deposit.address,
   };
 }

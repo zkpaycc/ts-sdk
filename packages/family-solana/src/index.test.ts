@@ -16,7 +16,6 @@ import {
   FAMILY_CODES,
   createAdapterSet,
   decodeId,
-  digest,
   encodeId,
   type AssetRef,
   type DecodedId,
@@ -635,12 +634,11 @@ describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, re
     if (check.status !== 'verified') return;
 
     const deposit = await solanaAdapter.deriveDeposit(nativeId, check.anchor);
-    const idDigest = digest(nativeId.payload);
+    const idText = encodeId(nativeId.payload);
 
-    // Default -> server Transaction Request keyed by digest hex (D-172)
     expect(solanaAdapter.paymentRequest(nativeId, deposit)).toEqual({
       kind: 'server',
-      endpointPath: `/api/solana/tx/${bytesToHex(idDigest)}`,
+      endpointPath: `/api/solana/tx/${idText}`,
       address: deposit.address,
     });
 

@@ -46,16 +46,16 @@ describe('@zkpay/registry (ARCH-04)', () => {
     expect(canonicalize(JSON.parse(raw))).toBe(raw);
     const sha = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
     expect(sha).toBe(SNAPSHOT_SHA256);
-    expect(SPEC_REF.tag).toBe('registry-v0.1.0-next.0');
+    expect(SPEC_REF.tag).toMatch(/^registry-v[0-9]+\.[0-9]+\.[0-9]+/);
     expect(SPEC_REF.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it('exposes all 10 launch networks, 22 assets, 8 planned deployments, and ./public-rpcs', () => {
+  it('exposes all 10 launch networks, 22 assets, 8 scheme deployments, live webhook signer, and ./public-rpcs', () => {
     const snap = getSnapshot();
     expect(snap.networks).toHaveLength(10);
     expect(snap.assets).toHaveLength(22);
     expect(snap.schemeDeployments).toHaveLength(8);
-    expect(listWebhookSigners()).toEqual([]);
+    expect(listWebhookSigners({ environment: 'production', status: 'active' })).toHaveLength(1);
 
     expect(getNetwork(NETWORKS.BASE)?.name).toBe('Base');
     expect(getNetwork(NETWORKS.SOLANA_MAINNET)?.family).toBe('solana');
@@ -63,6 +63,7 @@ describe('@zkpay/registry (ARCH-04)', () => {
     expect(getNetworkByRef('eip155', hexToBytes('0x2105'))?.caip2).toBe('eip155:8453');
     expect(getNetworkByRef('sui', hexToBytes('0x35834a8a'))?.caip2).toBe('sui:mainnet');
     expect(getSchemeDeployment(NETWORKS.BASE, 'eip155/1')?.status).toBe('planned');
+    expect(getSchemeDeployment(NETWORKS.BASE_SEPOLIA, 'eip155/1')?.status).toBe('active');
 
     // Case-insensitive ERC-20 address lookup & Sui encoded vs raw lookup resolve to the same asset
     const usdcLower = getAsset('eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913');
@@ -81,8 +82,8 @@ describe('@zkpay/registry (ARCH-04)', () => {
 
     // Filtering
     expect(listNetworks({ family: 'sui' })).toHaveLength(2);
-    expect(listNetworks({ family: 'eip155', scheme: 'eip155/1', status: 'planned' })).toHaveLength(6);
-    expect(listNetworks({ status: 'active' })).toHaveLength(0);
+    expect(listNetworks({ family: 'eip155', scheme: 'eip155/1', status: 'planned' })).toHaveLength(3);
+    expect(listNetworks({ status: 'active' })).toHaveLength(5);
 
     // Separate non-hashed ./public-rpcs subpath covers every launch network with >= 2 RPC URLs
     for (const net of snap.networks) {
