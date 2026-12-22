@@ -636,13 +636,13 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
         registered.push(await registerSinglePayment(entry));
       }
 
-      const digests = registered.map((r) => r.payment.digest);
+      const paymentIds = registered.map((r) => r.payment.id);
       const orderReq: CreateOrderRequest = {
-        payments: digests,
+        payments: paymentIds,
         ...(params.label !== undefined ? { label: params.label } : {}),
       };
 
-      const orderIdemBytes = keccak_256(TEXT_ENCODER.encode(digests.join(',')));
+      const orderIdemBytes = keccak_256(TEXT_ENCODER.encode(paymentIds.join(',')));
       let orderIdemHex = '';
       for (const byte of orderIdemBytes) {
         orderIdemHex += byte.toString(16).padStart(2, '0');
@@ -663,10 +663,10 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
       return order;
     },
 
-    async getPayment(idOrDigest: string): Promise<Payment> {
+    async getPayment(id: string): Promise<Payment> {
       const payment = await transport.request<Payment>({
         method: 'GET',
-        path: `/v2/payments/${encodeURIComponent(idOrDigest)}`,
+        path: `/v2/payments/${encodeURIComponent(id)}`,
       });
       await assertFetchedPayment(payment);
       return payment;

@@ -1,21 +1,21 @@
 /*
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY.
  * Source: zkpaycc/app@e1386e9b7c77953a19ac791bc5b5cb168c3656be:apps/api/openapi.json
- * SHA-256: da64fdd803278c5643d72aea9c915d03099068e94da9ab68df11489d5392bb41
+ * SHA-256: 5bcca0c52bf8ec1ca1c672d72c10f600b5523586544fdb4e977bb555178ffdae
  * Generator: tools/gen-openapi-types.ts (openapi-typescript)
  */
 export type paths = {
-    readonly "/api/solana/tx/{digest}": {
+    readonly "/api/solana/tx/{id}": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Solana Pay Transaction Request metadata (short 64-hex digest URL) */
+        /** Solana Pay Transaction Request metadata by canonical payment ID (zkpay1...) */
         readonly get: operations["OrdersAndPublicController_getSolanaTxMeta"];
         readonly put?: never;
-        /** Build Solana Pay Transaction Request response for registered Solana payment */
+        /** Build Solana Pay Transaction Request response for registered Solana payment ID */
         readonly post: operations["OrdersAndPublicController_postSolanaTx"];
         readonly delete?: never;
         readonly options?: never;
@@ -57,23 +57,6 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/r/{digest}": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** 302 redirect from short digest link to hosted /p/<id> */
-        readonly get: operations["OrdersAndPublicController_redirectPayment"];
-        readonly put?: never;
-        readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
     readonly "/readyz": {
         readonly parameters: {
             readonly query?: never;
@@ -81,7 +64,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Readiness probe (Postgres + latest migration + Redis) */
+        /** Readiness probe (Postgres + required migration + Redis) */
         readonly get: operations["HealthController_readyz"];
         readonly put?: never;
         readonly post?: never;
@@ -290,7 +273,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Resend an event with a fresh 72h delivery window (owner session only) */
+        /** Resend an event with a fresh 72h BullMQ delivery window (owner session only) */
         readonly post: operations["WebhooksController_resendEvent"];
         readonly delete?: never;
         readonly options?: never;
@@ -524,14 +507,14 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/v2/payments/{key}": {
+    readonly "/v2/payments/{id}": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read a payment by canonical ID or 64-hex digest */
+        /** Read a payment by canonical payment ID (zkpay1...) */
         readonly get: operations["PaymentsController_getPayment"];
         readonly put?: never;
         readonly post?: never;
@@ -541,7 +524,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/v2/payments/{key}/prefund": {
+    readonly "/v2/payments/{id}/prefund": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -558,7 +541,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/v2/payments/{key}/recover": {
+    readonly "/v2/payments/{id}/recover": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -575,7 +558,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/v2/payments/{key}/resolution": {
+    readonly "/v2/payments/{id}/resolution": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -586,23 +569,6 @@ export type paths = {
         readonly put?: never;
         /** Record or clear manual merchant resolution (with optional refund_tx_hash) */
         readonly post: operations["PaymentsController_setResolution"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/v2/payments/{key}/stream": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** Stream live payer projection updates over Server-Sent Events (SSE) */
-        readonly get: operations["PaymentsController_streamPayment"];
-        readonly put?: never;
-        readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -999,7 +965,7 @@ export type components = {
             };
             readonly label?: string;
             readonly line_items?: readonly Record<string, never>[];
-            /** @description 1 to 10 registered payment digests or IDs */
+            /** @description 1 to 10 registered canonical payment IDs (zkpay1...) */
             readonly payments: readonly string[];
         };
         readonly CreateSessionRequestDto: {
@@ -1063,6 +1029,7 @@ export type components = {
         };
         readonly ForwardPaymentItemDto: {
             readonly digest: string;
+            readonly id: string;
             readonly merchant_reference: string | null;
             readonly ref: string;
         };
@@ -1189,7 +1156,7 @@ export type components = {
             readonly next_cursor: string | null;
         };
         readonly PaymentOwnerBlockDto: {
-            /** @example /v2/events?payment=3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437 */
+            /** @example /v2/events?payment=zkpay1... */
             readonly deliveries_url: string;
             /** @example order-4411 */
             readonly merchant_reference: string | null;
@@ -1320,7 +1287,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly digest: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -1339,7 +1306,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly digest: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -1376,25 +1343,6 @@ export interface operations {
             readonly header?: never;
             readonly path: {
                 readonly handle: string;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    readonly OrdersAndPublicController_redirectPayment: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path: {
-                readonly digest: string;
             };
             readonly cookie?: never;
         };
@@ -1570,7 +1518,9 @@ export interface operations {
     };
     readonly MerchantsController_listDestinations: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                readonly status?: "active" | "retired";
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -2097,7 +2047,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly key: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -2111,6 +2061,13 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
+            /** @description Not Modified (ETag matches state_version) */
+            readonly 304: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     readonly PaymentsController_requestPrefund: {
@@ -2118,7 +2075,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly key: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -2137,7 +2094,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly key: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -2156,7 +2113,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                readonly key: string;
+                readonly id: string;
             };
             readonly cookie?: never;
         };
@@ -2165,25 +2122,6 @@ export interface operations {
                 readonly "application/json": components["schemas"]["ResolutionRequestDto"];
             };
         };
-        readonly responses: {
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    readonly PaymentsController_streamPayment: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path: {
-                readonly key: string;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
         readonly responses: {
             readonly 200: {
                 headers: {

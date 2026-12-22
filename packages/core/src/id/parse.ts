@@ -16,8 +16,8 @@ const TON_FRIENDLY_ADDR_RE = /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/;
 const TON_RAW_ADDR_RE = /^-?[0-9]+:[0-9a-fA-F]{64}$/;
 const NEAR_UNIVERSAL_RE = /^0u[0-9a-f]{40}$/;
 const PAYMENT_REF_SHAPE_RE = /^[0-9A-Za-z]{5}[- ]?[0-9A-Za-z]{5}$/;
-const DIGEST_SHORT_PATH_RE = /^\/r\/([0-9a-fA-F]{64})\/?$/;
 const ORDER_HANDLE_PATH_RE = /^\/o\/([A-Za-z0-9_-]{3,128})\/?$/;
+const SOLANA_TX_REQUEST_PATH_RE = /^\/api\/solana\/tx\/([^/]+)\/?$/;
 
 function decodeSingleIdCandidate(rawId: string, from: 'text' | 'url'): ParseResult {
   const cleaned = rawId.replace(/[ \t\r\n]+/g, '');
@@ -65,10 +65,11 @@ function safeDecodeUriComponent(raw: string): string | null {
 }
 
 function tryParseUrl(trimmed: string): ParseResult | null {
-  if (!/^https?:\/\//i.test(trimmed)) return null;
+  const normalized = /^solana:(https?:\/\/)/i.test(trimmed) ? trimmed.slice('solana:'.length) : trimmed;
+  if (!/^https?:\/\//i.test(normalized)) return null;
   let url: URL;
   try {
-    url = new URL(trimmed);
+    url = new URL(normalized);
   } catch {
     return null;
   }
@@ -76,7 +77,6 @@ function tryParseUrl(trimmed: string): ParseResult | null {
   const pathname = url.pathname;
   const hash = url.hash;
 
-  // Hash routes: /#/p/<id>, /#/P/<ID>, /#/x/<id>, /#/o/<id>,<id>, /o#<id>,<id>
   if (pathname === '/o' && hash.length > 1) {
     const decodedHash = safeDecodeUriComponent(hash.slice(1));
     if (decodedHash === null) return { kind: 'unknown' };
@@ -86,12 +86,11 @@ function tryParseUrl(trimmed: string): ParseResult | null {
   const hashPath = hash.startsWith('#/') ? hash.slice(1) : null;
   const route = hashPath ?? pathname;
 
-  const singleMatch = /^\/(?:[pPxX])\/([^/]+)\/?$/.exec(route);
+  const singleMatch = /^\/(?:[pPxX])\/([^/]+)\/?$/.exec(route) ?? SOLANA_TX_REQUEST_PATH_RE.exec(route);
   if (singleMatch !== null && singleMatch[1] !== undefined) {
     const decodedSegment = safeDecodeUriComponent(singleMatch[1]);
     if (decodedSegment === null) return { kind: 'unknown' };
     const candidate = decodedSegment.trim();
-    // Step 2 runs step 1 once — never recursively parses nested URLs or unrelated path segments.
     if (!/^zkpay1/i.test(candidate)) {
       return { kind: 'unknown' };
     }
@@ -107,8 +106,7 @@ function tryParseUrl(trimmed: string): ParseResult | null {
     }
   }
 
-  // Server-lookup short links: /r/<digest> and /o/<handle>.
-  if (DIGEST_SHORT_PATH_RE.test(pathname) || ORDER_HANDLE_PATH_RE.test(pathname)) {
+  if (ORDER_HANDLE_PATH_RE.test(pathname)) {
     return {
       kind: 'candidates',
       items: [{ kind: 'shortLink', url: url.toString(), needsServer: true }],

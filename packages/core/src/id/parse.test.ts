@@ -87,14 +87,22 @@ describe('parse(input) dispatch (ID-03)', () => {
     });
     expect(parse('https://shop.example/p/red-tshirt')).toEqual({ kind: 'unknown' });
 
-    // Server-lookup short links.
-    const digestLink = parse(
-      'https://pay.zkpay.cc/r/3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437',
-    );
-    expect(digestLink.kind).toBe('candidates');
-    if (digestLink.kind === 'candidates') {
-      expect(digestLink.items[0]).toMatchObject({ kind: 'shortLink', needsServer: true });
+    const solanaTxUrls = [
+      `https://pay.zkpay.cc/api/solana/tx/${VALID_EIP155_ID}`,
+      `solana:https://pay.zkpay.cc/api/solana/tx/${VALID_EIP155_ID}`,
+    ];
+    for (const url of solanaTxUrls) {
+      const res = parse(url);
+      expect(res.kind).toBe('id');
+      if (res.kind === 'id') {
+        expect(res.from).toBe('url');
+        expect(res.id.familyName).toBe('eip155');
+      }
     }
+
+    expect(
+      parse('https://pay.zkpay.cc/r/3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437'),
+    ).toEqual({ kind: 'unknown' });
 
     const handleLink = parse('https://pay.zkpay.cc/o/ord_abc123');
     expect(handleLink.kind).toBe('candidates');

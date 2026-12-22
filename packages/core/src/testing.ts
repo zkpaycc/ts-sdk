@@ -287,7 +287,7 @@ export function buildAdapterConformanceChecks<
       },
     },
     {
-      name: 'paymentRequest targets deposit address and never leaks the payment ID (D-24)',
+      name: 'paymentRequest targets deposit address and enforces D-24 / D-184',
       run: async () => {
         const anchor = await obtainVerifiedAnchor();
         const deposit = await adapter.deriveDeposit(validId, anchor);
@@ -297,11 +297,18 @@ export function buildAdapterConformanceChecks<
           `paymentRequest.address "${req.address}" must equal deposit.address "${deposit.address}"`,
         );
         const idText = encodeId(validId.payload);
-        const serialized = JSON.stringify(req).toLowerCase();
-        assert(
-          !serialized.includes(idText.toLowerCase()),
-          'paymentRequest must never contain the encoded zkpay1 payment ID (D-24)',
-        );
+        if (req.kind === 'server') {
+          assert(
+            req.endpointPath.endsWith(`/${idText}`),
+            `server paymentRequest.endpointPath must end with canonical payment ID (D-184)`,
+          );
+        } else {
+          const serialized = JSON.stringify(req).toLowerCase();
+          assert(
+            !serialized.includes(idText.toLowerCase()),
+            'on-chain paymentRequest URI/address must never contain the encoded zkpay1 payment ID (D-24)',
+          );
+        }
       },
     },
   ];
