@@ -6,6 +6,7 @@ import {
   AddressError,
   CORE_TERM_TAGS,
   FAMILY_CODES,
+  UnsupportedAnchorError,
   decodeId,
   encodeId,
   type Eip155Reader,
@@ -32,8 +33,10 @@ import {
   SDK_LAUNCH_FAMILIES,
   SdkConfigError,
   ZkpayApiError,
+  anchorFromRegistry,
   createZkpay,
   formatAmount,
+  mintId,
   parseAmount,
   type Order,
   type Payment,
@@ -706,5 +709,88 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
     });
     const mintInputs = Object.keys(mintBundle.metafile.inputs);
     expect(mintInputs.some((p) => p.includes('api/client'))).toBe(false);
+  });
+
+  it('D-180 scheme rotation: exposes scheme_issuance_closed, surfaces SDK-upgrade API errors, and rejects closed schemes locally', async () => {
+    expect(API_ERROR_CODES.schemeIssuanceClosed).toBe('scheme_issuance_closed');
+
+    const snapshot = makeActiveLaunchSnapshot();
+
+    const closedSchemeFetch: typeof globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: API_ERROR_CODES.schemeIssuanceClosed,
+              message:
+                'Scheme "eip155/1" on "eip155:8453" is closed for new payments (superseded by "eip155/2"). Update @zkpay/sdk to the latest version. Existing registered payments remain active and sweepable.',
+              param: 'id',
+              request_id: 'req_01ROTATE',
+              details: {
+                scheme: 'eip155/1',
+                network: NETWORKS.BASE,
+                status: 'issuance-closed',
+                replacement_scheme: 'eip155/2',
+                action: 'upgrade_sdk',
+                package: '@zkpay/sdk',
+              },
+            },
+          }),
+          { status: 422, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+
+    const sdkWithClosedApi = createZkpay({
+      destinations: { eip155: EVM_DEST },
+      snapshot,
+      fetch: closedSchemeFetch,
+    });
+
+    try {
+      await sdkWithClosedApi.createPayment({
+        network: NETWORKS.BASE,
+        asset: 'USDC',
+        amount: '10.00',
+      });
+      expect.fail('Expected ZkpayApiError for scheme_issuance_closed');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ZkpayApiError);
+      const apiErr = err as ZkpayApiError;
+      expect(apiErr.status).toBe(422);
+      expect(apiErr.code).toBe(API_ERROR_CODES.schemeIssuanceClosed);
+      expect(apiErr.message).toContain('Update @zkpay/sdk to the latest version.');
+      expect(apiErr.details?.['replacement_scheme']).toBe('eip155/2');
+      expect(apiErr.details?.['action']).toBe('upgrade_sdk');
+    }
+
+    const closedSnapshot: Snapshot = {
+      ...snapshot,
+      schemeDeployments: snapshot.schemeDeployments.map((dep) =>
+        dep.caip2 === NETWORKS.BASE && dep.scheme === 'eip155/1'
+          ? { ...dep, status: 'issuance-closed' }
+          : dep,
+      ),
+    };
+
+    expect(() =>
+      anchorFromRegistry(closedSnapshot, 'eip155', 1, NETWORKS.BASE),
+    ).toThrow(UnsupportedAnchorError);
+    expect(() =>
+      anchorFromRegistry(closedSnapshot, 'eip155', 1, NETWORKS.BASE),
+    ).toThrow(/Update @zkpay\/sdk to the latest version/);
+
+    await expect(
+      mintId(
+        { network: NETWORKS.BASE, asset: 'USDC', amount: '5.00' },
+        { destination: EVM_DEST, snapshot: closedSnapshot },
+      ),
+    ).rejects.toThrow(/Update @zkpay\/sdk to the latest version/);
+
+    await expect(
+      mintId(
+        { network: NETWORKS.BASE, asset: 'USDC', amount: '5.00' },
+        { destination: EVM_DEST, snapshot: closedSnapshot, scheme: 1 },
+      ),
+    ).rejects.toThrow(/Update @zkpay\/sdk to the latest version/);
   });
 });
