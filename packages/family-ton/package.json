@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/family-ton",
-  "version": "1.0.0-next.0",
+  "version": "2.0.0",
   "description": "zkpay v2 tvm/1 adapter with optional @ton/ton sweep subpath",
   "type": "module",
   "license": "Apache-2.0",

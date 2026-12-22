@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/family-tron",
-  "version": "1.0.0-next.0",
+  "version": "2.0.0",
   "description": "zkpay v2 pure-JS tron/1 adapter with optional TronWeb sweep subpath",
   "type": "module",
   "license": "Apache-2.0",
