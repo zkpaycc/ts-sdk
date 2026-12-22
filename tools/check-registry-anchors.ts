@@ -12,6 +12,7 @@ import { eip155Adapter } from '../packages/family-evm/dist/index.js';
 import { solanaAdapter } from '../packages/family-solana/dist/index.js';
 import { suiAdapter } from '../packages/family-sui/dist/index.js';
 import { getSnapshot, type Snapshot } from '../packages/registry/dist/index.js';
+import { getPublicRpcs } from '../packages/registry/dist/public-rpcs.js';
 
 export interface AnchorGateEntry {
   readonly caip2: string;
@@ -233,12 +234,17 @@ async function main(): Promise<void> {
       ? (JSON.parse(fs.readFileSync(snapshotPath, 'utf8')) as Snapshot)
       : getSnapshot();
 
-  const rpcByCaip2: Record<string, string> = {};
+  const rpcByCaip2: Record<string, string | readonly string[]> = {};
   for (const net of snapshot.networks) {
     const envName = caip2ToEnvVarName(net.caip2, envPrefix);
     const val = process.env[envName];
     if (val !== undefined && val.trim().length > 0) {
       rpcByCaip2[net.caip2] = val.trim();
+    } else {
+      const publicRpcs = getPublicRpcs(net.caip2);
+      if (publicRpcs.length > 0) {
+        rpcByCaip2[net.caip2] = publicRpcs;
+      }
     }
   }
 
