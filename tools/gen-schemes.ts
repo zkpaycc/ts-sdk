@@ -21,6 +21,8 @@ interface BuildJson {
     readonly evm_version?: string;
     readonly optimizer?: boolean;
     readonly optimizer_runs?: number;
+    readonly fee_gas?: number;
+    readonly fee_overhead?: number;
     readonly predicted_factory?: string;
     readonly predicted_implementation?: string;
   };
@@ -260,9 +262,15 @@ function generateEip155v1(contractsDir: string): void {
   const status: 'draft' | 'frozen' =
     entry.initcode === 'complete' && buildJson.status === 'frozen' ? 'frozen' : 'draft';
 
-  // Read fee_gas / fee_overhead from spec scheme record if available, else placeholder from EVM-04.
-  const feeGas = 150_000;
-  const feeOverhead = 30_000;
+  const feeGas = buildJson.toolchain?.fee_gas;
+  const feeOverhead = buildJson.toolchain?.fee_overhead;
+  if (entry.initcode === 'complete' && (feeGas === undefined || feeOverhead === undefined)) {
+    throw new Error(
+      'build.json toolchain.fee_gas and toolchain.fee_overhead are required for complete eip155-1 artifacts',
+    );
+  }
+  const resolvedFeeGas = feeGas ?? 153_000;
+  const resolvedFeeOverhead = feeOverhead ?? 23_000;
 
   const schemesDir = path.join(WORKSPACE_ROOT, 'packages', 'family-evm', 'src', 'schemes');
   fs.mkdirSync(schemesDir, { recursive: true });
@@ -288,8 +296,8 @@ function generateEip155v1(contractsDir: string): void {
     `  saltFactory: ${JSON.stringify(bytesToHex(saltFactory))},`,
     `  factoryInitcodeHash: ${JSON.stringify(bytesToHex(factoryInitcodeHash))},`,
     `  implementationInitcodeHash: ${JSON.stringify(bytesToHex(implInitcodeHash))},`,
-    `  feeGas: ${String(feeGas)},`,
-    `  feeOverhead: ${String(feeOverhead)},`,
+    `  feeGas: ${String(resolvedFeeGas)},`,
+    `  feeOverhead: ${String(resolvedFeeOverhead)},`,
     `  depositCreationPrefix: ${JSON.stringify(DEPOSIT_CREATION_PREFIX)},`,
     `  runtimeHead: ${JSON.stringify(runtimeHead)},`,
     `  runtimeMid: ${JSON.stringify(runtimeMid)},`,
@@ -485,6 +493,11 @@ function generateSolanaV1(contractsDir: string): void {
     '} as const);',
     '',
   ].join('\n');
+
+  const fixtureElfPath = path.join(WORKSPACE_ROOT, 'packages', 'family-solana', 'test', 'fixtures', 'zkpay.so');
+  if (fs.existsSync(path.dirname(fixtureElfPath))) {
+    fs.copyFileSync(path.join(artifactDir, 'zkpay.so'), fixtureElfPath);
+  }
 
   fs.writeFileSync(path.join(schemesDir, 'solana-1.gen.ts'), solGen, 'utf8');
   console.log(

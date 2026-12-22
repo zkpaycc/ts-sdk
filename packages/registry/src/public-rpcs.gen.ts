@@ -5,7 +5,7 @@ import type { PublicRpcs } from './types.gen.js';
 
 export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T00:00:00Z",
+  "updatedAt": "2026-12-22T06:15:00Z",
   "networks": {
     "eip155:1": [
       "https://ethereum-rpc.publicnode.com",
@@ -40,7 +40,7 @@ export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
     ],
     "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1": [
       "https://api.devnet.solana.com",
-      "https://solana-devnet-rpc.publicnode.com"
+      "https://solana-devnet.api.onfinality.io/public"
     ],
     "sui:mainnet": [
       "https://graphql.mainnet.sui.io/graphql",

@@ -50,11 +50,11 @@ describe('@zkpay/registry (ARCH-04)', () => {
     expect(SPEC_REF.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it('exposes all 10 launch networks, 22 assets, 6 planned deployments, and ./public-rpcs', () => {
+  it('exposes all 10 launch networks, 22 assets, 7 planned deployments, and ./public-rpcs', () => {
     const snap = getSnapshot();
     expect(snap.networks).toHaveLength(10);
     expect(snap.assets).toHaveLength(22);
-    expect(snap.schemeDeployments).toHaveLength(6);
+    expect(snap.schemeDeployments).toHaveLength(7);
     expect(listWebhookSigners()).toEqual([]);
 
     expect(getNetwork(NETWORKS.BASE)?.name).toBe('Base');
