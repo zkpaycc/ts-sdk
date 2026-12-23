@@ -619,7 +619,7 @@ export async function runRecoverCli(
       if (adapter.family === 'sui') {
         throw new RecoverCliError(
           RECOVER_EXIT_CODES.USAGE,
-          'Sui anchors are immutable per-network packages with a fresh shared Registry object ID per publish; existing payment IDs bound to a specific Registry ID cannot be redeployed at the same object ID.',
+          'Sui anchors are shared Registry objects, and creating a Registry always gives it a fresh object ID; existing payment IDs bound to a specific Registry ID cannot be redeployed at the same object ID.',
         );
       }
       if (adapter.family !== 'eip155') {

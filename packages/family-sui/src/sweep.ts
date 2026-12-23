@@ -196,6 +196,7 @@ export async function buildSweep(
 /**
  * Builds a single-transaction immutable publish PTB (`publish` + `0x2::package::make_immutable`)
  * from the committed `sui/1` Move module bytes (`04-contracts/sui.md` "Immutable publish").
+ * Publishing creates no Registry: once the package is on chain, run {@link buildCreateRegistryTx}.
  */
 export function buildImmutablePublishTx(sender: string): Transaction {
   const tx = new Transaction();
@@ -210,6 +211,22 @@ export function buildImmutablePublishTx(sender: string): Transaction {
   tx.moveCall({
     target: '0x2::package::make_immutable',
     arguments: [upgradeCap],
+  });
+  return tx;
+}
+
+/**
+ * Builds the transaction that creates the shared `Registry` of a published `sui/1` package, with the
+ * scheme treasury. A transaction can only call a package that is already on chain, so this cannot be
+ * part of the publish.
+ */
+export function buildCreateRegistryTx(sender: string, packageId: string): Transaction {
+  const { registryModule, treasury } = SUI_1_SCHEME;
+  const tx = new Transaction();
+  tx.setSender(formatSuiAddress(suiAdapter.parseAddress(sender)));
+  tx.moveCall({
+    target: `${formatSuiAddress(suiAdapter.parseAddress(packageId))}::${registryModule}::create_registry`,
+    arguments: [tx.pure.address(treasury)],
   });
   return tx;
 }

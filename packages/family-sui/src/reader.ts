@@ -6,6 +6,7 @@ import type {
   SuiReader,
 } from '@zkpay/core';
 import { decodeBase64Bytes, normalizeSuiAddress } from './crypto.js';
+import { isImmutablePublish, type TransactionCommand } from './publish.js';
 
 interface GraphqlResponse<T> {
   readonly data?: T;
@@ -21,29 +22,28 @@ interface GraphqlObjectPayload {
     readonly asMoveObject?: {
       readonly contents?: {
         readonly type?: { readonly repr?: string };
+        readonly bcs?: string | null;
         readonly json?: unknown;
       } | null;
     } | null;
   } | null;
 }
 
+interface GraphqlCommand {
+  readonly __typename: string;
+  readonly function?: { readonly fullyQualifiedName: string };
+  readonly arguments?: readonly { readonly cmd?: number }[];
+}
+
 interface GraphqlPackagePayload {
   readonly object: {
     readonly address: string;
     readonly previousTransaction?: {
-      readonly effects?: {
-        readonly objectChanges?: {
-          readonly nodes?: readonly {
-            readonly address?: string;
-            readonly idCreated?: boolean;
-            readonly idDeleted?: boolean;
-            readonly outputState?: {
-              readonly asMoveObject?: {
-                readonly contents?: { readonly type?: { readonly repr?: string } } | null;
-              } | null;
-            } | null;
-          }[];
-        } | null;
+      readonly kind?: {
+        readonly commands?: {
+          readonly pageInfo: { readonly hasNextPage: boolean };
+          readonly nodes: readonly GraphqlCommand[];
+        };
       } | null;
     } | null;
     readonly asMovePackage?: {
@@ -89,6 +89,8 @@ interface GraphqlCoinsPayload {
 
 export interface SuiObjectMetadata {
   readonly ownerType?: string;
+  /** BCS bytes of the Move struct, starting with the 32-byte object ID. */
+  readonly contents?: Uint8Array;
   readonly json?: unknown;
 }
 
@@ -137,6 +139,7 @@ query GetObject($id: SuiAddress!) {
     asMoveObject {
       contents {
         type { repr }
+        bcs
         json
       }
     }
@@ -156,15 +159,15 @@ query GetPackage($id: SuiAddress!) {
       }
     }
     previousTransaction {
-      effects {
-        objectChanges(first: 50) {
-          nodes {
-            address
-            idCreated
-            idDeleted
-            outputState {
-              asMoveObject {
-                contents { type { repr } }
+      kind {
+        ... on ProgrammableTransaction {
+          commands(first: 2) {
+            pageInfo { hasNextPage }
+            nodes {
+              __typename
+              ... on MoveCallCommand {
+                function { fullyQualifiedName }
+                arguments { ... on TxResult { cmd } }
               }
             }
           }
@@ -202,10 +205,20 @@ query ListCoins($owner: SuiAddress!, $type: String!) {
 }
 `;
 
+function toTransactionCommand(command: GraphqlCommand): TransactionCommand {
+  if (command.__typename === 'PublishCommand') return { kind: 'publish' };
+  if (command.function === undefined) return { kind: 'other' };
+  return {
+    kind: 'move-call',
+    target: command.function.fullyQualifiedName,
+    argumentCommands: command.arguments?.map(({ cmd }) => cmd) ?? [],
+  };
+}
+
 /**
  * Pure `fetch` Sui GraphQL reader (`D-174`, `SDK-07`). Zero `@mysten/sui` dependency.
  * Supports multi-endpoint failover and resolves live Sui GraphQL `chainIdentifier`, objects,
- * packages (with `UpgradeCap` immutability inspection), coin objects, and split balances.
+ * packages (with proof of immutability), coin objects, and split balances.
  */
 export function createSuiGraphqlReader(
   endpoint: string | readonly string[],
@@ -243,14 +256,14 @@ export function createSuiGraphqlReader(
       const data = await request<GraphqlObjectPayload>(GET_OBJECT_QUERY, { id: normalized });
       if (data.object === null) return null;
 
-      const type = data.object.asMoveObject?.contents?.type?.repr;
+      const contents = data.object.asMoveObject?.contents;
+      const type = contents?.type?.repr;
       const content: SuiObjectMetadata = {
         ...(data.object.owner?.__typename !== undefined
           ? { ownerType: data.object.owner.__typename }
           : {}),
-        ...(data.object.asMoveObject?.contents?.json !== undefined
-          ? { json: data.object.asMoveObject.contents.json }
-          : {}),
+        ...(typeof contents?.bcs === 'string' ? { contents: decodeBase64Bytes(contents.bcs) } : {}),
+        ...(contents?.json !== undefined ? { json: contents.json } : {}),
       };
       return {
         objectId: normalizeSuiAddress(data.object.address),
@@ -270,29 +283,15 @@ export function createSuiGraphqlReader(
         modules[node.name] = decodeBase64Bytes(node.bytes);
       }
 
-      // Inspect publish transaction object changes for any surviving 0x2::package::UpgradeCap
-      let upgradeCapId: string | null = null;
-      const changes = data.object?.previousTransaction?.effects?.objectChanges?.nodes;
-      if (changes !== undefined) {
-        for (const change of changes) {
-          const repr = change.outputState?.asMoveObject?.contents?.type?.repr ?? '';
-          const isUpgradeCap =
-            repr.endsWith('::package::UpgradeCap') && change.idCreated === true && change.idDeleted !== true;
-          if (isUpgradeCap && change.address !== undefined) {
-            // Confirm whether the UpgradeCap object is still live on chain (not subsequently destroyed)
-            const capLive = await this.getObject(change.address);
-            if (capLive !== null) {
-              upgradeCapId = capLive.objectId;
-              break;
-            }
-          }
-        }
-      }
+      const commands = data.object?.previousTransaction?.kind?.commands;
+      const immutable =
+        isImmutablePublish(commands?.nodes.map(toTransactionCommand)) &&
+        commands?.pageInfo.hasNextPage === false;
 
       return {
         packageId: normalizeSuiAddress(pkg.address),
         modules,
-        upgradeCapId,
+        immutable,
       };
     },
 

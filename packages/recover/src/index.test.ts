@@ -546,8 +546,20 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
                     modules: { nodes: [{ name: 'deposit', bytes: tamperedB64 }] },
                   },
                   previousTransaction: {
-                    effects: {
-                      objectChanges: { nodes: [] },
+                    kind: {
+                      commands: {
+                        pageInfo: { hasNextPage: false },
+                        nodes: [
+                          { __typename: 'PublishCommand' },
+                          {
+                            __typename: 'MoveCallCommand',
+                            function: {
+                              fullyQualifiedName: `0x${'2'.padStart(64, '0')}::package::make_immutable`,
+                            },
+                            arguments: [{ cmd: 0 }],
+                          },
+                        ],
+                      },
                     },
                   },
                 },

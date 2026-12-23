@@ -9,9 +9,10 @@ import {
   SUI_NATIVE_COIN_TYPE,
   chainIdentifierToNetworkRef,
   parseSuiAddress,
+  schemeConstants,
 } from '@zkpay/family-sui';
 import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
-import { buildImmutablePublishTx } from '@zkpay/family-sui/sweep';
+import { buildCreateRegistryTx, buildImmutablePublishTx } from '@zkpay/family-sui/sweep';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RECOVER_EXIT_CODES, runRecoverCli } from './index.js';
 
@@ -99,31 +100,43 @@ describe.skipIf(suiBin === null)('zkpay-recover sui/1 local Sui 1.86.1 E2E drill
     }
   });
 
+  async function executeAndFindCreated(
+    reader: ReturnType<typeof createSuiGrpcReader>,
+    transaction: Transaction,
+    isWanted: (objectType: string) => boolean,
+  ): Promise<string> {
+    const res = await reader.client.signAndExecuteTransaction({
+      signer,
+      transaction,
+      include: { effects: true, objectTypes: true },
+    });
+    if (res.$kind !== 'Transaction') {
+      throw new Error(`Transaction failed: ${JSON.stringify(res)}`);
+    }
+    const { digest, effects, objectTypes } = res.Transaction;
+    await reader.client.waitForTransaction({ digest });
+    const created = effects.changedObjects.find(
+      (change) => change.idOperation === 'Created' && isWanted(objectTypes[change.objectId] ?? ''),
+    );
+    if (created === undefined) {
+      throw new Error(`Expected object was not created: ${JSON.stringify(objectTypes)}`);
+    }
+    return created.objectId;
+  }
+
   it('lists coin-objects and address-balance separately and sweeps BOTH forms in one CLI invocation', async () => {
     const reader = createSuiGrpcReader(rpcUrl, { network: 'localnet' });
     const sender = signer.toSuiAddress();
 
-    // 1. Publish committed sui/1 immutable in 1 PTB
-    const pubTx = buildImmutablePublishTx(sender);
-    pubTx.setGasBudget(2_000_000_000n);
-    const pubRes = await reader.client.signAndExecuteTransaction({
-      signer,
-      transaction: pubTx,
-      include: { effects: true, objectTypes: true },
-    });
-    if (pubRes.$kind !== 'Transaction') {
-      throw new Error(`Publish failed: ${JSON.stringify(pubRes)}`);
-    }
-    await reader.client.waitForTransaction({ digest: pubRes.Transaction.digest });
-
-    let registryId: string | undefined;
-    for (const ch of pubRes.Transaction.effects.changedObjects) {
-      if (ch.idOperation === 'Created' && (pubRes.Transaction.objectTypes[ch.objectId] ?? '').endsWith('::deposit::Registry')) {
-        registryId = ch.objectId;
-      }
-    }
-    expect(registryId).toBeDefined();
-    if (registryId === undefined) return;
+    // 1. Publish committed sui/1 immutable, then create its Registry in a second transaction
+    const publishTx = buildImmutablePublishTx(sender);
+    publishTx.setGasBudget(2_000_000_000n);
+    const packageId = await executeAndFindCreated(reader, publishTx, (type) => type === 'package');
+    const registryId = await executeAndFindCreated(
+      reader,
+      buildCreateRegistryTx(sender, packageId),
+      (type) => type === `${packageId}::deposit::Registry`,
+    );
 
     // 2. Encode payment ID for fresh merchant destination
     const liveChainId = await reader.chainIdentifier();
@@ -213,6 +226,8 @@ describe.skipIf(suiBin === null)('zkpay-recover sui/1 local Sui 1.86.1 E2E drill
     expect(destBal.totalBalance).toBe(4_975_000n);
     const depBalAfter = await reader.getBalance(depositAddr, SUI_NATIVE_COIN_TYPE);
     expect(depBalAfter.totalBalance).toBe(0n);
+    const treasuryBal = await reader.getBalance(schemeConstants().treasury, SUI_NATIVE_COIN_TYPE);
+    expect(treasuryBal.addressBalance).toBe(25_000n);
 
     // 9. Running `sweep` again returns NOTHING_TO_SWEEP (exit 4)
     const againRes = await runRecoverCli(

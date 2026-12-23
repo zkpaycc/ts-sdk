@@ -278,6 +278,20 @@ describe('generateScheme', () => {
     }).toThrow(`artifacts/solana-1/build.json ${field}`);
   });
 
+  it.each([
+    null,
+    '',
+    `0x${'0'.repeat(64)}`,
+    '0x8f7c',
+    `0x${'AB'.repeat(32)}`,
+  ])('fails when the Sui treasury is %j', (treasury) => {
+    editBuildJson('sui-1', { treasury });
+
+    expect(() => {
+      generate('sui-1');
+    }).toThrow('artifacts/sui-1/build.json treasury must be');
+  });
+
   it('fails when Move.lock pins two Sui framework revisions', () => {
     writeContractsFile(
       'sui/Move.lock',

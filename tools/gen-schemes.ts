@@ -240,9 +240,19 @@ function readSuiFrameworkRev(contractsDir: string): string {
   return rev;
 }
 
+function assertSuiTreasury(treasury: unknown): void {
+  const isAddress = typeof treasury === 'string' && /^0x[0-9a-f]{64}$/.test(treasury);
+  if (!isAddress || BigInt(treasury) === 0n) {
+    throw new Error(
+      `artifacts/sui-1/build.json treasury must be a non-zero 32-byte lowercase address, got ${JSON.stringify(treasury)}`,
+    );
+  }
+}
+
 function generateSuiV1(options: GenerateOptions): void {
   const artifacts = new PinnedArtifacts(options, 'sui-1', 'family-sui');
   const build = artifacts.readBuild([]) as BuildJson;
+  assertSuiTreasury(build.treasury);
   const dump = artifacts.readJson('modules.json') as SuiModulesDump;
   if (dump.modules.length === 0 || dump.digest.length !== 32) {
     throw new Error('Invalid sui-1 modules.json: expected non-empty modules and 32-byte digest');
