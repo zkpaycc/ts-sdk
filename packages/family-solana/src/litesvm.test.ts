@@ -42,7 +42,17 @@ import {
   schemeConstants,
   solanaAdapter,
 } from './index.js';
-import { buildSweep, type SolanaUnsignedSweepPayload } from './sweep.js';
+import {
+  ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT,
+  buildSweep,
+  type SolanaUnsignedSweepPayload,
+} from './sweep.js';
+import {
+  readTokenAmount,
+  writeClassicMint,
+  writeToken2022MintWithTlv,
+  writeTokenAccount,
+} from '../test/litesvm-accounts.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.resolve(THIS_DIR, '..', 'test', 'fixtures');
@@ -128,78 +138,6 @@ function makeUpgradeableProgramAccounts(
     },
     getSignaturesForAddress: () => Promise.resolve([]),
   };
-}
-
-function readTokenAmount(svm: LiteSVM, ata: string): bigint {
-  const acct = svm.getAccount(address(ata));
-  if (!acct.exists || acct.data.length < 72) return 0n;
-  const view = new DataView(acct.data.buffer, acct.data.byteOffset + 64, 8);
-  return view.getBigUint64(0, true);
-}
-
-function writeClassicMint(svm: LiteSVM, mintAddr: string, decimals = 6): void {
-  const data = new Uint8Array(82);
-  data[44] = decimals;
-  data[45] = 1; // is_initialized
-  svm.setAccount({
-    address: address(mintAddr),
-    data,
-    executable: false,
-    lamports: lamports(svm.minimumBalanceForRentExemption(82n)),
-    programAddress: address(TOKEN_PROGRAM_ID),
-    space: 82n,
-  });
-}
-
-function writeTokenAccount(
-  svm: LiteSVM,
-  ataAddr: string,
-  mintAddr: string,
-  ownerAddr: string,
-  amount: bigint,
-  tokenProgram: string,
-  opts?: { readonly frozen?: boolean; readonly tlv?: Uint8Array },
-): void {
-  const extraLen = opts?.tlv !== undefined ? 1 + opts.tlv.length : 0;
-  const data = new Uint8Array(165 + extraLen);
-  data.set(parseSolanaAddress(mintAddr), 0);
-  data.set(parseSolanaAddress(ownerAddr), 32);
-  new DataView(data.buffer).setBigUint64(64, amount, true);
-  data[108] = opts?.frozen === true ? 2 : 1; // 1=Initialized, 2=Frozen
-  if (opts?.tlv !== undefined) {
-    data[165] = 2; // AccountType::Account
-    data.set(opts.tlv, 166);
-  }
-  svm.setAccount({
-    address: address(ataAddr),
-    data,
-    executable: false,
-    lamports: lamports(svm.minimumBalanceForRentExemption(BigInt(data.length))),
-    programAddress: address(tokenProgram),
-    space: BigInt(data.length),
-  });
-}
-
-function writeToken2022MintWithTlv(
-  svm: LiteSVM,
-  mintAddr: string,
-  tlvBytes: Uint8Array,
-  decimals = 6,
-): void {
-  const totalLen = 166 + tlvBytes.length;
-  const data = new Uint8Array(totalLen);
-  data[44] = decimals;
-  data[45] = 1; // is_initialized
-  data[165] = 1; // AccountType::Mint
-  data.set(tlvBytes, 166);
-  svm.setAccount({
-    address: address(mintAddr),
-    data,
-    executable: false,
-    lamports: lamports(svm.minimumBalanceForRentExemption(BigInt(totalLen))),
-    programAddress: address(TOKEN_2022_PROGRAM_ID),
-    space: BigInt(totalLen),
-  });
 }
 
 function makeTlvEntry(extensionType: number, body: Uint8Array): Uint8Array {
@@ -436,8 +374,18 @@ describe('@zkpay/family-solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', 
     const destAta = deriveSolanaAta(parseSolanaAddress(dest.address), tokenProgBytes, mintBytes);
     const treasuryAta = deriveSolanaAta(parseSolanaAddress(TREASURY), tokenProgBytes, mintBytes);
 
-    writeTokenAccount(svm, depositAta.address, mint.address, deposit.address, 1_000_000n, TOKEN_PROGRAM_ID);
-    writeTokenAccount(svm, treasuryAta.address, mint.address, TREASURY, 0n, TOKEN_PROGRAM_ID);
+    writeTokenAccount(svm, depositAta.address, {
+      mint: mint.address,
+      owner: deposit.address,
+      amount: 1_000_000n,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    });
+    writeTokenAccount(svm, treasuryAta.address, {
+      mint: mint.address,
+      owner: TREASURY,
+      amount: 0n,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    });
 
     const tokenAsset: AssetRef = {
       caip19: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint.address}`,
@@ -511,8 +459,20 @@ describe('@zkpay/family-solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', 
     const treasuryAta = deriveSolanaAta(parseSolanaAddress(TREASURY), t22Bytes, mintBytes);
 
     const tlv = makeTransferFeeAmountTlv();
-    writeTokenAccount(svm, depositAta.address, mint.address, deposit.address, 1_000_000n, TOKEN_2022_PROGRAM_ID, { tlv });
-    writeTokenAccount(svm, treasuryAta.address, mint.address, TREASURY, 0n, TOKEN_2022_PROGRAM_ID, { tlv });
+    writeTokenAccount(svm, depositAta.address, {
+      mint: mint.address,
+      owner: deposit.address,
+      amount: 1_000_000n,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
+      tlv,
+    });
+    writeTokenAccount(svm, treasuryAta.address, {
+      mint: mint.address,
+      owner: TREASURY,
+      amount: 0n,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
+      tlv,
+    });
 
     const asset: AssetRef = {
       caip19: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint.address}`,
@@ -632,8 +592,20 @@ describe('@zkpay/family-solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', 
     }
 
     const hookAcctTlv = makeTransferHookAccountTlv();
-    writeTokenAccount(svm, depositAta.address, mint.address, deposit.address, 2_000_000n, TOKEN_2022_PROGRAM_ID, { tlv: hookAcctTlv });
-    writeTokenAccount(svm, treasuryAta.address, mint.address, TREASURY, 0n, TOKEN_2022_PROGRAM_ID, { tlv: hookAcctTlv });
+    writeTokenAccount(svm, depositAta.address, {
+      mint: mint.address,
+      owner: deposit.address,
+      amount: 2_000_000n,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
+      tlv: hookAcctTlv,
+    });
+    writeTokenAccount(svm, treasuryAta.address, {
+      mint: mint.address,
+      owner: TREASURY,
+      amount: 0n,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
+      tlv: hookAcctTlv,
+    });
 
     const asset: AssetRef = {
       caip19: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint.address}`,
@@ -691,6 +663,146 @@ describe('@zkpay/family-solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', 
     });
     expect(extraState.address.length).toBeGreaterThan(0);
     expect(concatBytes(new Uint8Array([1]), new Uint8Array([2])).length).toBe(2);
+  });
+});
+
+describe('sweeping a token account other than the ATA', () => {
+  const AMOUNT = 1_000_000n;
+
+  async function setUp(kind: 'token' | 'token-2022') {
+    const svm = makeLiteSvmWithZkpay();
+    const [sweeper, dest, mint, tokenAccount] = await Promise.all([
+      generateKeyPairSigner(),
+      generateKeyPairSigner(),
+      generateKeyPairSigner(),
+      generateKeyPairSigner(),
+    ]);
+    svm.airdrop(sweeper.address, lamports(10_000_000_000n));
+
+    const tokenProgram = kind === 'token' ? TOKEN_PROGRAM_ID : TOKEN_2022_PROGRAM_ID;
+    if (kind === 'token') {
+      writeClassicMint(svm, mint.address);
+    } else {
+      writeToken2022MintWithTlv(svm, mint.address, new Uint8Array());
+    }
+
+    const assetTerm = encodeSolanaAssetTerm(kind, mint.address);
+    const id = decodeId(
+      encodeId({
+        family: FAMILY_CODES.solana,
+        scheme: 1,
+        networkRef: MAINNET_REF,
+        anchor: parseSolanaAddress(PROGRAM_ID),
+        destination: parseSolanaAddress(dest.address),
+        nonce: new Uint8Array(16).fill(0x77),
+        terms: [{ tag: 0x01, value: assetTerm }],
+      }),
+    );
+    const reader = makeUpgradeableProgramAccounts(svm);
+    const check = await solanaAdapter.checkAnchor(id, { reader });
+    if (check.status !== 'verified') {
+      throw new Error(`anchor check returned ${check.status}`);
+    }
+    const { anchor } = check;
+    const deposit = await solanaAdapter.deriveDeposit(id, anchor);
+    const asset: AssetRef = {
+      caip19: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint.address}`,
+      raw: assetTerm,
+      decimals: 6,
+    };
+    const ataOf = (owner: string): string =>
+      deriveSolanaAta(
+        parseSolanaAddress(owner),
+        parseSolanaAddress(tokenProgram),
+        parseSolanaAddress(mint.address),
+      ).address;
+    writeTokenAccount(svm, ataOf(TREASURY), {
+      mint: mint.address,
+      owner: TREASURY,
+      amount: 0n,
+      tokenProgram,
+    });
+
+    return {
+      svm,
+      deposit,
+      asset,
+      reader,
+      tokenAccount: tokenAccount.address,
+      depositAta: ataOf(deposit.address),
+      destinationAta: ataOf(dest.address),
+      treasuryAta: ataOf(TREASURY),
+      fund: (accountAddress: string, overrides?: { owner?: string; frozen?: boolean }) => {
+        writeTokenAccount(svm, accountAddress, {
+          mint: mint.address,
+          owner: deposit.address,
+          amount: AMOUNT,
+          tokenProgram,
+          ...overrides,
+        });
+      },
+      sweep: async () => {
+        const unsigned = buildSweep(id, anchor, [asset], {
+          sender: sweeper.address,
+          sweeperSigner: sweeper,
+          assetDetails: [{ asset, amount: AMOUNT, tokenAccount: tokenAccount.address }],
+        });
+        const { instructions } = unsigned.payload as SolanaUnsignedSweepPayload;
+        const meta = await sendSignedInstructions(svm, sweeper, instructions);
+        return parseSolanaLogLines(meta.logs());
+      },
+    };
+  }
+
+  describe.each(['token', 'token-2022'] as const)('%s mint', (kind) => {
+    it('moves the balance of that account and leaves the ATA alone', async () => {
+      const t = await setUp(kind);
+      t.fund(t.tokenAccount);
+      t.fund(t.depositAta);
+
+      expect(await t.sweep()).toMatchObject([
+        { kind: 'swept', merchantAmount: 995_000n, fee: 5_000n, feeTo: 'treasury' },
+      ]);
+
+      expect(readTokenAmount(t.svm, t.tokenAccount)).toBe(0n);
+      expect(readTokenAmount(t.svm, t.depositAta)).toBe(AMOUNT);
+      expect(readTokenAmount(t.svm, t.destinationAta)).toBe(995_000n);
+      expect(readTokenAmount(t.svm, t.treasuryAta)).toBe(5_000n);
+    });
+
+    it('defers when that account is frozen', async () => {
+      const t = await setUp(kind);
+      t.fund(t.tokenAccount, { frozen: true });
+
+      expect(await t.sweep()).toMatchObject([
+        { kind: 'deferred', amountHeld: AMOUNT, reason: 'deposit-token-account-frozen' },
+      ]);
+      expect(readTokenAmount(t.svm, t.tokenAccount)).toBe(AMOUNT);
+    });
+
+    it('logs no record when that account does not exist', async () => {
+      const t = await setUp(kind);
+
+      expect(await t.sweep()).toEqual([]);
+    });
+
+    it('fails when that account is not owned by the deposit', async () => {
+      const t = await setUp(kind);
+      t.fund(t.tokenAccount, { owner: TREASURY });
+
+      await expect(t.sweep()).rejects.toThrow(
+        `Custom(${String(ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT)})`,
+      );
+    });
+
+    it('does not count tokens held outside the ATA as the deposit balance', async () => {
+      const t = await setUp(kind);
+      t.fund(t.tokenAccount);
+
+      expect(await solanaAdapter.readBalances(t.deposit, [t.asset], t.reader)).toEqual([
+        { asset: t.asset, amount: 0n, account: t.depositAta },
+      ]);
+    });
   });
 });
 

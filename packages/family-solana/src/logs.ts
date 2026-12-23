@@ -3,7 +3,7 @@ import { bytesToHex, formatSolanaAddress } from './pda.js';
 export type SolanaFeeTo = 'treasury' | 'destination';
 export type SolanaDeferReason =
   | 'destination-below-rent'
-  | 'deposit-ata-frozen'
+  | 'deposit-token-account-frozen'
   | 'destination-frozen';
 
 export interface DecodedSweptLog {
@@ -177,7 +177,7 @@ export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
     if (reasonCode === 1) {
       reason = 'destination-below-rent';
     } else if (reasonCode === 2) {
-      reason = 'deposit-ata-frozen';
+      reason = 'deposit-token-account-frozen';
     } else if (reasonCode === 3) {
       reason = 'destination-frozen';
     } else {

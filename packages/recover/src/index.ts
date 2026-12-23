@@ -23,10 +23,15 @@ import { solanaAdapter } from '@zkpay/family-solana';
 import { suiAdapter } from '@zkpay/family-sui';
 import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
 import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
-import { formatMissingRpcMessage, resolveRecoverAssets } from './assets.js';
+import { formatMissingRpcMessage, resolveRecoverAssets, resolveSingleToken } from './assets.js';
 import { RECOVER_EXIT_CODES, RecoverCliError, type RecoverExitCode } from './exit-codes.js';
 import { deployEip155Anchors, sweepEip155 } from './families/eip155.js';
-import { SOLANA_NOT_DEPLOYED_MESSAGE, sweepSolana } from './families/solana.js';
+import {
+  SOLANA_NOT_DEPLOYED_MESSAGE,
+  formatUnconfirmed,
+  readDepositTokenAccount,
+  sweepSolana,
+} from './families/solana.js';
 import { resolveSuiGrpcNetwork, sweepSui } from './families/sui.js';
 import {
   loadSecretFromSource,
@@ -80,6 +85,7 @@ interface ParsedCliArgs {
   readonly key: string | undefined;
   readonly sender: string | undefined;
   readonly assets: readonly string[];
+  readonly tokenAccount: string | undefined;
   readonly yes: boolean;
   readonly printUnsigned: boolean;
   readonly json: boolean;
@@ -103,7 +109,11 @@ function formatUsage(): string {
     '  zkpay-recover address <id> [--rpc <url>] [--json]',
     '  zkpay-recover balances <id> --rpc <url> [--asset <caip19|symbol>]... [--json]',
     '  zkpay-recover deploy-anchors <id> --rpc <url> --key <source> [--json]',
-    '  zkpay-recover sweep <id> --rpc <url> [--key <source>] [--sender <addr>] [--asset <caip19|symbol>]... [--yes] [--print-unsigned] [--json]',
+    '  zkpay-recover sweep <id> --rpc <url> [--key <source>] [--sender <addr>] [--asset <caip19|symbol>]... [--token-account <addr>] [--yes] [--print-unsigned] [--json]',
+    '',
+    'Solana token accounts (--token-account):',
+    '  Sweeps one token account of the deposit instead of its associated token accounts.',
+    '  The mint is the one in the payment ID, or the one passed with --asset.',
     '',
     'Key sources (--key):',
     '  file:<path>   Read key from a local file',
@@ -123,6 +133,7 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   let key: string | undefined;
   let sender: string | undefined;
   const assets: string[] = [];
+  let tokenAccount: string | undefined;
   let yes = false;
   let printUnsigned = false;
   let json = false;
@@ -203,6 +214,22 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       assets.push(arg.slice('--asset='.length));
       continue;
     }
+    if (arg === '--token-account') {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        throw new RecoverCliError(
+          RECOVER_EXIT_CODES.USAGE,
+          'Option --token-account requires an address',
+        );
+      }
+      tokenAccount = next;
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--token-account=')) {
+      tokenAccount = arg.slice('--token-account='.length);
+      continue;
+    }
     if (arg.startsWith('-')) {
       throw new RecoverCliError(RECOVER_EXIT_CODES.USAGE, `Unknown option: ${arg}`);
     }
@@ -223,6 +250,7 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     key,
     sender,
     assets,
+    tokenAccount,
     yes,
     printUnsigned,
     json,
@@ -400,6 +428,12 @@ export async function runRecoverCli(
   try {
     const decoded = decodePaymentIdOrThrow(parsed.idText);
     const family = familyNameByCode(decoded.fields.family);
+    if (parsed.tokenAccount !== undefined && (parsed.command !== 'sweep' || family !== 'solana')) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.USAGE,
+        '--token-account works only with sweep on Solana',
+      );
+    }
     const caip2 = toCaip2(decoded.fields.family, decoded.fields.networkRef, SUI_NETWORK_REF_MAP);
     const assetCaip19 = toCaip19(
       decoded.fields.family,
@@ -660,8 +694,21 @@ export async function runRecoverCli(
       const keySource = parsed.key !== undefined ? parseKeySource(parsed.key) : undefined;
       const { anchor, reader } = await verifyAnchorOrThrow(decoded, adapter, rpcUrl, caip2);
       const deposit = await adapter.deriveDeposit(decoded, anchor);
-      const assets = resolveRecoverAssets(decoded, adapter, parsed.assets);
-      const balances = await adapter.readBalances(deposit, assets, reader);
+      const balances =
+        parsed.tokenAccount === undefined
+          ? await adapter.readBalances(
+              deposit,
+              resolveRecoverAssets(decoded, adapter, parsed.assets),
+              reader,
+            )
+          : [
+              await readDepositTokenAccount(
+                parsed.tokenAccount,
+                resolveSingleToken(decoded, adapter, parsed.assets),
+                deposit.address,
+                reader as SolanaReader,
+              ),
+            ];
       const confirm = io.confirm ?? defaultConfirm;
 
       if (adapter.family === 'eip155') {
@@ -704,6 +751,7 @@ export async function runRecoverCli(
 
       if (adapter.family === 'solana') {
         const res = await sweepSolana(decoded, anchor, balances, rpcUrl, {
+          ...(parsed.tokenAccount !== undefined ? { tokenAccount: parsed.tokenAccount } : {}),
           ...(keySource !== undefined ? { keySource } : {}),
           ...(parsed.sender !== undefined ? { sender: parsed.sender } : {}),
           printUnsigned: parsed.printUnsigned,
@@ -715,7 +763,16 @@ export async function runRecoverCli(
         const jsonOut = {
           family: res.family,
           destination: res.destination,
+          ...(parsed.tokenAccount !== undefined ? { tokenAccount: parsed.tokenAccount } : {}),
           assets: res.assets.map(serializeSummaryAsset),
+          ...(res.unconfirmed.length > 0
+            ? {
+                unconfirmed: res.unconfirmed.map(({ asset, status }) => ({
+                  asset: asset.caip19,
+                  status,
+                })),
+              }
+            : {}),
           ...(res.unsignedBase64 !== undefined ? { unsignedBase64: res.unsignedBase64 } : {}),
           ...(res.txHash !== undefined ? { txHash: res.txHash } : {}),
           ...(res.aborted === true ? { aborted: true } : {}),
@@ -726,6 +783,7 @@ export async function runRecoverCli(
             (a) =>
               `  ${a.asset.caip19}: total=${a.amount.toString(10)} merchant=${a.merchant.toString(10)} fee=${a.fee.toString(10)}`,
           ),
+          ...res.unconfirmed.map(formatUnconfirmed),
         ];
         if (res.unsignedBase64 !== undefined) {
           lines.push(`Unsigned v0 tx (base64): ${res.unsignedBase64}`);
@@ -735,7 +793,11 @@ export async function runRecoverCli(
           lines.push(`Swept signature: ${res.txHash}`);
         }
         emitOutput(parsed.json, jsonOut, lines, stdout);
-        return { exitCode: RECOVER_EXIT_CODES.DONE, data: jsonOut };
+        const incomplete = res.txHash !== undefined && res.unconfirmed.length > 0;
+        return {
+          exitCode: incomplete ? RECOVER_EXIT_CODES.TX_FAILED : RECOVER_EXIT_CODES.DONE,
+          data: jsonOut,
+        };
       }
 
       if (adapter.family === 'sui') {

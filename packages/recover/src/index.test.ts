@@ -5,6 +5,8 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import {
   CORE_TERM_TAGS,
   FAMILY_CODES,
+  decodeId,
+  digest,
   encodeId,
 } from '@zkpay/core';
 import {
@@ -98,6 +100,26 @@ function makeCapturedIo(overrides?: {
       ...(overrides ?? {}),
     },
   };
+}
+
+function u64Le(value: bigint): Uint8Array {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigUint64(0, value, true);
+  return bytes;
+}
+
+function sweptLogLine(id: string, mint: Uint8Array, merchant: bigint, fee: bigint): string {
+  const fields = [
+    new TextEncoder().encode('zkpay.swept'),
+    new Uint8Array([1]),
+    mint,
+    digest(decodeId(id).payload),
+    SOL_DEST,
+    u64Le(merchant),
+    u64Le(fee),
+    new Uint8Array([0]),
+  ];
+  return `Program data: ${fields.map((field) => Buffer.from(field).toString('base64')).join(' ')}`;
 }
 
 function loadCommittedSolanaElf(): Uint8Array {
@@ -383,6 +405,13 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
     const elfBytes = loadCommittedSolanaElf();
     expect(elfBytes.length).toBe(solanaSchemeConstants().elfLength);
 
+    const mint = new Uint8Array(32).fill(0xaa);
+    const solId = makeSolanaId(mint);
+    const sweptLogs = [
+      sweptLogLine(solId, new Uint8Array(32), 1_990_000n, 10_000n),
+      sweptLogLine(solId, mint, 995_000n, 5_000n),
+    ];
+
     const genesisB58 = formatSolanaAddress(SOL_GENESIS);
     const programDataAddr = formatSolanaAddress(new Uint8Array(32).fill(0x98));
     const progAccountBytes = new Uint8Array(36);
@@ -476,7 +505,7 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
             JSON.stringify({
               jsonrpc: '2.0',
               id: req.id,
-              result: { value: { err: null, logs: ['Program log: Swept'], unitsConsumed: 12000 } },
+              result: { value: { err: null, logs: sweptLogs, unitsConsumed: 12000 } },
             }),
           ),
         );
@@ -484,8 +513,6 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
       return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: null })));
     });
 
-    const mint = new Uint8Array(32).fill(0xaa);
-    const solId = makeSolanaId(mint);
     const cap = makeCapturedIo();
     const res = await runRecoverCli(
       ['sweep', solId, '--rpc', 'http://127.0.0.1:8899', '--print-unsigned', '--json'],
