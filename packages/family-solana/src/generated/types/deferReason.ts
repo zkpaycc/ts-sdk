@@ -15,19 +15,19 @@ import {
   type FixedSizeEncoder,
 } from "@solana/kit";
 
-/** Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositAtaFrozen, 3=DestinationFrozen). */
+/** Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositTokenAccountFrozen, 3=DestinationFrozen). */
 export const DeferReason = {
   0: "None",
   1: "DestinationBelowRent",
-  2: "DepositAtaFrozen",
+  2: "DepositTokenAccountFrozen",
   3: "DestinationFrozen",
   None: 0,
   DestinationBelowRent: 1,
-  DepositAtaFrozen: 2,
+  DepositTokenAccountFrozen: 2,
   DestinationFrozen: 3,
 } as const;
 
-/** Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositAtaFrozen, 3=DestinationFrozen). */
+/** Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositTokenAccountFrozen, 3=DestinationFrozen). */
 export type DeferReason = (typeof DeferReason)[Exclude<
   keyof typeof DeferReason,
   number

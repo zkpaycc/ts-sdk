@@ -22,7 +22,7 @@ export const ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM = 0x3; // 3
 export const ZKPAY_ERROR__WRONG_TOKEN_PROGRAM = 0x4; // 4
 export const ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH = 0x5; // 5
 export const ZKPAY_ERROR__WRONG_ATA_PROGRAM = 0x6; // 6
-export const ZKPAY_ERROR__WRONG_DEPOSIT_ATA = 0x7; // 7
+export const ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT = 0x7; // 7
 export const ZKPAY_ERROR__WRONG_DESTINATION_ATA = 0x8; // 8
 export const ZKPAY_ERROR__WRONG_TREASURY_ATA = 0x9; // 9
 export const ZKPAY_ERROR__EXTRAS_NOT_ALLOWED = 0xa; // 10
@@ -43,7 +43,7 @@ export type ZkpayError =
   | typeof ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS
   | typeof ZKPAY_ERROR__WRONG_ATA_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_DEPOSIT
-  | typeof ZKPAY_ERROR__WRONG_DEPOSIT_ATA
+  | typeof ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT
   | typeof ZKPAY_ERROR__WRONG_DESTINATION_ATA
   | typeof ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_TOKEN_PROGRAM
@@ -54,7 +54,7 @@ let zkpayErrorMessages: Record<ZkpayError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   zkpayErrorMessages = {
     [ZKPAY_ERROR__BAD_INSTRUCTION_DATA]: `Instruction data must be 33 bytes with a known discriminator.`,
-    [ZKPAY_ERROR__BALANCE_MISMATCH]: `Deposit ATA balance did not decrease by the exact merchant amount.`,
+    [ZKPAY_ERROR__BALANCE_MISMATCH]: `Deposit token account balance did not decrease by the exact merchant amount.`,
     [ZKPAY_ERROR__EXTRAS_NOT_ALLOWED]: `Trailing hook extra accounts are not allowed with classic SPL Token.`,
     [ZKPAY_ERROR__MISSING_SIGNER]: `Sweeper account must sign sweep_token.`,
     [ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS]: `Instruction received fewer accounts than required.`,
@@ -63,7 +63,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS]: `Too many trailing hook extra accounts (max 20).`,
     [ZKPAY_ERROR__WRONG_ATA_PROGRAM]: `Associated token program account does not match ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL.`,
     [ZKPAY_ERROR__WRONG_DEPOSIT]: `Deposit account does not match canonical PDA for (destination, digest).`,
-    [ZKPAY_ERROR__WRONG_DEPOSIT_ATA]: `Deposit ATA does not match ATA(deposit, mint, token_program).`,
+    [ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT]: `Deposit token account is not an initialized account of the mint, held by the token program and owned by the deposit.`,
     [ZKPAY_ERROR__WRONG_DESTINATION_ATA]: `Destination ATA does not match ATA(destination, mint, token_program).`,
     [ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM]: `System program account does not match 11111111111111111111111111111111.`,
     [ZKPAY_ERROR__WRONG_TOKEN_PROGRAM]: `Token program must be classic SPL Token or Token-2022.`,

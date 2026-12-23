@@ -1,5 +1,5 @@
 import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './constants.js';
+import { decodeSolanaTokenAccount } from './token-account.js';
 
 export interface SolanaRpcReaderOptions {
   readonly fetch?: typeof globalThis.fetch;
@@ -124,17 +124,7 @@ export function createSolanaRpcReader(
 
     async getTokenAccountBalance(ata: string): Promise<bigint | null> {
       const info = await this.getAccountInfo(ata);
-      if (info === null) {
-        return null;
-      }
-      if (info.owner !== TOKEN_PROGRAM_ID && info.owner !== TOKEN_2022_PROGRAM_ID) {
-        return null;
-      }
-      if (info.data.length < 165 || info.data[108] === 0) {
-        return null;
-      }
-      const view = new DataView(info.data.buffer, info.data.byteOffset + 64, 8);
-      return view.getBigUint64(0, true);
+      return info === null ? null : (decodeSolanaTokenAccount(info)?.amount ?? null);
     },
 
     async getSignaturesForAddress(

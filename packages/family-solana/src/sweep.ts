@@ -59,6 +59,11 @@ export interface SolanaSweepAssetInput {
   /** Whether the treasury account/ATA is currently able to receive fees (`fee_to` prediction). */
   readonly treasuryCanReceiveFee?: boolean;
   /**
+   * Token account to sweep: any account of this mint whose token owner is the deposit.
+   * Defaults to the deposit's associated token account. One call sweeps one account per asset.
+   */
+  readonly tokenAccount?: string;
+  /**
    * Optional Token-2022 transfer-hook extra accounts for this mint (union of merchant + fee legs).
    * Deduplicated automatically, capped at `MAX_HOOK_EXTRAS` (20), and always passed non-signer (`D-165`).
    */
@@ -73,7 +78,7 @@ export interface SolanaSweepOptions extends SweepOptions {
   };
   /** Optional override for the sweeper signer (defaults to a noop signer for `sender`). */
   readonly sweeperSigner?: TransactionSigner;
-  /** Per-asset balances and optional Token-2022 hook extras. */
+  /** Per-asset balances and optional Token-2022 hook extras, at most one entry per asset. */
   readonly assetDetails?: readonly SolanaSweepAssetInput[];
   /** Override treasury address (defaults to `anchor.constants.treasury` or `SOLANA_1_SCHEME.treasury`). */
   readonly treasury?: string;
@@ -170,13 +175,21 @@ export function buildSweep(
 
   const detailsByCaip = new Map<string, SolanaSweepAssetInput>();
   for (const detail of options.assetDetails ?? []) {
+    if (detailsByCaip.has(detail.asset.caip19)) {
+      throw new RangeError(`Duplicate assetDetails entry for ${detail.asset.caip19}`);
+    }
     detailsByCaip.set(detail.asset.caip19, detail);
   }
 
   const instructions: Instruction[] = [];
   const summaryAssets: SweepAssetSummary[] = [];
+  const seen = new Set<string>();
 
   for (const asset of assets) {
+    if (seen.has(asset.caip19)) {
+      throw new RangeError(`Duplicate asset ${asset.caip19}`);
+    }
+    seen.add(asset.caip19);
     const detail = detailsByCaip.get(asset.caip19);
     const amount = detail?.amount ?? 0n;
     const treasuryCanReceive = detail?.treasuryCanReceiveFee ?? true;
@@ -197,6 +210,9 @@ export function buildSweep(
     summaryAssets.push({ asset, amount, merchant, fee });
 
     if (asset.raw === null) {
+      if (detail?.tokenAccount !== undefined) {
+        throw new RangeError('A token account cannot be set for the native coin');
+      }
       const ix = getSweepNativeInstruction(
         {
           deposit: address(depositPda.address),
@@ -217,11 +233,10 @@ export function buildSweep(
       );
     }
     const decoded = decodeSolanaAssetTerm(asset.raw);
-    const depositAta = deriveSolanaAta(
-      depositPda.addressBytes,
-      decoded.tokenProgramBytes,
-      decoded.mintBytes,
-    );
+    const depositTokenAccount =
+      detail?.tokenAccount ??
+      deriveSolanaAta(depositPda.addressBytes, decoded.tokenProgramBytes, decoded.mintBytes)
+        .address;
     const destAta = deriveSolanaAta(
       id.fields.destination,
       decoded.tokenProgramBytes,
@@ -246,7 +261,7 @@ export function buildSweep(
       {
         sweeper: sweeperSigner,
         deposit: address(depositPda.address),
-        depositAta: address(depositAta.address),
+        depositTokenAccount: address(depositTokenAccount),
         mint: address(decoded.mint),
         destination: address(destinationStr),
         destinationAta: address(destAta.address),
@@ -302,7 +317,12 @@ export function buildSweep(
 export interface SolanaSimulationRpc {
   simulateTransaction(
     encodedBase64Tx: string,
-    config: { readonly encoding: 'base64'; readonly sigVerify: false; readonly replaceRecentBlockhash: true },
+    config: {
+      readonly commitment: 'confirmed';
+      readonly encoding: 'base64';
+      readonly sigVerify: false;
+      readonly replaceRecentBlockhash: true;
+    },
   ): Promise<{
     readonly value: {
       readonly err: unknown;
@@ -327,6 +347,7 @@ export async function simulateSweep(
   rpc: SolanaSimulationRpc,
 ): Promise<SolanaSweepSimulationResult> {
   const res = await rpc.simulateTransaction(encodedBase64Tx, {
+    commitment: 'confirmed',
     encoding: 'base64',
     sigVerify: false,
     replaceRecentBlockhash: true,

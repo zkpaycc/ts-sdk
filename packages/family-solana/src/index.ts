@@ -59,6 +59,7 @@ import {
 } from './pda.js';
 import { type SolanaRpcReaderOptions, createSolanaRpcReader } from './reader.js';
 import { SOLANA_1_SCHEME } from './schemes/solana-1.gen.js';
+import { type SolanaTokenAccount, decodeSolanaTokenAccount } from './token-account.js';
 
 export const FAMILY_SOLANA_CODE = FAMILY_CODES.solana;
 
@@ -82,6 +83,7 @@ export {
   createSolanaRpcReader,
   decodeSolanaAssetTerm,
   decodeSolanaPubkeyRaw,
+  decodeSolanaTokenAccount,
   deriveSolanaAta,
   deriveSolanaDepositPda,
   encodeSolanaAssetTerm,
@@ -98,6 +100,7 @@ export {
   type SolanaDeferReason,
   type SolanaFeeTo,
   type SolanaRpcReaderOptions,
+  type SolanaTokenAccount,
 };
 
 export interface SolanaSchemeConstants {

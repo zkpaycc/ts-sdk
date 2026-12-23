@@ -95,7 +95,7 @@
         "kind": "instructionNode",
         "name": "sweepToken",
         "docs": [
-          "Sweeps the full SPL Token or Token-2022 ATA balance of a canonical deposit PDA to destination and treasury."
+          "Sweeps the full balance of one SPL Token or Token-2022 account owned by a canonical deposit PDA to destination and treasury."
         ],
         "optionalAccountStrategy": "programId",
         "accounts": [
@@ -115,7 +115,7 @@
           },
           {
             "kind": "instructionAccountNode",
-            "name": "depositAta",
+            "name": "depositTokenAccount",
             "isWritable": true,
             "isSigner": false,
             "isOptional": false
@@ -175,6 +175,21 @@
             "defaultValue": {
               "kind": "publicKeyValueNode",
               "publicKey": "11111111111111111111111111111111"
+            }
+          }
+        ],
+        "remainingAccounts": [
+          {
+            "kind": "instructionRemainingAccountsNode",
+            "isOptional": true,
+            "isSigner": false,
+            "isWritable": true,
+            "docs": [
+              "Extra accounts of a Token-2022 transfer hook, for both transfers together, at most 20. Leave empty for any other mint."
+            ],
+            "value": {
+              "kind": "argumentValueNode",
+              "name": "hookExtras"
             }
           }
         ],
@@ -244,7 +259,7 @@
         "kind": "definedTypeNode",
         "name": "deferReason",
         "docs": [
-          "Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositAtaFrozen, 3=DestinationFrozen)."
+          "Reason a payout was deferred in a PayoutDeferred log record (1=DestinationBelowRent, 2=DepositTokenAccountFrozen, 3=DestinationFrozen)."
         ],
         "type": {
           "kind": "enumTypeNode",
@@ -259,7 +274,7 @@
             },
             {
               "kind": "enumEmptyVariantTypeNode",
-              "name": "depositAtaFrozen"
+              "name": "depositTokenAccountFrozen"
             },
             {
               "kind": "enumEmptyVariantTypeNode",
@@ -494,9 +509,9 @@
       },
       {
         "kind": "errorNode",
-        "name": "wrongDepositAta",
+        "name": "wrongDepositTokenAccount",
         "code": 7,
-        "message": "Deposit ATA does not match ATA(deposit, mint, token_program)."
+        "message": "Deposit token account is not an initialized account of the mint, held by the token program and owned by the deposit."
       },
       {
         "kind": "errorNode",
@@ -520,7 +535,7 @@
         "kind": "errorNode",
         "name": "balanceMismatch",
         "code": 11,
-        "message": "Deposit ATA balance did not decrease by the exact merchant amount."
+        "message": "Deposit token account balance did not decrease by the exact merchant amount."
       },
       {
         "kind": "errorNode",

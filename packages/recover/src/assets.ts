@@ -151,6 +151,21 @@ function parseAssetFlag(
   );
 }
 
+function resolvePaymentIdAsset(
+  decoded: DecodedId,
+  adapter: AnyFamilyAdapter,
+): AssetRef | undefined {
+  const { asset } = decoded.terms;
+  if (asset === undefined) {
+    return undefined;
+  }
+  const { family, networkRef } = decoded.fields;
+  const caip19 =
+    toCaip19(family, networkRef, asset, SUI_NETWORK_REF_MAP) ??
+    `${familyNameByCode(family) ?? adapter.family}:custom/asset`;
+  return { caip19, raw: asset, decimals: getAsset(caip19)?.decimals ?? 0 };
+}
+
 /**
  * Resolves the list of `AssetRef`s to read/sweep for a decoded payment ID:
  * - If `--asset` flags were explicitly passed, uses those.
@@ -191,20 +206,9 @@ export function resolveRecoverAssets(
   });
 
   // Always include the payment ID's own asset term (even when unlisted/custom, D-174)
-  if (decoded.terms.asset !== undefined) {
-    const idCaip19 =
-      toCaip19(
-        decoded.fields.family,
-        decoded.fields.networkRef,
-        decoded.terms.asset,
-        SUI_NETWORK_REF_MAP,
-      ) ?? `${family}:custom/asset`;
-    const reg = getAsset(idCaip19);
-    addUnique({
-      caip19: idCaip19,
-      raw: decoded.terms.asset,
-      decimals: reg?.decimals ?? 0,
-    });
+  const idAsset = resolvePaymentIdAsset(decoded, adapter);
+  if (idAsset !== undefined) {
+    addUnique(idAsset);
   }
 
   // Add registry assets on this network (USDC, USDT, etc.)
@@ -235,6 +239,30 @@ export function formatRpcSuggestions(caip2: string | undefined): readonly string
     'Keyless public RPC suggestions (choose one explicitly or pass your own RPC):',
     ...urls.map((url) => `  --rpc ${url}`),
   ];
+}
+
+export type TokenAssetRef = AssetRef & { readonly raw: Uint8Array };
+
+/**
+ * Resolves the one token a `--token-account` sweep moves: the single `--asset` when passed,
+ * otherwise the asset of the payment ID.
+ */
+export function resolveSingleToken(
+  decoded: DecodedId,
+  adapter: AnyFamilyAdapter,
+  assetFlags: readonly string[],
+): TokenAssetRef {
+  const [asset, ...rest] =
+    assetFlags.length > 0
+      ? resolveRecoverAssets(decoded, adapter, assetFlags)
+      : [resolvePaymentIdAsset(decoded, adapter)];
+  if (asset === undefined || asset.raw === null || rest.length > 0) {
+    throw new RecoverCliError(
+      RECOVER_EXIT_CODES.USAGE,
+      '--token-account needs one token: pass --asset once with its mint',
+    );
+  }
+  return { ...asset, raw: asset.raw };
 }
 
 /**
