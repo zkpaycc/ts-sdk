@@ -1,6 +1,5 @@
 {
   "eip155-1": {
-    "commit": "ed2717a656c95d701017753d887fa078522a3d38",
-    "initcode": "complete"
+    "commit": "ed2717a656c95d701017753d887fa078522a3d38"
   }
 }

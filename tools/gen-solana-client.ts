@@ -121,7 +121,7 @@ async function main(): Promise<void> {
     }
 
     if (diffs.length > 0) {
-      console.error('Codama generated client is out of date with solana/idl/zkpay.json:');
+      console.error('Codama generated client is out of date with packages/family-solana/idl/zkpay.json:');
       for (const diff of diffs) {
         console.error(`  - ${diff}`);
       }

@@ -1,42 +1,54 @@
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { keccak256 } from 'viem';
-
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const WORKSPACE_ROOT = path.resolve(THIS_DIR, '..');
+import { parseArgs } from 'node:util';
+import {
+  getCreate2Address,
+  keccak256,
+  padHex,
+  sliceHex,
+  stringToHex,
+  zeroHash,
+  type Address,
+  type Hex,
+} from 'viem';
 
 const NICK_PROXY = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
-const ANVIL_DEV_TREASURY = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
-const DEPOSIT_CREATION_PREFIX = '0x61004780600c6000396000f3';
-const SALT_FACTORY_PREIMAGE = 'zkpay/eip155/1/factory';
+const SALT_FACTORY = keccak256(stringToHex('zkpay/eip155/1/factory'));
+const ELF_FLAGS_OFFSET = 48;
+const SBPF_V3_FLAGS = 3;
 
-interface BuildJson {
-  readonly status?: string;
-  readonly toolchain?: {
-    readonly compiler?: string;
-    readonly version?: string;
-    readonly evm_version?: string;
-    readonly optimizer?: boolean;
-    readonly optimizer_runs?: number;
-    readonly fee_gas?: number;
-    readonly fee_overhead?: number;
-    readonly predicted_factory?: string;
-    readonly predicted_implementation?: string;
-  };
+interface GenerateOptions {
+  readonly scheme: string;
+  readonly contractsDir: string;
+  readonly workspaceRoot: string;
 }
 
-interface SuiBuildJson {
-  readonly status?: string;
-  readonly toolchain?: {
-    readonly move_edition?: string;
-    readonly sui_cli?: string;
-    readonly framework_rev?: string;
-    readonly treasury?: string;
-    readonly package_digest_hex?: string;
-  };
+interface BuildJson {
+  readonly status: 'draft' | 'frozen';
+  readonly treasury: string;
+}
+
+interface EvmBuildJson extends BuildJson {
+  readonly treasury: Address;
+  readonly nickProxy: Address;
+  readonly saltFactory: Hex;
+  readonly factory: Address;
+  readonly implementation: Address;
+  readonly factoryInitcodeHash: Hex;
+  readonly implementationInitcodeHash: Hex;
+  readonly feeGas: number;
+  readonly feeOverhead: number;
+  readonly depositCreationPrefix: Hex;
+  readonly depositRuntimeHead: Hex;
+  readonly depositRuntimeMid: Hex;
+}
+
+interface SolanaBuildJson extends BuildJson {
+  readonly programHash: string;
+  readonly elfLength: number;
 }
 
 interface SuiModulesDump {
@@ -45,342 +57,209 @@ interface SuiModulesDump {
   readonly digest: readonly number[];
 }
 
-interface SolanaBuildJson {
-  readonly status?: string;
-  readonly toolchain?: {
-    readonly agave?: string;
-    readonly solana_verify?: string;
-    readonly sbpf_version?: string;
-    readonly elf_e_flags?: number;
-    readonly elf_byte_length?: number;
-    readonly elf_stripped_length?: number;
-    readonly program_hash?: string;
-    readonly treasury?: string;
-  };
+function sha256Hex(bytes: Uint8Array): string {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
-interface SchemesLock {
-  readonly [scheme: string]: {
-    readonly commit: string;
-    readonly initcode?: 'creation-code' | 'complete';
-  };
+function git(contractsDir: string, ...args: string[]): string {
+  return execFileSync('git', ['-C', contractsDir, ...args], { encoding: 'utf8' }).trim();
 }
 
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.startsWith('0x') || hex.startsWith('0X') ? hex.slice(2) : hex;
-  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
-    throw new Error(`Invalid hex string: "${hex.slice(0, 32)}..."`);
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
+class PinnedArtifacts {
+  readonly packageDir: string;
+  readonly commit: string;
+  readonly #slug: string;
+  readonly #artifactDir: string;
 
-function bytesToHex(bytes: Uint8Array): string {
-  return `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
-}
+  constructor({ contractsDir, workspaceRoot }: GenerateOptions, slug: string, packageName: string) {
+    this.packageDir = path.join(workspaceRoot, 'packages', packageName);
+    this.commit = this.#readPinnedCommit(slug);
+    this.#slug = slug;
+    this.#artifactDir = path.join(contractsDir, 'artifacts', slug);
 
-function keccakBytes(bytes: Uint8Array): Uint8Array {
-  return hexToBytes(keccak256(bytes));
-}
-
-function toEip55(bytes20: Uint8Array): string {
-  const lower = Array.from(bytes20, (b) => b.toString(16).padStart(2, '0')).join('');
-  const hashHex = keccak256(new TextEncoder().encode(lower)).slice(2);
-  let out = '0x';
-  for (let i = 0; i < 40; i += 1) {
-    const ch = lower[i] ?? '';
-    const nibble = Number.parseInt(hashHex[i] ?? '0', 16);
-    out += nibble >= 8 ? ch.toUpperCase() : ch;
-  }
-  return out;
-}
-
-function create2Address(deployer20: Uint8Array, salt32: Uint8Array, initcodeHash32: Uint8Array): Uint8Array {
-  const preimage = new Uint8Array(1 + 20 + 32 + 32);
-  preimage[0] = 0xff;
-  preimage.set(deployer20, 1);
-  preimage.set(salt32, 21);
-  preimage.set(initcodeHash32, 53);
-  return keccakBytes(preimage).slice(12);
-}
-
-function abiEncodeAddress(addr20: Uint8Array): Uint8Array {
-  const word = new Uint8Array(32);
-  word.set(addr20, 12);
-  return word;
-}
-
-function verifySha256Sums(artifactDir: string): Record<string, string> {
-  const sumsPath = path.join(artifactDir, 'SHA256SUMS');
-  if (!fs.existsSync(sumsPath)) {
-    throw new Error(`Missing SHA256SUMS at ${sumsPath}`);
-  }
-  const lines = fs
-    .readFileSync(sumsPath, 'utf8')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-
-  const sources: Record<string, string> = {};
-  for (const line of lines) {
-    const match = /^([0-9a-f]{64})\s+(.+)$/.exec(line);
-    if (match === null || match[1] === undefined || match[2] === undefined) {
-      throw new Error(`Malformed SHA256SUMS line: "${line}"`);
-    }
-    const expected = match[1];
-    const file = match[2];
-    const abs = path.join(artifactDir, file);
-    if (!fs.existsSync(abs)) {
-      throw new Error(`Artifact listed in SHA256SUMS is missing: ${abs}`);
-    }
-    const actual = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
-    if (actual !== expected) {
-      throw new Error(`SHA256SUMS mismatch for ${file}: expected ${expected}, got ${actual}`);
-    }
-    sources[file] = expected;
-  }
-  return sources;
-}
-
-function generateEip155v1(contractsDir: string): void {
-  const artifactDir = path.join(contractsDir, 'artifacts', 'eip155-1');
-  const sources = verifySha256Sums(artifactDir);
-
-  const lockPath = path.join(WORKSPACE_ROOT, 'packages', 'family-evm', 'schemes.lock');
-  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as SchemesLock;
-  const entry = lock['eip155-1'];
-  if (entry === undefined) {
-    throw new Error(`Missing "eip155-1" entry in ${lockPath}`);
-  }
-
-  const gitRes = spawnSync('git', ['-C', contractsDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
-  const contractsCommit =
-    gitRes.status === 0 && /^[0-9a-f]{40}$/.test(gitRes.stdout.trim())
-      ? gitRes.stdout.trim()
-      : entry.commit;
-
-  const buildJsonRaw = fs.readFileSync(path.join(artifactDir, 'build.json'), 'utf8');
-  const buildJson = JSON.parse(buildJsonRaw) as BuildJson;
-  const buildJsonSha = crypto.createHash('sha256').update(buildJsonRaw, 'utf8').digest('hex');
-  sources['build.json'] = buildJsonSha;
-
-  const depositRuntimeRaw = fs.readFileSync(path.join(artifactDir, 'deposit.runtime'), 'utf8');
-  if (!/^[0-9a-f]{102}$/.test(depositRuntimeRaw)) {
-    throw new Error(
-      `deposit.runtime must be exactly 102 lowercase hex chars with no newline (got length ${String(depositRuntimeRaw.length)})`,
-    );
-  }
-  const depositRuntime = hexToBytes(depositRuntimeRaw);
-  for (let i = 0x10; i < 0x24; i += 1) {
-    if (depositRuntime[i] !== 0) {
-      throw new Error(`deposit.runtime hole at offset 0x${i.toString(16)} is non-zero`);
-    }
-  }
-  const runtimeHead = bytesToHex(depositRuntime.slice(0x00, 0x10));
-  const runtimeMid = bytesToHex(depositRuntime.slice(0x24, 0x33));
-
-  const factoryRaw = fs.readFileSync(path.join(artifactDir, 'factory.initcode'), 'utf8');
-  const implRaw = fs.readFileSync(path.join(artifactDir, 'implementation.initcode'), 'utf8');
-  if (!/^[0-9a-f]+$/.test(factoryRaw) || !/^[0-9a-f]+$/.test(implRaw)) {
-    throw new Error('factory.initcode and implementation.initcode must be lowercase hex with no newline');
-  }
-
-  const saltFactory = keccakBytes(new TextEncoder().encode(SALT_FACTORY_PREIMAGE));
-  const nickBytes = hexToBytes(NICK_PROXY);
-
-  let factoryInitcode: Uint8Array;
-  let implInitcode: Uint8Array;
-  let treasuryBytes: Uint8Array;
-  let factoryBytes: Uint8Array;
-
-  if (entry.initcode === 'complete') {
-    factoryInitcode = hexToBytes(factoryRaw);
-    implInitcode = hexToBytes(implRaw);
-
-    const trailingTreasuryWord = factoryInitcode.slice(-32);
-    for (let i = 0; i < 12; i += 1) {
-      if (trailingTreasuryWord[i] !== 0) {
-        throw new Error('Last 32 bytes of complete factory.initcode are not abi.encode(address)');
-      }
-    }
-    treasuryBytes = trailingTreasuryWord.slice(12);
-    factoryBytes = create2Address(nickBytes, saltFactory, keccakBytes(factoryInitcode));
-
-    const expectedImplArgs = new Uint8Array(64);
-    expectedImplArgs.set(abiEncodeAddress(treasuryBytes), 0);
-    expectedImplArgs.set(abiEncodeAddress(factoryBytes), 32);
-    const actualImplArgs = implInitcode.slice(-64);
-    if (bytesToHex(actualImplArgs) !== bytesToHex(expectedImplArgs)) {
+    const head = git(contractsDir, 'rev-parse', 'HEAD');
+    if (head !== this.commit) {
       throw new Error(
-        `Last 64 bytes of complete implementation.initcode do not equal abi.encode(treasury, factory)`,
+        `contracts is at ${head}, but ${slug} is pinned to ${this.commit} in schemes.lock`,
       );
     }
-  } else {
-    treasuryBytes = hexToBytes(ANVIL_DEV_TREASURY);
-    const factoryCreation = hexToBytes(factoryRaw);
-    factoryInitcode = new Uint8Array(factoryCreation.length + 32);
-    factoryInitcode.set(factoryCreation, 0);
-    factoryInitcode.set(abiEncodeAddress(treasuryBytes), factoryCreation.length);
-
-    factoryBytes = create2Address(nickBytes, saltFactory, keccakBytes(factoryInitcode));
-
-    const implCreation = hexToBytes(implRaw);
-    implInitcode = new Uint8Array(implCreation.length + 64);
-    implInitcode.set(implCreation, 0);
-    implInitcode.set(abiEncodeAddress(treasuryBytes), implCreation.length);
-    implInitcode.set(abiEncodeAddress(factoryBytes), implCreation.length + 32);
+    const changes = git(contractsDir, 'status', '--porcelain');
+    if (changes !== '') {
+      throw new Error(`contracts has uncommitted changes:\n${changes}`);
+    }
   }
 
-  const factoryInitcodeHash = keccakBytes(factoryInitcode);
-  const implInitcodeHash = keccakBytes(implInitcode);
-  const implBytes = create2Address(factoryBytes, new Uint8Array(32), implInitcodeHash);
-
-  const predictedFactory = buildJson.toolchain?.predicted_factory;
-  if (
-    entry.initcode === 'complete' &&
-    predictedFactory !== undefined &&
-    toEip55(factoryBytes) !== predictedFactory
-  ) {
-    throw new Error(
-      `Computed factory ${toEip55(factoryBytes)} !== build.json predicted_factory ${predictedFactory}`,
-    );
-  }
-  const predictedImpl = buildJson.toolchain?.predicted_implementation;
-  if (
-    entry.initcode === 'complete' &&
-    predictedImpl !== undefined &&
-    toEip55(implBytes) !== predictedImpl
-  ) {
-    throw new Error(
-      `Computed implementation ${toEip55(implBytes)} !== build.json predicted_implementation ${predictedImpl}`,
-    );
+  read(name: string): Buffer {
+    return fs.readFileSync(path.join(this.#artifactDir, name));
   }
 
-  const status: 'draft' | 'frozen' =
-    entry.initcode === 'complete' && buildJson.status === 'frozen' ? 'frozen' : 'draft';
-
-  const feeGas = buildJson.toolchain?.fee_gas;
-  const feeOverhead = buildJson.toolchain?.fee_overhead;
-  if (entry.initcode === 'complete' && (feeGas === undefined || feeOverhead === undefined)) {
-    throw new Error(
-      'build.json toolchain.fee_gas and toolchain.fee_overhead are required for complete eip155-1 artifacts',
-    );
+  readJson(name: string): unknown {
+    return JSON.parse(this.read(name).toString('utf8'));
   }
-  const resolvedFeeGas = feeGas ?? 153_000;
-  const resolvedFeeOverhead = feeOverhead ?? 23_000;
 
-  const schemesDir = path.join(WORKSPACE_ROOT, 'packages', 'family-evm', 'src', 'schemes');
-  fs.mkdirSync(schemesDir, { recursive: true });
+  readBuild(familyFields: readonly string[]): unknown {
+    const build = this.readJson('build.json') as Record<string, unknown>;
+    const missing = ['status', 'treasury', ...familyFields].find((f) => build[f] === undefined);
+    if (missing !== undefined) {
+      throw new Error(`artifacts/${this.#slug}/build.json has no "${missing}"`);
+    }
+    if (build['status'] !== 'draft' && build['status'] !== 'frozen') {
+      throw new Error(`artifacts/${this.#slug}/build.json status must be draft or frozen`);
+    }
+    return build;
+  }
 
-  const sortedSources = Object.fromEntries(
-    Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  assertBuildField(field: string, recorded: unknown, computed: unknown): void {
+    if (recorded !== computed) {
+      throw new Error(
+        `artifacts/${this.#slug}/build.json ${field} is ${String(recorded)}, but the artifacts give ${String(computed)}`,
+      );
+    }
+  }
+
+  sources(): Record<string, string> {
+    const names = fs.readdirSync(this.#artifactDir).sort();
+    return Object.fromEntries(names.map((name) => [name, sha256Hex(this.read(name))]));
+  }
+
+  writeModule(fileName: string, lines: readonly string[]): void {
+    const schemesDir = path.join(this.packageDir, 'src', 'schemes');
+    fs.mkdirSync(schemesDir, { recursive: true });
+    fs.writeFileSync(path.join(schemesDir, fileName), `${lines.join('\n')}\n`, 'utf8');
+  }
+
+  copyTo(name: string, relativeTarget: string): void {
+    const target = path.join(this.packageDir, relativeTarget);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, this.read(name));
+  }
+
+  #readPinnedCommit(slug: string): string {
+    const lockPath = path.join(this.packageDir, 'schemes.lock');
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as Partial<
+      Record<string, { readonly commit: string }>
+    >;
+    const entry = lock[slug];
+    if (entry === undefined) {
+      throw new Error(`Missing "${slug}" entry in ${lockPath}`);
+    }
+    return entry.commit;
+  }
+}
+
+function assertEvmAddressesFollowFromInitcode(
+  artifacts: PinnedArtifacts,
+  build: EvmBuildJson,
+  factoryInitcode: Hex,
+): void {
+  const factoryInitcodeHash = keccak256(factoryInitcode);
+  const factory = getCreate2Address({
+    from: NICK_PROXY,
+    salt: SALT_FACTORY,
+    bytecodeHash: factoryInitcodeHash,
+  });
+  const implementation = getCreate2Address({
+    from: factory,
+    salt: zeroHash,
+    bytecodeHash: build.implementationInitcodeHash,
+  });
+  artifacts.assertBuildField('nickProxy', build.nickProxy, NICK_PROXY);
+  artifacts.assertBuildField('saltFactory', build.saltFactory, SALT_FACTORY);
+  artifacts.assertBuildField(
+    'treasury',
+    padHex(build.treasury, { size: 32 }).toLowerCase(),
+    sliceHex(factoryInitcode, -32),
   );
-  const compilerLine = `${buildJson.toolchain?.compiler ?? 'solc'} ${buildJson.toolchain?.version ?? 'unknown'} (${buildJson.toolchain?.evm_version ?? 'paris'}, optimizer=${String(buildJson.toolchain?.optimizer ?? true)}/${String(buildJson.toolchain?.optimizer_runs ?? 200)})`;
+  artifacts.assertBuildField('factoryInitcodeHash', build.factoryInitcodeHash, factoryInitcodeHash);
+  artifacts.assertBuildField('factory', build.factory, factory);
+  artifacts.assertBuildField('implementation', build.implementation, implementation);
+}
 
-  const rootGen = [
+function generateEip155v1(options: GenerateOptions): void {
+  const artifacts = new PinnedArtifacts(options, 'eip155-1', 'family-evm');
+  const build = artifacts.readBuild([
+    'nickProxy',
+    'saltFactory',
+    'factory',
+    'implementation',
+    'factoryInitcodeHash',
+    'implementationInitcodeHash',
+    'feeGas',
+    'feeOverhead',
+    'depositCreationPrefix',
+    'depositRuntimeHead',
+    'depositRuntimeMid',
+  ]) as EvmBuildJson;
+  const { factory: factoryInitcode } = artifacts.readJson('initcode.json') as { factory: Hex };
+  assertEvmAddressesFollowFromInitcode(artifacts, build, factoryInitcode);
+
+  artifacts.writeModule('eip155-1.gen.ts', [
     '/* eslint-disable */',
     '// AUTO-GENERATED by tools/gen-schemes.ts --scheme eip155-1. Do not edit by hand.',
-    `// Contracts commit: ${contractsCommit}`,
-    `// Compiler: ${compilerLine}`,
+    `// Contracts commit: ${artifacts.commit}`,
     '// License note (D-148): embedded contract bytes stay under the zkpaycc/contracts BUSL-1.1 license.',
     '',
     'export const EIP155_1_SCHEME = Object.freeze({',
-    `  status: ${JSON.stringify(status)} as 'draft' | 'frozen',`,
-    `  contractsCommit: ${JSON.stringify(contractsCommit)},`,
-    `  sources: Object.freeze(${JSON.stringify(sortedSources, null, 2)}),`,
-    `  treasury: ${JSON.stringify(toEip55(treasuryBytes))},`,
-    `  nickProxy: ${JSON.stringify(NICK_PROXY)},`,
-    `  saltFactory: ${JSON.stringify(bytesToHex(saltFactory))},`,
-    `  factoryInitcodeHash: ${JSON.stringify(bytesToHex(factoryInitcodeHash))},`,
-    `  implementationInitcodeHash: ${JSON.stringify(bytesToHex(implInitcodeHash))},`,
-    `  feeGas: ${String(resolvedFeeGas)},`,
-    `  feeOverhead: ${String(resolvedFeeOverhead)},`,
-    `  depositCreationPrefix: ${JSON.stringify(DEPOSIT_CREATION_PREFIX)},`,
-    `  runtimeHead: ${JSON.stringify(runtimeHead)},`,
-    `  runtimeMid: ${JSON.stringify(runtimeMid)},`,
+    `  status: ${JSON.stringify(build.status)} as 'draft' | 'frozen',`,
+    `  contractsCommit: ${JSON.stringify(artifacts.commit)},`,
+    `  sources: Object.freeze(${JSON.stringify(artifacts.sources(), null, 2)}),`,
+    `  treasury: ${JSON.stringify(build.treasury)},`,
+    `  nickProxy: ${JSON.stringify(build.nickProxy)},`,
+    `  saltFactory: ${JSON.stringify(build.saltFactory)},`,
+    `  factoryInitcodeHash: ${JSON.stringify(build.factoryInitcodeHash)},`,
+    `  implementationInitcodeHash: ${JSON.stringify(build.implementationInitcodeHash)},`,
+    `  feeGas: ${String(build.feeGas)},`,
+    `  feeOverhead: ${String(build.feeOverhead)},`,
+    `  depositCreationPrefix: ${JSON.stringify(build.depositCreationPrefix)},`,
+    `  runtimeHead: ${JSON.stringify(build.depositRuntimeHead)},`,
+    `  runtimeMid: ${JSON.stringify(build.depositRuntimeMid)},`,
     '} as const);',
-    '',
-  ].join('\n');
+  ]);
 
-  const initcodeGen = [
+  artifacts.writeModule('eip155-1.initcode.gen.ts', [
     '/* eslint-disable */',
     '// AUTO-GENERATED by tools/gen-schemes.ts --scheme eip155-1. Imported ONLY by src/sweep.ts.',
-    `// Contracts commit: ${contractsCommit}`,
+    `// Contracts commit: ${artifacts.commit}`,
     '// License note (D-148): embedded contract initcode stays under the zkpaycc/contracts BUSL-1.1 license.',
     '',
-    `export const EIP155_1_CONTRACTS_COMMIT = ${JSON.stringify(contractsCommit)} as const;`,
-    `export const EIP155_1_FACTORY_INITCODE = ${JSON.stringify(bytesToHex(factoryInitcode))} as const;`,
-    '',
-  ].join('\n');
+    `export const EIP155_1_CONTRACTS_COMMIT = ${JSON.stringify(artifacts.commit)} as const;`,
+    `export const EIP155_1_FACTORY_INITCODE = ${JSON.stringify(factoryInitcode)} as const;`,
+  ]);
 
-  fs.writeFileSync(path.join(schemesDir, 'eip155-1.gen.ts'), rootGen, 'utf8');
-  fs.writeFileSync(path.join(schemesDir, 'eip155-1.initcode.gen.ts'), initcodeGen, 'utf8');
-
-  console.log(
-    `OK: generated eip155-1 scheme files (status=${status}, factory=${toEip55(factoryBytes)}, impl=${toEip55(implBytes)}, factoryInitcode=${String(factoryInitcode.length)}B)`,
-  );
+  console.log(`OK: generated eip155-1 (status=${build.status}, factory=${build.factory})`);
 }
 
-function generateSuiV1(contractsDir: string): void {
-  const artifactDir = path.join(contractsDir, 'artifacts', 'sui-1');
-  const sources = verifySha256Sums(artifactDir);
-
-  const lockPath = path.join(WORKSPACE_ROOT, 'packages', 'family-sui', 'schemes.lock');
-  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as SchemesLock;
-  const entry = lock['sui-1'];
-  if (entry === undefined) {
-    throw new Error(`Missing "sui-1" entry in ${lockPath}`);
+function readSuiFrameworkRev(contractsDir: string): string {
+  const moveLock = fs.readFileSync(path.join(contractsDir, 'sui', 'Move.lock'), 'utf8');
+  const [rev, ...others] = new Set(
+    [...moveLock.matchAll(/\brev = "([0-9a-f]{40})"/g)].map((match) => match[1]),
+  );
+  if (rev === undefined || others.length > 0) {
+    throw new Error('sui/Move.lock must pin exactly one Sui framework revision');
   }
+  return rev;
+}
 
-  const gitRes = spawnSync('git', ['-C', contractsDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
-  const contractsCommit =
-    gitRes.status === 0 && /^[0-9a-f]{40}$/.test(gitRes.stdout.trim())
-      ? gitRes.stdout.trim()
-      : entry.commit;
-
-  const buildJsonRaw = fs.readFileSync(path.join(artifactDir, 'build.json'), 'utf8');
-  const buildJson = JSON.parse(buildJsonRaw) as SuiBuildJson;
-  sources['build.json'] = crypto.createHash('sha256').update(buildJsonRaw, 'utf8').digest('hex');
-
-  const dump = JSON.parse(
-    fs.readFileSync(path.join(artifactDir, 'modules.json'), 'utf8'),
-  ) as SuiModulesDump;
+function generateSuiV1(options: GenerateOptions): void {
+  const artifacts = new PinnedArtifacts(options, 'sui-1', 'family-sui');
+  const build = artifacts.readBuild([]) as BuildJson;
+  const dump = artifacts.readJson('modules.json') as SuiModulesDump;
   if (dump.modules.length === 0 || dump.digest.length !== 32) {
     throw new Error('Invalid sui-1 modules.json: expected non-empty modules and 32-byte digest');
   }
+  const digestHex = `0x${Buffer.from(dump.digest).toString('hex')}`;
 
-  const digestHex = `0x${dump.digest.map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-  if (
-    buildJson.toolchain?.package_digest_hex !== undefined &&
-    buildJson.toolchain.package_digest_hex.toLowerCase() !== digestHex.toLowerCase()
-  ) {
-    throw new Error(
-      `sui-1 package_digest_hex mismatch: build.json=${buildJson.toolchain.package_digest_hex}, modules.json=${digestHex}`,
-    );
-  }
-
-  const status: 'draft' | 'frozen' = buildJson.status === 'frozen' ? 'frozen' : 'draft';
-  const sortedSources = Object.fromEntries(
-    Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  );
-  const schemesDir = path.join(WORKSPACE_ROOT, 'packages', 'family-sui', 'src', 'schemes');
-  fs.mkdirSync(schemesDir, { recursive: true });
-
-  const suiGen = [
+  artifacts.writeModule('sui-1.gen.ts', [
     '/* eslint-disable */',
     '// AUTO-GENERATED by tools/gen-schemes.ts --scheme sui-1. Do not edit by hand.',
-    `// Contracts commit: ${contractsCommit}`,
-    `// Toolchain: sui ${buildJson.toolchain?.sui_cli ?? 'mainnet-v1.86.1'} (Move ${buildJson.toolchain?.move_edition ?? '2024'}, framework rev ${buildJson.toolchain?.framework_rev ?? 'unknown'})`,
+    `// Contracts commit: ${artifacts.commit}`,
     '// License note (D-148): embedded Move module bytes stay under the zkpaycc/contracts BUSL-1.1 license.',
     '',
     'export const SUI_1_SCHEME = Object.freeze({',
-    `  status: ${JSON.stringify(status)} as 'draft' | 'frozen',`,
-    `  contractsCommit: ${JSON.stringify(contractsCommit)},`,
-    `  sources: Object.freeze(${JSON.stringify(sortedSources, null, 2)}),`,
-    `  frameworkRev: ${JSON.stringify(buildJson.toolchain?.framework_rev ?? '')},`,
+    `  status: ${JSON.stringify(build.status)} as 'draft' | 'frozen',`,
+    `  contractsCommit: ${JSON.stringify(artifacts.commit)},`,
+    `  sources: Object.freeze(${JSON.stringify(artifacts.sources(), null, 2)}),`,
+    `  frameworkRev: ${JSON.stringify(readSuiFrameworkRev(options.contractsDir))},`,
     `  packageDigestHex: ${JSON.stringify(digestHex)},`,
     `  dependencies: Object.freeze(${JSON.stringify(dump.dependencies)}),`,
     `  modulesBase64: Object.freeze(${JSON.stringify(dump.modules)}),`,
@@ -388,162 +267,90 @@ function generateSuiV1(contractsDir: string): void {
     `  registryStruct: 'Registry',`,
     `  freezeListObjectId: '0x00000000000000000000000000000000000000000000000000000000000000cf',`,
     `  accumulatorRootObjectId: '0x0000000000000000000000000000000000000000000000000000000000000acc',`,
-    `  treasury: ${JSON.stringify(buildJson.toolchain?.treasury ?? '0x0000000000000000000000000000000000000000000000000000000000000000')},`,
+    `  treasury: ${JSON.stringify(build.treasury)},`,
     '} as const);',
-    '',
-  ].join('\n');
+  ]);
 
-  fs.writeFileSync(path.join(schemesDir, 'sui-1.gen.ts'), suiGen, 'utf8');
-  console.log(
-    `OK: generated sui-1 scheme file (status=${status}, modules=${String(dump.modules.length)}, digest=${digestHex})`,
-  );
+  console.log(`OK: generated sui-1 (status=${build.status}, digest=${digestHex})`);
 }
 
-function generateSolanaV1(contractsDir: string): void {
-  const artifactDir = path.join(contractsDir, 'artifacts', 'solana-1');
-  const sources = verifySha256Sums(artifactDir);
-
-  const lockPath = path.join(WORKSPACE_ROOT, 'packages', 'family-solana', 'schemes.lock');
-  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as SchemesLock;
-  const entry = lock['solana-1'];
-  if (entry === undefined) {
-    throw new Error(`Missing "solana-1" entry in ${lockPath}`);
-  }
-
-  const gitRes = spawnSync('git', ['-C', contractsDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
-  const contractsCommit =
-    gitRes.status === 0 && /^[0-9a-f]{40}$/.test(gitRes.stdout.trim())
-      ? gitRes.stdout.trim()
-      : entry.commit;
-
-  const buildJsonRaw = fs.readFileSync(path.join(artifactDir, 'build.json'), 'utf8');
-  const buildJson = JSON.parse(buildJsonRaw) as SolanaBuildJson;
-  sources['build.json'] = crypto.createHash('sha256').update(buildJsonRaw, 'utf8').digest('hex');
-
-  const elfBytes = fs.readFileSync(path.join(artifactDir, 'zkpay.so'));
-  if (
-    elfBytes.length < 64 ||
-    elfBytes[0] !== 0x7f ||
-    elfBytes[1] !== 0x45 ||
-    elfBytes[2] !== 0x4c ||
-    elfBytes[3] !== 0x46
-  ) {
+function assertSbpfV3Elf(elf: Buffer): void {
+  if (elf.length < 64 || elf.toString('latin1', 0, 4) !== '\x7fELF') {
     throw new Error('Invalid ELF header in artifacts/solana-1/zkpay.so');
   }
-  const eFlags = elfBytes.readUInt32LE(48);
-  if (eFlags !== 3) {
-    throw new Error(`Expected SBPF v3 (e_flags == 3) in zkpay.so, got ${String(eFlags)}`);
+  const flags = elf.readUInt32LE(ELF_FLAGS_OFFSET);
+  if (flags !== SBPF_V3_FLAGS) {
+    throw new Error(`Expected SBPF v3 (e_flags == 3) in zkpay.so, got ${String(flags)}`);
   }
+}
 
-  const elfSha256 = crypto.createHash('sha256').update(elfBytes).digest('hex');
-  let strippedEnd = elfBytes.length;
-  while (strippedEnd > 0 && elfBytes[strippedEnd - 1] === 0) {
-    strippedEnd -= 1;
-  }
-  const programHash = crypto
-    .createHash('sha256')
-    .update(elfBytes.subarray(0, strippedEnd))
-    .digest('hex');
+function strippedLength(elf: Buffer): number {
+  return elf.findLastIndex((byte) => byte !== 0) + 1;
+}
 
-  if (
-    buildJson.toolchain?.program_hash !== undefined &&
-    buildJson.toolchain.program_hash.toLowerCase() !== programHash.toLowerCase()
-  ) {
-    throw new Error(
-      `solana-1 program_hash mismatch: build.json=${buildJson.toolchain.program_hash}, zkpay.so=${programHash}`,
-    );
-  }
+function generateSolanaV1(options: GenerateOptions): void {
+  const artifacts = new PinnedArtifacts(options, 'solana-1', 'family-solana');
+  const build = artifacts.readBuild(['programHash', 'elfLength']) as SolanaBuildJson;
+  const elf = artifacts.read('zkpay.so');
+  assertSbpfV3Elf(elf);
+  const elfStrippedLength = strippedLength(elf);
+  const programHash = sha256Hex(elf.subarray(0, elfStrippedLength));
+  artifacts.assertBuildField('programHash', build.programHash, programHash);
+  artifacts.assertBuildField('elfLength', build.elfLength, elf.length);
 
-  // Also vendor the committed Codama IDL alongside schemes.lock for standalone ts-sdk CI verification.
-  const idlSrc = path.join(contractsDir, 'solana', 'idl', 'zkpay.json');
-  if (fs.existsSync(idlSrc)) {
-    const idlDestDir = path.join(WORKSPACE_ROOT, 'packages', 'family-solana', 'idl');
-    fs.mkdirSync(idlDestDir, { recursive: true });
-    fs.copyFileSync(idlSrc, path.join(idlDestDir, 'zkpay.json'));
-    sources['idl/zkpay.json'] = crypto
-      .createHash('sha256')
-      .update(fs.readFileSync(idlSrc))
-      .digest('hex');
-  }
-
-  const status: 'draft' | 'frozen' = buildJson.status === 'frozen' ? 'frozen' : 'draft';
-  const sortedSources = Object.fromEntries(
-    Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  );
-  const schemesDir = path.join(WORKSPACE_ROOT, 'packages', 'family-solana', 'src', 'schemes');
-  fs.mkdirSync(schemesDir, { recursive: true });
-
-  const solGen = [
+  artifacts.copyTo('idl.json', path.join('idl', 'zkpay.json'));
+  artifacts.copyTo('zkpay.so', path.join('test', 'fixtures', 'zkpay.so'));
+  artifacts.writeModule('solana-1.gen.ts', [
     '/* eslint-disable */',
     '// AUTO-GENERATED by tools/gen-schemes.ts --scheme solana-1. Do not edit by hand.',
-    `// Contracts commit: ${contractsCommit}`,
-    `// Toolchain: agave ${buildJson.toolchain?.agave ?? '4.3.0'}, solana-verify ${buildJson.toolchain?.solana_verify ?? '0.6.1'}, SBPF ${buildJson.toolchain?.sbpf_version ?? 'v3'}`,
+    `// Contracts commit: ${artifacts.commit}`,
     '// License note (D-148): artifact hashes derive from zkpaycc/contracts (BUSL-1.1).',
     '',
     'export const SOLANA_1_SCHEME = Object.freeze({',
-    `  status: ${JSON.stringify(status)} as 'draft' | 'frozen',`,
-    `  contractsCommit: ${JSON.stringify(contractsCommit)},`,
-    `  sources: Object.freeze(${JSON.stringify(sortedSources, null, 2)}),`,
-    `  treasury: ${JSON.stringify(buildJson.toolchain?.treasury ?? 'EfFMQjuLmZCLvpJ8HQAyBmMh6t3zyRsSGtnUosnGKMdb')},`,
+    `  status: ${JSON.stringify(build.status)} as 'draft' | 'frozen',`,
+    `  contractsCommit: ${JSON.stringify(artifacts.commit)},`,
+    `  sources: Object.freeze(${JSON.stringify(artifacts.sources(), null, 2)}),`,
+    `  treasury: ${JSON.stringify(build.treasury)},`,
     `  programHash: ${JSON.stringify(programHash)},`,
-    `  elfLength: ${String(elfBytes.length)},`,
-    `  elfStrippedLength: ${String(strippedEnd)},`,
-    `  elfSha256: ${JSON.stringify(elfSha256)},`,
-    `  sbpfVersion: ${JSON.stringify(buildJson.toolchain?.sbpf_version ?? 'v3')},`,
+    `  elfLength: ${String(elf.length)},`,
+    `  elfStrippedLength: ${String(elfStrippedLength)},`,
+    `  elfSha256: ${JSON.stringify(sha256Hex(elf))},`,
+    `  sbpfVersion: "v3",`,
     '} as const);',
-    '',
-  ].join('\n');
+  ]);
 
-  const fixtureElfPath = path.join(WORKSPACE_ROOT, 'packages', 'family-solana', 'test', 'fixtures', 'zkpay.so');
-  if (fs.existsSync(path.dirname(fixtureElfPath))) {
-    fs.copyFileSync(path.join(artifactDir, 'zkpay.so'), fixtureElfPath);
-  }
-
-  fs.writeFileSync(path.join(schemesDir, 'solana-1.gen.ts'), solGen, 'utf8');
-  console.log(
-    `OK: generated solana-1 scheme file (status=${status}, elfLength=${String(elfBytes.length)}, programHash=${programHash})`,
-  );
+  console.log(`OK: generated solana-1 (status=${build.status}, programHash=${programHash})`);
 }
 
-function main(): void {
-  const args = process.argv.slice(2);
-  let scheme: string | undefined;
-  let contractsDir: string | undefined;
-
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    const next = args[i + 1];
-    if (arg === '--scheme' && next !== undefined) {
-      scheme = next;
-      i += 1;
-    } else if (arg === '--contracts' && next !== undefined) {
-      contractsDir = path.resolve(next);
-      i += 1;
-    } else {
-      throw new Error(`Unknown argument: "${String(arg)}"`);
-    }
+export function generateScheme(options: GenerateOptions): void {
+  switch (options.scheme) {
+    case 'eip155-1':
+      generateEip155v1(options);
+      return;
+    case 'solana-1':
+      generateSolanaV1(options);
+      return;
+    case 'sui-1':
+      generateSuiV1(options);
+      return;
+    default:
+      throw new Error(`Unsupported scheme: "${options.scheme}"`);
   }
+}
 
-  if (scheme === undefined || contractsDir === undefined) {
+const currentFile = fileURLToPath(import.meta.url);
+if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === currentFile) {
+  const { values } = parseArgs({
+    options: { scheme: { type: 'string' }, contracts: { type: 'string' } },
+  });
+  if (values.scheme === undefined || values.contracts === undefined) {
     throw new Error(
-      'Usage: node tools/gen-schemes.ts --scheme eip155-1 --contracts <path-to-contracts>',
+      'Usage: node tools/gen-schemes.ts --scheme <eip155-1|solana-1|sui-1> --contracts <path-to-contracts>',
     );
   }
-
-  if (scheme === 'eip155-1') {
-    generateEip155v1(contractsDir);
-    return;
-  }
-  if (scheme === 'sui-1') {
-    generateSuiV1(contractsDir);
-    return;
-  }
-  if (scheme === 'solana-1') {
-    generateSolanaV1(contractsDir);
-    return;
-  }
-
-  throw new Error(`Unsupported scheme: "${scheme}"`);
+  generateScheme({
+    scheme: values.scheme,
+    contractsDir: path.resolve(values.contracts),
+    workspaceRoot: path.resolve(path.dirname(currentFile), '..'),
+  });
 }
-
-main();
