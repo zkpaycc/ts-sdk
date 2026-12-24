@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/sdk",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "zkpay v2 merchant SDK: local minting, webhook verification, and the EVM, Solana and Sui adapters",
   "type": "module",
   "license": "Apache-2.0",

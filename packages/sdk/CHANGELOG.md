@@ -1,5 +1,11 @@
 # @zkpay/sdk
 
+## 2.1.2
+
+### Patch Changes
+
+- 580e1ed: Update the API types to the current zkpay API. Transfers no longer have `confirmations` and `confirmations_required`, and payments are never `confirming`. To show how many blocks confirm a transfer, count from its `block_number`.
+
 ## 2.1.1
 
 ### Patch Changes
