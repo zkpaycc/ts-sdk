@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   decodeId,
   digest,
+  type AnyFamilyAdapter,
   type SolanaAccountInfo,
   type SolanaReader,
   type SuiObjectInfo,
@@ -11,13 +12,8 @@ import {
   type SuiReader,
 } from '@zkpay/core';
 import { eip155Adapter } from '@zkpay/family-evm';
-import {
-  deriveSolanaAta,
-  deriveSolanaDepositPda,
-  parseSolanaAddress,
-  solanaAdapter,
-} from '@zkpay/family-solana';
-import { deriveSuiDepositRaw, formatSuiAddress, suiAdapter } from '@zkpay/family-sui';
+import { deriveSolanaAta, parseSolanaAddress, solanaAdapter } from '@zkpay/family-solana';
+import { suiAdapter, type SuiObjectMetadata } from '@zkpay/family-sui';
 import { describe, expect, it } from 'vitest';
 
 interface DepositVectorCase {
@@ -126,7 +122,12 @@ function buildStrictSuiReplayReader(chainRead: Readonly<Record<string, unknown>>
   const objects = (chainRead['getObject'] ?? {}) as Readonly<
     Record<
       string,
-      { readonly objectId: string; readonly type?: string; readonly ownerType?: string } | null
+      {
+        readonly objectId: string;
+        readonly type: string;
+        readonly ownerType: string;
+        readonly contentsBase64: string;
+      } | null
     >
   >;
   const packages = (chainRead['getPackage'] ?? {}) as Readonly<
@@ -134,7 +135,7 @@ function buildStrictSuiReplayReader(chainRead: Readonly<Record<string, unknown>>
       string,
       {
         readonly packageId: string;
-        readonly upgradeCapId: string | null;
+        readonly immutable: boolean;
         readonly modulesBase64: Readonly<Record<string, string>>;
       } | null
     >
@@ -153,13 +154,11 @@ function buildStrictSuiReplayReader(chainRead: Readonly<Record<string, unknown>>
       }
       const entry = objects[id];
       if (entry === null || entry === undefined) return Promise.resolve(null);
-      return Promise.resolve({
-        objectId: entry.objectId,
-        ...(entry.type !== undefined ? { type: entry.type } : {}),
-        content: {
-          ...(entry.ownerType !== undefined ? { ownerType: entry.ownerType } : {}),
-        },
-      });
+      const content: SuiObjectMetadata = {
+        ownerType: entry.ownerType,
+        contents: new Uint8Array(Buffer.from(entry.contentsBase64, 'base64')),
+      };
+      return Promise.resolve({ objectId: entry.objectId, type: entry.type, content });
     },
     getPackage(id: string): Promise<SuiPackageInfo | null> {
       if (!(id in packages)) {
@@ -174,7 +173,7 @@ function buildStrictSuiReplayReader(chainRead: Readonly<Record<string, unknown>>
       return Promise.resolve({
         packageId: entry.packageId,
         modules,
-        immutable: entry.upgradeCapId === null,
+        immutable: entry.immutable,
       });
     },
     listCoins() {
@@ -186,9 +185,41 @@ function buildStrictSuiReplayReader(chainRead: Readonly<Record<string, unknown>>
   };
 }
 
+interface SchemeReplay {
+  readonly adapter: AnyFamilyAdapter;
+  readonly buildReader?: (chainRead: Readonly<Record<string, unknown>>) => unknown;
+}
+
+const REPLAY_BY_SCHEME: Readonly<Record<string, SchemeReplay>> = {
+  'eip155/1': { adapter: eip155Adapter },
+  'solana/1': { adapter: solanaAdapter, buildReader: buildStrictSolanaReplayReader },
+  'sui/1': { adapter: suiAdapter, buildReader: buildStrictSuiReplayReader },
+};
+
+function replayForScheme(scheme: string): SchemeReplay {
+  const replay = REPLAY_BY_SCHEME[scheme];
+  if (replay === undefined) throw new Error(`No adapter for scheme ${scheme}`);
+  return replay;
+}
+
+function expectRecordedExtras(scheme: string, depositRaw: Uint8Array, actual: unknown, c: DepositVectorCase): void {
+  if (scheme === 'sui/1') {
+    expect(actual).toEqual(c.extras);
+    return;
+  }
+  const { ata, mint, tokenProgram } = c.extras ?? {};
+  if (typeof ata === 'string' && typeof mint === 'string' && typeof tokenProgram === 'string') {
+    const derived = deriveSolanaAta(
+      depositRaw,
+      parseSolanaAddress(tokenProgram),
+      parseSolanaAddress(mint),
+    );
+    expect(derived.address).toBe(ata);
+  }
+}
+
 describe('spec deposit golden vectors across all launch adapters (TEST-03)', () => {
-  const depositDir = resolveDepositVectorsDir();
-  const vectorFiles = loadVectorFiles(depositDir);
+  const vectorFiles = loadVectorFiles(resolveDepositVectorsDir());
 
   it('loads all 5 Phase-1 launch testnet vector files', () => {
     expect(vectorFiles.map((f) => f.rel)).toEqual([
@@ -200,90 +231,37 @@ describe('spec deposit golden vectors across all launch adapters (TEST-03)', () 
     ]);
   });
 
-  for (const { rel, doc } of vectorFiles) {
-    it(`verifies every case in ${rel} (${doc.scheme})`, async () => {
-      for (const c of doc.cases) {
-        const decoded = decodeId(c.id);
-        expect(bytesToHex(digest(decoded.payload)), `${rel}/${c.name} digest`).toBe(c.digest);
-        expect(bytesToHex(decoded.fields.destination), `${rel}/${c.name} dest`).toBe(c.destination);
+  describe.each(vectorFiles)('$rel', ({ doc }) => {
+    const { adapter, buildReader } = replayForScheme(doc.scheme);
 
-        if (doc.scheme === 'eip155/1') {
-          const check = await eip155Adapter.checkAnchor(decoded);
-          expect(check.status, `${rel}/${c.name} status`).toBe(c.anchorCheck.status);
-          if (check.status === 'unsupported') {
-            expect(check.reason, `${rel}/${c.name} reason`).toBe(c.anchorCheck.reason);
-            expect(c.deposit).toBeNull();
-          } else if (check.status === 'verified') {
-            expect(bytesToHex(check.anchor.anchor)).toBe(doc.anchor);
-            expect(bytesToHex(check.anchor.network)).toBe(bytesToHex(decoded.fields.networkRef));
-            const derived = await eip155Adapter.deriveDeposit(decoded, check.anchor);
-            expect(derived.address, `${rel}/${c.name} deposit`).toBe(c.deposit);
-          } else {
-            throw new Error(`Unexpected unchecked result on offline eip155/1 case ${c.name}`);
-          }
-        } else if (doc.scheme === 'solana/1') {
-          const noReaderCheck = await solanaAdapter.checkAnchor(decoded);
-          expect(noReaderCheck, `${rel}/${c.name} no-reader`).toEqual({
-            status: 'unchecked',
-            reason: 'no-reader',
-          });
-          if (c.chainRead === undefined) throw new Error(`Missing chainRead on ${rel}/${c.name}`);
-          const replayReader = buildStrictSolanaReplayReader(c.chainRead);
-          const check = await solanaAdapter.checkAnchor(decoded, { reader: replayReader });
-          if (c.anchorCheck.status === 'verified') {
-            // The recorded devnet program is older than the pinned scheme, so checkAnchor refuses it.
-            // The address derivation did not change.
-            expect(check, `${rel}/${c.name} check`).toEqual({
-              status: 'unsupported',
-              reason: 'code-mismatch',
-            });
-            const { anchor, destination } = decoded.fields;
-            const derived = deriveSolanaDepositPda(anchor, destination, digest(decoded.payload));
-            expect(derived.address, `${rel}/${c.name} deposit`).toBe(c.deposit);
-            const expectedAta = c.extras?.['ata'];
-            const mint = c.extras?.['mint'];
-            const tokenProg = c.extras?.['tokenProgram'];
-            if (
-              typeof expectedAta === 'string' &&
-              typeof mint === 'string' &&
-              typeof tokenProg === 'string'
-            ) {
-              const ata = deriveSolanaAta(
-                derived.addressBytes,
-                parseSolanaAddress(tokenProg),
-                parseSolanaAddress(mint),
-              );
-              expect(ata.address, `${rel}/${c.name} ata`).toBe(expectedAta);
-            }
-          } else {
-            expect(check, `${rel}/${c.name} check`).toEqual(c.anchorCheck);
-            expect(c.deposit).toBeNull();
-          }
-        } else if (doc.scheme === 'sui/1') {
-          const noReaderCheck = await suiAdapter.checkAnchor(decoded);
-          expect(noReaderCheck, `${rel}/${c.name} no-reader`).toEqual({
-            status: 'unchecked',
-            reason: 'no-reader',
-          });
-          if (c.chainRead === undefined) throw new Error(`Missing chainRead on ${rel}/${c.name}`);
-          const replayReader = buildStrictSuiReplayReader(c.chainRead);
-          const check = await suiAdapter.checkAnchor(decoded, { reader: replayReader });
-          if (c.anchorCheck.status === 'verified') {
-            // The recorded testnet package is older than the pinned scheme, so checkAnchor refuses it.
-            // The address derivation did not change.
-            expect(check, `${rel}/${c.name} check`).toEqual({
-              status: 'unsupported',
-              reason: 'code-mismatch',
-            });
-            const { anchor, destination } = decoded.fields;
-            const derived = deriveSuiDepositRaw(anchor, destination, digest(decoded.payload));
-            expect(formatSuiAddress(derived), `${rel}/${c.name} deposit`).toBe(c.deposit);
-          } else {
-            expect(check, `${rel}/${c.name} check`).toEqual(c.anchorCheck);
-            expect(c.deposit).toBeNull();
-          }
-        }
+    it.each(doc.cases)('$name', async (c) => {
+      const decoded = decodeId(c.id);
+      expect(bytesToHex(digest(decoded.payload))).toBe(c.digest);
+      expect(bytesToHex(decoded.fields.destination)).toBe(c.destination);
+
+      if (buildReader !== undefined) {
+        expect(await adapter.checkAnchor(decoded)).toEqual({
+          status: 'unchecked',
+          reason: 'no-reader',
+        });
       }
+      const reader = buildReader?.(c.chainRead ?? {});
+      const check = await adapter.checkAnchor(decoded, { reader });
+
+      if (c.anchorCheck.status !== 'verified') {
+        expect(check).toEqual(c.anchorCheck);
+        expect(c.deposit).toBeNull();
+        return;
+      }
+      if (check.status !== 'verified') {
+        throw new Error(`The recorded anchor is ${check.status} (${check.reason})`);
+      }
+      expect(bytesToHex(check.anchor.anchor)).toBe(doc.anchor);
+      expect(bytesToHex(check.anchor.network)).toBe(bytesToHex(decoded.fields.networkRef));
+
+      const deposit = await adapter.deriveDeposit(decoded, check.anchor);
+      expect(deposit.address).toBe(c.deposit);
+      expectRecordedExtras(doc.scheme, deposit.raw, deposit.extras, c);
     });
-  }
+  });
 });
