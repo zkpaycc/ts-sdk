@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/family-solana",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "zkpay v2 pure-JS solana/1 adapter with optional @solana/kit sweep subpath",
   "type": "module",
   "license": "Apache-2.0",
