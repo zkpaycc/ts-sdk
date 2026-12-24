@@ -166,7 +166,7 @@ describe('checkBundleIsolation', () => {
     writeSdk({
       'evm/index.js': 'import { a } from "../shared.js";',
       'evm/sweep.js': 'import { a } from "../shared.js";\nimport { encodeFunctionData } from "viem";',
-      'shared.js': 'import { sha256 } from "@noble/hashes/sha2.js";',
+      'shared.js': 'import { sha256 } from "@noble/hashes/sha2.js";\nexport const a = sha256;',
     });
     expect(checkBundleIsolation(sdkDir)).toEqual([]);
   });
