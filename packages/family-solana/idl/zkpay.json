@@ -5,7 +5,7 @@
   "program": {
     "kind": "programNode",
     "name": "zkpay",
-    "publicKey": "11111111111111111111111111111111",
+    "publicKey": "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41",
     "version": "0.1.0",
     "docs": [
       "Immutable solana/1 deposit sweep program for zkpay."
