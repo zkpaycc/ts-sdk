@@ -1,7 +1,7 @@
 /*
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY.
- * Source: zkpaycc/app@007808e286de43f61d302b5b5c07a3625fe63d5e:apps/api/openapi.json
- * SHA-256: dadce3a639b722a02c1980fe6afc5b6611d588384d38dd4466efa0c34a251234
+ * Source: zkpaycc/app@22b0cdd33ec72f87fa9be89b98441601b2c3d102:apps/api/openapi.json
+ * SHA-256: e8f6ec03a4b0a2411d48ccdec7b18c7914575836c622ab3ed7b00563d2800eaf
  * Generator: tools/gen-openapi-types.ts (openapi-typescript)
  */
 export type paths = {
@@ -1070,10 +1070,6 @@ export type components = {
             readonly block_number: string;
             /** @example 2025-12-31T10:22:07Z */
             readonly block_time: string;
-            /** @example 12 */
-            readonly confirmations: number | null;
-            /** @example 12 */
-            readonly confirmations_required: number | null;
             /** @example eip155:8453:0x2222222222222222222222222222222222222222 */
             readonly from: string | null;
             /** @example expected */

@@ -31,13 +31,13 @@ const ANVIL1_PRIV = hexToBytes(
   '59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
 );
 
-// Exact 2,051-byte example body from docs/05-backend/webhooks.md line 157
+// Exact 1,957-byte example body from docs/05-backend/webhooks.md line 157
 const GOLDEN_BODY =
-  '{"object":"event","id":"evt_01KDSYWEJRNZNVM0JSY01JJQXD","type":"payment.confirmed","version":2,"created_at":"2025-12-31T10:22:31Z","data":{"payment":{"id":"zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c","digest":"3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437","ref":"7W301-Z651K","scheme":"eip155/1","network":"eip155:8453","anchor":"eip155:8453:0xA1A1a1a1A1A1A1A1A1a1a1a1a1a1A1A1a1A1a1a1","destination":"eip155:8453:0x1111111111111111111111111111111111111111","deposit_address":"0x3333333333333333333333333333333333333333","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","quote_expiry":"2026-01-01T00:00:00Z","kind":"single","livemode":true,"status":"paid","amount_status":"paid","settlement_status":"none","destination_retired_at":null,"tolerance_bps":100,"received":{"confirmed":"100000000","pending":"0"},"transfers":[{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","confirmations":12,"confirmations_required":12,"block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}],"settlements":[],"exceptions":[],"metadata":{"cart":"4411"},"redirect_url":"https://shop.example/thanks/4411","order":null,"created_at":"2025-12-31T10:00:00Z","sequence":3},"transfer":{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","confirmations":12,"confirmations_required":12,"block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}}}';
+  '{"object":"event","id":"evt_01KDSYWEJRNZNVM0JSY01JJQXD","type":"payment.confirmed","version":2,"created_at":"2025-12-31T10:22:31Z","data":{"payment":{"id":"zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c","digest":"3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437","ref":"7W301-Z651K","scheme":"eip155/1","network":"eip155:8453","anchor":"eip155:8453:0xA1A1a1a1A1A1A1A1A1a1a1a1a1a1A1A1a1A1a1a1","destination":"eip155:8453:0x1111111111111111111111111111111111111111","deposit_address":"0x3333333333333333333333333333333333333333","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","quote_expiry":"2026-01-01T00:00:00Z","kind":"single","livemode":true,"status":"paid","amount_status":"paid","settlement_status":"none","destination_retired_at":null,"tolerance_bps":100,"received":{"confirmed":"100000000","pending":"0"},"transfers":[{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}],"settlements":[],"exceptions":[],"metadata":{"cart":"4411"},"redirect_url":"https://shop.example/thanks/4411","order":null,"created_at":"2025-12-31T10:00:00Z","sequence":3},"transfer":{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}}}';
 const GOLDEN_EVENT_ID = 'evt_01KDSYWEJRNZNVM0JSY01JJQXD';
 const GOLDEN_TIMESTAMP = 1767176551;
 const GOLDEN_SIG_HEADER =
-  'eip712v1,0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0xff084378cc2d07e8546aadadd3a55604809054352a64e35f778be0ecbfe59b06734fe2b129833e86bf85f2a3034fc46311c2ca23f8146d31c04146a19a4bc3de1c';
+  'eip712v1,0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x6104830023aa35510ebfb12f266ee5b3c820d3482166f5d7d8e74cf9ae5ee19f542d78dbe01f8fb0c63407e69033c6287596fc57974867629f0b09a9ce2da5dc1b';
 const GOLDEN_PAYMENT_ID =
   'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c';
 const PINNED_DEST_11 = new Uint8Array(20).fill(0x11);
@@ -106,9 +106,9 @@ async function expectWebhookError(
 }
 
 describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
-  it('matches the exact 2,051-byte Anvil #0 golden vector from docs/05-backend/webhooks.md', async () => {
+  it('matches the exact 1,957-byte Anvil #0 golden vector from docs/05-backend/webhooks.md', async () => {
     const rawBytes = new TextEncoder().encode(GOLDEN_BODY);
-    expect(rawBytes.length).toBe(2051);
+    expect(rawBytes.length).toBe(1957);
 
     expect(bytesToHex(WEBHOOK_DOMAIN_SEPARATOR)).toBe(
       '0xbf227c9881f9d52bc197962a733e1795629da224771d47d03ff76c1dda29bd98',
@@ -123,13 +123,13 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       rawBytes,
     );
     expect(bytesToHex(bodyHash)).toBe(
-      '0xf2da176c42c24cd1d26c3265b7da22a331136aa18c577c777d426c681b27a650',
+      '0x5b33cf06f164e2e840beeed2543ac3890d0980fdb551d2dbccde1add3132eab2',
     );
     expect(bytesToHex(structHash)).toBe(
-      '0x3a4e8d9f9843e051abc4d1405bae11b29c3ca31a3c8f22bb5c43db60cb154ac3',
+      '0x992e08c1ac134e359cf74bd47e0b38c03a78c1d3b44760ddc9b9365b12397158',
     );
     expect(bytesToHex(digest)).toBe(
-      '0xe8873486634f56b0822ffe06dfd5d25ca0c4718b14dbccb7743c8fde4852dd29',
+      '0x5758d27183be54d8f5fb2031ca535beb0e2a277a097b030c0001a6e4cd5bf856',
     );
 
     const sigOnly = GOLDEN_SIG_HEADER.split(',')[2] ?? '';
