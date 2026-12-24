@@ -1,6 +1,6 @@
 {
   "name": "zkpay-recover",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Permissionless zkpay v2 recovery CLI requiring no zkpay server",
   "type": "module",
   "license": "Apache-2.0",

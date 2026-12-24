@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/core",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "zkpay v2 payment id codec, digest, CAIP mapping, and family adapter interfaces",
   "type": "module",
   "license": "Apache-2.0",
