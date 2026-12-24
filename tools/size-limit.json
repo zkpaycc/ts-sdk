@@ -30,21 +30,6 @@
     "limit": "15 kB"
   },
   {
-    "name": "@zkpay/family-ton (root)",
-    "path": "../packages/family-ton/dist/index.js",
-    "limit": "35 kB"
-  },
-  {
-    "name": "@zkpay/family-near (root)",
-    "path": "../packages/family-near/dist/index.js",
-    "limit": "15 kB"
-  },
-  {
-    "name": "@zkpay/family-tron (root)",
-    "path": "../packages/family-tron/dist/index.js",
-    "limit": "15 kB"
-  },
-  {
     "name": "@zkpay/sdk (root)",
     "path": "../packages/sdk/dist/index.js",
     "limit": "45 kB"

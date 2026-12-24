@@ -4,15 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 const HEAVY_CHAIN_SDKS = new Set([
   'viem',
-  'tronweb',
   '@solana/kit',
   '@solana-program/system',
   '@solana-program/token',
   '@solana-program/token-2022',
-  '@ton/ton',
-  '@ton/crypto',
   '@mysten/sui',
-  'near-api-js',
 ]);
 
 const FORBIDDEN_IN_SDK = new Set([

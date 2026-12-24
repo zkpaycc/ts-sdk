@@ -70,8 +70,6 @@ export type DestinationCheck =
   | { readonly status: 'unchecked'; readonly reason: 'no-check-for-family' | 'reader-failed' };
 
 export type DepositExtras = Record<string, unknown> & {
-  /** TON: StateInit BoC; NEAR: canonical raw state init. */
-  readonly stateInit?: Uint8Array;
   /** Solana: CAIP-19 -> deposit ATA under the asset's token program. */
   readonly tokenAccounts?: Readonly<Record<string, string>>;
   /** Sui: the registry object ID the derived deposit derives from. */
@@ -109,7 +107,7 @@ export interface Balance {
   readonly amount: bigint;
   /** Optional chain-specific balance form (e.g. `'coin-objects' | 'address-balance'` on Sui). */
   readonly form?: string;
-  /** Account holding the balance when distinct from the deposit address (Solana ATA, TON jetton wallet). */
+  /** Account holding the balance when distinct from the deposit address (Solana ATA). */
   readonly account?: string;
 }
 
@@ -122,7 +120,7 @@ export interface SweepBatchItem {
 export interface SweepOptions {
   /** Account that signs and pays network fees. */
   readonly sender: string;
-  /** Open per-family fee/compute limit bag (e.g. `gasLimit`, `feeLimitSun`, `computeUnits`). */
+  /** Open per-family fee/compute limit bag (e.g. `gasLimit`, `computeUnits`). */
   readonly feeLimits?: Readonly<Record<string, bigint | number | undefined>>;
   /** Optional batch items for families supporting multi-deposit sweeps (`eip155` `sweepMany`). */
   readonly batch?: readonly SweepBatchItem[];
@@ -164,14 +162,6 @@ export interface Eip155Reader {
   }): Promise<Uint8Array>;
 }
 
-export interface TronReader {
-  chainId(): Promise<bigint>;
-  getCode(address20: Uint8Array): Promise<Uint8Array>;
-  getBalance(address20: Uint8Array): Promise<bigint>;
-  trc20BalanceOf(token20: Uint8Array, owner20: Uint8Array): Promise<bigint>;
-  trc10Balance(tokenId: string, owner20: Uint8Array): Promise<bigint>;
-}
-
 export interface SolanaAccountInfo {
   readonly lamports: bigint;
   readonly owner: string;
@@ -185,12 +175,6 @@ export interface SolanaReader {
   getBalance(address: string): Promise<bigint>;
   getTokenAccountBalance(ata: string): Promise<bigint | null>;
   getSignaturesForAddress(address: string, opts?: { readonly limit?: number }): Promise<readonly string[]>;
-}
-
-export interface TvmReader {
-  getAccountBalance(address: string): Promise<bigint>;
-  runGetMethod(address: string, method: string, stack: readonly unknown[]): Promise<readonly unknown[]>;
-  getJettonBalance(jettonWallet: string): Promise<bigint>;
 }
 
 export interface SuiCoinObject {
@@ -230,24 +214,10 @@ export interface SuiReader {
   getBalance(owner: string, coinType: string): Promise<SuiBalanceBreakdown>;
 }
 
-export interface NearAccountView {
-  readonly amount: bigint;
-  readonly codeHash: string;
-}
-
-export interface NearReader {
-  viewAccount(accountId: string, stateInit?: Uint8Array): Promise<NearAccountView | null>;
-  viewGlobalContractCode(hash: Uint8Array): Promise<Uint8Array | null>;
-  ftBalanceOf(tokenAccountId: string, accountId: string, stateInit?: Uint8Array): Promise<bigint>;
-}
-
 export interface FamilyReaderMap {
   eip155: Eip155Reader;
-  tron: TronReader;
   solana: SolanaReader;
-  tvm: TvmReader;
   sui: SuiReader;
-  near: NearReader;
 }
 
 export type FamilyReader<F extends FamilyName = FamilyName> = F extends keyof FamilyReaderMap
