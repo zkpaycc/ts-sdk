@@ -1,6 +1,14 @@
 # @zkpay/sdk
 
+## 2.1.1
+
+### Patch Changes
+
+- 6d1b451: The EVM, Solana and Sui readers share one HTTP client. RPC errors now read the same on every chain: `HTTP 401 from <origin>`, `JSON-RPC error <code> from <origin>: <message>` and `No answer from <origin>: <reason>`.
+
 ## 2.1.0
+
+Not published to npm. 2.1.1 is the first release with these changes.
 
 ### Minor Changes
 
