@@ -5,7 +5,9 @@ import type {
   SuiPackageInfo,
   SuiReader,
 } from '@zkpay/core';
+import { parseRpcEndpoint, type RpcEndpoint } from '@zkpay/core/adapter-internal';
 import { decodeBase64Bytes, normalizeSuiAddress } from './crypto.js';
+import { isImmutablePublish, type TransactionCommand } from './publish.js';
 
 interface GraphqlResponse<T> {
   readonly data?: T;
@@ -21,29 +23,28 @@ interface GraphqlObjectPayload {
     readonly asMoveObject?: {
       readonly contents?: {
         readonly type?: { readonly repr?: string };
+        readonly bcs?: string | null;
         readonly json?: unknown;
       } | null;
     } | null;
   } | null;
 }
 
+interface GraphqlCommand {
+  readonly __typename: string;
+  readonly function?: { readonly fullyQualifiedName: string };
+  readonly arguments?: readonly { readonly cmd?: number }[];
+}
+
 interface GraphqlPackagePayload {
   readonly object: {
     readonly address: string;
     readonly previousTransaction?: {
-      readonly effects?: {
-        readonly objectChanges?: {
-          readonly nodes?: readonly {
-            readonly address?: string;
-            readonly idCreated?: boolean;
-            readonly idDeleted?: boolean;
-            readonly outputState?: {
-              readonly asMoveObject?: {
-                readonly contents?: { readonly type?: { readonly repr?: string } } | null;
-              } | null;
-            } | null;
-          }[];
-        } | null;
+      readonly kind?: {
+        readonly commands?: {
+          readonly pageInfo: { readonly hasNextPage: boolean };
+          readonly nodes: readonly GraphqlCommand[];
+        };
       } | null;
     } | null;
     readonly asMovePackage?: {
@@ -89,11 +90,13 @@ interface GraphqlCoinsPayload {
 
 export interface SuiObjectMetadata {
   readonly ownerType?: string;
+  /** BCS bytes of the Move struct, starting with the 32-byte object ID. */
+  readonly contents?: Uint8Array;
   readonly json?: unknown;
 }
 
 async function graphqlPost<T>(
-  url: string,
+  { url, origin }: RpcEndpoint,
   query: string,
   variables: Readonly<Record<string, unknown>>,
   timeoutMs: number,
@@ -108,16 +111,19 @@ async function graphqlPost<T>(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ query, variables }),
       signal: controller.signal,
+    }).catch((cause: unknown) => {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`No answer from ${origin}: ${reason}`, { cause });
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${String(res.status)} from ${url}`);
+      throw new Error(`HTTP ${String(res.status)} from ${origin}`);
     }
     const body = (await res.json()) as GraphqlResponse<T>;
     if (body.errors !== undefined && body.errors.length > 0) {
       throw new Error(body.errors.map((e) => e.message ?? 'GraphQL error').join('; '));
     }
     if (body.data === undefined) {
-      throw new Error(`Empty GraphQL response from ${url}`);
+      throw new Error(`Empty GraphQL response from ${origin}`);
     }
     return body.data;
   } finally {
@@ -137,6 +143,7 @@ query GetObject($id: SuiAddress!) {
     asMoveObject {
       contents {
         type { repr }
+        bcs
         json
       }
     }
@@ -156,15 +163,15 @@ query GetPackage($id: SuiAddress!) {
       }
     }
     previousTransaction {
-      effects {
-        objectChanges(first: 50) {
-          nodes {
-            address
-            idCreated
-            idDeleted
-            outputState {
-              asMoveObject {
-                contents { type { repr } }
+      kind {
+        ... on ProgrammableTransaction {
+          commands(first: 2) {
+            pageInfo { hasNextPage }
+            nodes {
+              __typename
+              ... on MoveCallCommand {
+                function { fullyQualifiedName }
+                arguments { ... on TxResult { cmd } }
               }
             }
           }
@@ -202,29 +209,72 @@ query ListCoins($owner: SuiAddress!, $type: String!) {
 }
 `;
 
+const GET_TRANSACTION_QUERY = `
+query GetTransaction($digest: String!) {
+  transaction(digest: $digest) {
+    transactionBcs
+  }
+}
+`;
+
+const DEFAULT_TIMEOUT_MS = 12_000;
+
+/** Returns the BCS `TransactionData` bytes. The caller must check them against the digest. */
+export async function readGraphqlTransactionBytes(
+  endpoint: RpcEndpoint,
+  digest: string,
+): Promise<Uint8Array> {
+  const data = await graphqlPost<{
+    readonly transaction?: { readonly transactionBcs?: string | null } | null;
+  }>(endpoint, GET_TRANSACTION_QUERY, { digest }, DEFAULT_TIMEOUT_MS);
+  const bytes = data.transaction?.transactionBcs;
+  if (typeof bytes !== 'string') {
+    throw new Error(`${endpoint.origin} does not have the transaction`);
+  }
+  return decodeBase64Bytes(bytes);
+}
+
+/** `null` is the server saying that the object does not exist. An absent field says nothing. */
+function requireObjectField<T>(data: { readonly object: T | null }): T | null {
+  if ((data.object as T | null | undefined) === undefined) {
+    throw new Error('The GraphQL response has no object field');
+  }
+  return data.object;
+}
+
+function toTransactionCommand(command: GraphqlCommand): TransactionCommand {
+  if (command.__typename === 'PublishCommand') return { kind: 'publish' };
+  if (command.function === undefined) return { kind: 'other' };
+  return {
+    kind: 'move-call',
+    target: command.function.fullyQualifiedName,
+    argumentCommands: command.arguments?.map(({ cmd }) => cmd) ?? [],
+  };
+}
+
 /**
  * Pure `fetch` Sui GraphQL reader (`D-174`, `SDK-07`). Zero `@mysten/sui` dependency.
  * Supports multi-endpoint failover and resolves live Sui GraphQL `chainIdentifier`, objects,
- * packages (with `UpgradeCap` immutability inspection), coin objects, and split balances.
+ * packages (with proof of immutability), coin objects, and split balances.
  */
 export function createSuiGraphqlReader(
   endpoint: string | readonly string[],
   opts?: { readonly timeoutMs?: number },
 ): SuiReader {
-  const urls = typeof endpoint === 'string' ? [endpoint] : [...endpoint];
-  if (urls.length === 0) {
+  const endpoints = (typeof endpoint === 'string' ? [endpoint] : endpoint).map(parseRpcEndpoint);
+  if (endpoints.length === 0) {
     throw new RangeError('createReader requires at least one Sui GraphQL URL');
   }
-  const timeoutMs = opts?.timeoutMs ?? 12_000;
+  const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   async function request<T>(
     query: string,
     variables: Readonly<Record<string, unknown>> = {},
   ): Promise<T> {
     let lastErr: unknown;
-    for (const url of urls) {
+    for (const target of endpoints) {
       try {
-        return await graphqlPost<T>(url, query, variables, timeoutMs);
+        return await graphqlPost<T>(target, query, variables, timeoutMs);
       } catch (err: unknown) {
         lastErr = err;
       }
@@ -241,19 +291,20 @@ export function createSuiGraphqlReader(
     async getObject(id: string): Promise<SuiObjectInfo | null> {
       const normalized = normalizeSuiAddress(id);
       const data = await request<GraphqlObjectPayload>(GET_OBJECT_QUERY, { id: normalized });
-      if (data.object === null) return null;
+      const object = requireObjectField(data);
+      if (object === null) return null;
 
-      const type = data.object.asMoveObject?.contents?.type?.repr;
+      const contents = object.asMoveObject?.contents;
+      const type = contents?.type?.repr;
       const content: SuiObjectMetadata = {
-        ...(data.object.owner?.__typename !== undefined
-          ? { ownerType: data.object.owner.__typename }
+        ...(object.owner?.__typename !== undefined
+          ? { ownerType: object.owner.__typename }
           : {}),
-        ...(data.object.asMoveObject?.contents?.json !== undefined
-          ? { json: data.object.asMoveObject.contents.json }
-          : {}),
+        ...(typeof contents?.bcs === 'string' ? { contents: decodeBase64Bytes(contents.bcs) } : {}),
+        ...(contents?.json !== undefined ? { json: contents.json } : {}),
       };
       return {
-        objectId: normalizeSuiAddress(data.object.address),
+        objectId: normalizeSuiAddress(object.address),
         ...(type !== undefined ? { type } : {}),
         content,
       };
@@ -262,7 +313,8 @@ export function createSuiGraphqlReader(
     async getPackage(id: string): Promise<SuiPackageInfo | null> {
       const normalized = normalizeSuiAddress(id);
       const data = await request<GraphqlPackagePayload>(GET_PACKAGE_QUERY, { id: normalized });
-      const pkg = data.object?.asMovePackage;
+      const object = requireObjectField(data);
+      const pkg = object?.asMovePackage;
       if (pkg === null || pkg === undefined) return null;
 
       const modules: Record<string, Uint8Array> = {};
@@ -270,29 +322,15 @@ export function createSuiGraphqlReader(
         modules[node.name] = decodeBase64Bytes(node.bytes);
       }
 
-      // Inspect publish transaction object changes for any surviving 0x2::package::UpgradeCap
-      let upgradeCapId: string | null = null;
-      const changes = data.object?.previousTransaction?.effects?.objectChanges?.nodes;
-      if (changes !== undefined) {
-        for (const change of changes) {
-          const repr = change.outputState?.asMoveObject?.contents?.type?.repr ?? '';
-          const isUpgradeCap =
-            repr.endsWith('::package::UpgradeCap') && change.idCreated === true && change.idDeleted !== true;
-          if (isUpgradeCap && change.address !== undefined) {
-            // Confirm whether the UpgradeCap object is still live on chain (not subsequently destroyed)
-            const capLive = await this.getObject(change.address);
-            if (capLive !== null) {
-              upgradeCapId = capLive.objectId;
-              break;
-            }
-          }
-        }
-      }
+      const commands = object?.previousTransaction?.kind?.commands;
+      const immutable =
+        isImmutablePublish(commands?.nodes.map(toTransactionCommand)) &&
+        commands?.pageInfo.hasNextPage === false;
 
       return {
         packageId: normalizeSuiAddress(pkg.address),
         modules,
-        upgradeCapId,
+        immutable,
       };
     },
 

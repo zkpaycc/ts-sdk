@@ -20,6 +20,7 @@ import {
   bytesEqual,
   chainIdentifierToNetworkRef,
   decodeBase64Bytes,
+  decodeRegistryTreasury,
   decodeSuiAssetCoinType,
   deriveSuiDepositRaw,
   formatSuiAddress,
@@ -50,6 +51,7 @@ export {
 };
 
 const COMMITTED_DEPOSIT_MODULE_BYTES = decodeBase64Bytes(SUI_1_SCHEME.modulesBase64[0] ?? '');
+const SCHEME_TREASURY_BYTES = parseSuiAddress(SUI_1_SCHEME.treasury);
 
 export interface SuiSchemeConstants {
   readonly scheme: 1;
@@ -103,11 +105,8 @@ export function parseRegistryPackageId(typeRepr: string): string | null {
  */
 export function verifyPublishedSuiPackage(
   pkg: SuiPackageInfo,
-): { readonly ok: true } | { readonly ok: false; readonly reason: 'upgradeable' | 'not-immutable' | 'code-mismatch' } {
-  if (typeof pkg.upgradeCapId === 'string' && pkg.upgradeCapId.length > 0) {
-    return { ok: false, reason: 'upgradeable' };
-  }
-  if (pkg.upgradeCapId === undefined) {
+): { readonly ok: true } | { readonly ok: false; readonly reason: 'not-immutable' | 'code-mismatch' } {
+  if (!pkg.immutable) {
     return { ok: false, reason: 'not-immutable' };
   }
 
@@ -192,7 +191,7 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
         return { status: 'unsupported', reason: 'anchor-mismatch' };
       }
 
-      // 3. Confirm package exists, has no live UpgradeCap, and matches committed Move module bytecode
+      // 3. Confirm package exists, is proven immutable, and matches committed Move module bytecode
       const pkg = await reader.getPackage(packageId);
       if (pkg === null) {
         return { status: 'unsupported', reason: 'not-deployed' };
@@ -200,6 +199,12 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
       const pkgCheck = verifyPublishedSuiPackage(pkg);
       if (!pkgCheck.ok) {
         return { status: 'unsupported', reason: pkgCheck.reason };
+      }
+
+      // 4. Confirm the Registry pays its fees to the scheme treasury
+      const treasury = decodeRegistryTreasury(meta?.contents, id.fields.anchor);
+      if (!bytesEqual(treasury, SCHEME_TREASURY_BYTES)) {
+        return { status: 'unsupported', reason: 'anchor-mismatch' };
       }
 
       const verified = issueVerifiedAnchor({
@@ -218,8 +223,8 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
         },
       });
       return { status: 'verified', anchor: verified };
-    } catch {
-      return { status: 'unchecked', reason: 'reader-failed' };
+    } catch (cause: unknown) {
+      return { status: 'unchecked', reason: 'reader-failed', cause };
     }
   },
 

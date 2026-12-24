@@ -20,6 +20,9 @@ const DERIVED_OBJECT_KEY_VECTOR_U8_TAG_BCS = hexToBytes(
   '0700000000000000000000000000000000000000000000000000000000000000020e646572697665645f6f626a65637410446572697665644f626a6563744b6579010601',
 );
 
+const SUI_ADDRESS_BYTES = 32;
+const REGISTRY_CONTENT_BYTES = 2 * SUI_ADDRESS_BYTES;
+
 const MOVE_BINARY_MAGIC = new Uint8Array([0xa1, 0x1c, 0xeb, 0x0b]);
 const TABLE_MODULE_HANDLES = 0x01;
 const TABLE_ADDRESS_IDENTIFIERS = 0x08;
@@ -130,6 +133,25 @@ export function deriveSuiDepositRaw(
 }
 
 /**
+ * Reads `treasury` from the BCS contents of a `Registry { id: UID, treasury: address }`.
+ * Throws when the contents are missing, have another length, or carry another object ID.
+ */
+export function decodeRegistryTreasury(
+  contents: Uint8Array | undefined,
+  registryId32: Uint8Array,
+): Uint8Array {
+  if (contents?.length !== REGISTRY_CONTENT_BYTES) {
+    throw new RangeError(
+      `Registry contents must be ${String(REGISTRY_CONTENT_BYTES)} bytes (got ${String(contents?.length)})`,
+    );
+  }
+  if (!bytesEqual(contents.slice(0, SUI_ADDRESS_BYTES), registryId32)) {
+    throw new RangeError('Registry contents carry another object ID');
+  }
+  return contents.slice(SUI_ADDRESS_BYTES);
+}
+
+/**
  * Converts a Sui chain identifier returned by GraphQL (`Base58` 32-byte genesis checkpoint digest)
  * or gRPC (`8-hex` chain identifier) into the 4-byte `sui` `networkRef` (`04-contracts/sui.md`).
  */
@@ -190,8 +212,8 @@ function readUleb128(buf: Uint8Array, start: number): { readonly value: number; 
  * `ADDRESS_IDENTIFIERS[self_addr_idx]` 32-byte slot (asserted to be `0x0000...0000` in the
  * committed artifact) with `publishedPackageId32` (`04-contracts/sui.md` "Immutable publish and the anchor check").
  *
- * Unlike naive byte-replace, this never touches `constant_pool` entries (such as draft `@0x0`
- * treasury constants) or framework address identifiers (`0x1`, `0x2`).
+ * Unlike naive byte-replace, this never touches `constant_pool` entries (such as the `@0x0` that
+ * `create_registry` compares against) or framework address identifiers (`0x1`, `0x2`).
  */
 export function patchMoveModuleSelfAddress(
   committedModule: Uint8Array,

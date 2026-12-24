@@ -5,11 +5,11 @@ import type { PublicRpcs } from './types.gen.js';
 
 export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22T07:15:00Z",
+  "updatedAt": "2026-12-24T03:00:00Z",
   "networks": {
     "eip155:1": [
       "https://ethereum-rpc.publicnode.com",
-      "https://eth.llamarpc.com",
+      "https://eth.drpc.org",
       "https://1rpc.io/eth"
     ],
     "eip155:8453": [
@@ -24,7 +24,7 @@ export const BUNDLED_PUBLIC_RPCS: PublicRpcs = {
     ],
     "eip155:11155111": [
       "https://ethereum-sepolia-rpc.publicnode.com",
-      "https://1rpc.io/sepolia"
+      "https://sepolia.drpc.org"
     ],
     "eip155:84532": [
       "https://sepolia.base.org",

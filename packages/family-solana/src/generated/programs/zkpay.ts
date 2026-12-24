@@ -40,7 +40,7 @@ import {
 import { findDepositPda } from "../pdas/index.js";
 
 export const ZKPAY_PROGRAM_ADDRESS =
-  "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
+  "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41" as Address<"4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41">;
 
 export const ZkpayInstruction = {
   0: "SweepNative",
@@ -71,7 +71,7 @@ export function identifyZkpayInstruction(
 }
 
 export type ParsedZkpayInstruction<
-  TProgram extends string = "11111111111111111111111111111111",
+  TProgram extends string = "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41",
 > =
   | ({
       instructionType: typeof ZkpayInstruction.SweepNative;

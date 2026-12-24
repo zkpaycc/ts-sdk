@@ -4,6 +4,8 @@ import { UnsupportedAnchorError } from './errors.js';
 import type { DecodedId } from './id/types.js';
 import { hasVerifiedAnchorBrand, registerVerifiedAnchor } from './verified-anchor-brand.js';
 
+export { parseRpcEndpoint, type RpcEndpoint } from './rpc-endpoint.js';
+
 /**
  * Internal constructor for branded `VerifiedAnchor` witnesses (`SDK-02`).
  * Imported ONLY by `@zkpay/family-*` adapters and `@zkpay/sdk/src/mint.ts` (enforced by ESLint).

@@ -100,6 +100,16 @@ function makeActiveLaunchSnapshot(): Snapshot {
   };
 }
 
+function withSuiMainnetTreasury(treasury: string): Snapshot {
+  const snapshot = makeActiveLaunchSnapshot();
+  return {
+    ...snapshot,
+    schemeDeployments: snapshot.schemeDeployments.map((dep) =>
+      dep.caip2 === NETWORKS.SUI_MAINNET ? { ...dep, treasury } : dep,
+    ),
+  };
+}
+
 function stubPaymentResponse(params: {
   readonly id: string;
   readonly digest: string;
@@ -793,4 +803,30 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       ),
     ).rejects.toThrow(/Update @zkpay\/sdk to the latest version/);
   });
+
+  it('issues a sui/1 registry anchor when the deployment names the scheme treasury', () => {
+    const { treasury } = suiSchemeConstants();
+    const anchor = anchorFromRegistry(
+      withSuiMainnetTreasury(treasury),
+      'sui',
+      1,
+      NETWORKS.SUI_MAINNET,
+    );
+
+    expect(anchor.constants['treasury']).toBe(treasury);
+  });
+
+  it.each([`0x${'22'.repeat(32)}`, ''])(
+    'refuses a sui/1 deployment whose treasury is "%s"',
+    async (treasury) => {
+      const snapshot = withSuiMainnetTreasury(treasury);
+
+      expect(() => anchorFromRegistry(snapshot, 'sui', 1, NETWORKS.SUI_MAINNET)).toThrow(
+        expect.objectContaining({ reason: 'anchor-mismatch' }) as Error,
+      );
+      await expect(
+        mintId({ network: NETWORKS.SUI_MAINNET }, { destination: SUI_DEST, snapshot }),
+      ).rejects.toThrow(UnsupportedAnchorError);
+    },
+  );
 });

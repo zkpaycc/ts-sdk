@@ -5,8 +5,8 @@
  * - 2: payment ID invalid
  * - 3: anchor unsupported or not deployed
  * - 4: nothing to sweep
- * - 5: simulation failed
- * - 6: transaction failed
+ * - 5: simulation failed, or it shows that nothing would be swept
+ * - 6: transaction failed, or it landed without confirming every asset
  */
 export const RECOVER_EXIT_CODES = Object.freeze({
   DONE: 0,

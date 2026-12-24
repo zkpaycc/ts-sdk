@@ -151,6 +151,21 @@ function parseAssetFlag(
   );
 }
 
+function resolvePaymentIdAsset(
+  decoded: DecodedId,
+  adapter: AnyFamilyAdapter,
+): AssetRef | undefined {
+  const { asset } = decoded.terms;
+  if (asset === undefined) {
+    return undefined;
+  }
+  const { family, networkRef } = decoded.fields;
+  const caip19 =
+    toCaip19(family, networkRef, asset, SUI_NETWORK_REF_MAP) ??
+    `${familyNameByCode(family) ?? adapter.family}:custom/asset`;
+  return { caip19, raw: asset, decimals: getAsset(caip19)?.decimals ?? 0 };
+}
+
 /**
  * Resolves the list of `AssetRef`s to read/sweep for a decoded payment ID:
  * - If `--asset` flags were explicitly passed, uses those.
@@ -191,20 +206,9 @@ export function resolveRecoverAssets(
   });
 
   // Always include the payment ID's own asset term (even when unlisted/custom, D-174)
-  if (decoded.terms.asset !== undefined) {
-    const idCaip19 =
-      toCaip19(
-        decoded.fields.family,
-        decoded.fields.networkRef,
-        decoded.terms.asset,
-        SUI_NETWORK_REF_MAP,
-      ) ?? `${family}:custom/asset`;
-    const reg = getAsset(idCaip19);
-    addUnique({
-      caip19: idCaip19,
-      raw: decoded.terms.asset,
-      decimals: reg?.decimals ?? 0,
-    });
+  const idAsset = resolvePaymentIdAsset(decoded, adapter);
+  if (idAsset !== undefined) {
+    addUnique(idAsset);
   }
 
   // Add registry assets on this network (USDC, USDT, etc.)
@@ -223,19 +227,55 @@ export function resolveRecoverAssets(
   return out;
 }
 
+export function isSuiGraphqlUrl(url: string): boolean {
+  return /\/graphql\/?(\?|$)/.test(url);
+}
+
+/** Leaves out Sui GraphQL URLs, because a Sui sweep needs gRPC and a gRPC URL serves every command. */
+export function formatRpcSuggestions(caip2: string | undefined): readonly string[] {
+  const urls = (caip2 !== undefined ? getPublicRpcs(caip2) : []).filter((url) => !isSuiGraphqlUrl(url));
+  if (urls.length === 0) return [];
+  return [
+    'Keyless public RPC suggestions (choose one explicitly or pass your own RPC):',
+    ...urls.map((url) => `  --rpc ${url}`),
+  ];
+}
+
+export type TokenAssetRef = AssetRef & { readonly raw: Uint8Array };
+
+/**
+ * Resolves the one token a `--token-account` sweep moves: the single `--asset` when passed,
+ * otherwise the asset of the payment ID.
+ */
+export function resolveSingleToken(
+  decoded: DecodedId,
+  adapter: AnyFamilyAdapter,
+  assetFlags: readonly string[],
+): TokenAssetRef {
+  const [asset, ...rest] =
+    assetFlags.length > 0
+      ? resolveRecoverAssets(decoded, adapter, assetFlags)
+      : [resolvePaymentIdAsset(decoded, adapter)];
+  if (asset === undefined || asset.raw === null || rest.length > 0) {
+    throw new RecoverCliError(
+      RECOVER_EXIT_CODES.USAGE,
+      '--token-account needs one token: pass --asset once with its mint',
+    );
+  }
+  return { ...asset, raw: asset.raw };
+}
+
 /**
  * Formats keyless public fallback RPC hints from `@zkpay/registry/public-rpcs` (`D-170`) when
  * `--rpc` is omitted. Never selects an RPC silently.
  */
 export function formatMissingRpcMessage(caip2: string | undefined): string {
-  const hints = caip2 !== undefined ? getPublicRpcs(caip2) : [];
-  if (hints.length === 0) {
+  const suggestions = formatRpcSuggestions(caip2);
+  if (suggestions.length === 0) {
     return 'Missing required --rpc <url> option. Pass any RPC URL for the target network.';
   }
-  const lines = [
+  return [
     `Missing required --rpc <url> option for ${caip2 ?? 'this network'}.`,
-    'Keyless public RPC suggestions (choose one explicitly or pass your own RPC):',
-    ...hints.map((u) => `  --rpc ${u}`),
-  ];
-  return lines.join('\n');
+    ...suggestions,
+  ].join('\n');
 }

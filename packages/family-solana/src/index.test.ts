@@ -25,7 +25,7 @@ import {
 } from '@zkpay/core';
 import { defineAdapterConformanceSuite } from '@zkpay/core/testing';
 import * as esbuild from 'esbuild';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   BPF_LOADER_UPGRADEABLE_ID,
@@ -46,6 +46,7 @@ import {
   createSolanaRpcReader,
   decodeSolanaAssetTerm,
   decodeSolanaPubkeyRaw,
+  decodeSolanaTokenAccount,
   deriveSolanaAta,
   deriveSolanaDepositPda,
   encodeSolanaAssetTerm,
@@ -64,8 +65,10 @@ import {
   buildHookExtrasUnion,
   buildSweep,
   simulateSweep,
+  type SolanaSimulationRpc,
   type SolanaUnsignedSweepPayload,
 } from './sweep.js';
+import { encodeTokenAccount } from '../test/litesvm-accounts.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_DIR = path.resolve(THIS_DIR, '..');
@@ -409,6 +412,28 @@ describe('@zkpay/family-solana pure-JS Ed25519 PDA & ATA derivation', () => {
     expect(() => decodeSolanaAssetTerm(badSelector)).toThrow(RangeError);
     expect(() => decodeSolanaAssetTerm(new Uint8Array(32))).toThrow(RangeError);
     expect(() => parseSolanaAddress(SYSTEM_PROGRAM_ID)).toThrow(AddressError);
+  });
+});
+
+describe('@zkpay/family-solana createReader URLs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports the HTTP status of an RPC URL that is relative to the page', async () => {
+    vi.stubGlobal('location', { href: 'https://shop.example/checkout' });
+    const reader = createSolanaRpcReader('/rpc', {
+      fetch: () => Promise.resolve(new Response(null, { status: 401 })),
+    });
+    await expect(reader.getGenesisHash()).rejects.toThrow(
+      new Error('Solana RPC HTTP 401 from https://shop.example'),
+    );
+  });
+
+  it('refuses an RPC URL that fetch cannot request, without repeating it', () => {
+    expect(() => createSolanaRpcReader(['https://rpc.example', 'rpc.example/api-key'])).toThrow(
+      new RangeError('RPC URL must be an http:// or https:// URL without a username or password'),
+    );
   });
 });
 
@@ -786,6 +811,20 @@ describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, re
     expect(calls).toBeGreaterThanOrEqual(4);
   });
 
+  it.each([
+    ['an HTTP error', new Response(null, { status: 401 }), 'Solana RPC HTTP 401 from https://rpc.example'],
+    [
+      'a missing result',
+      Response.json({ jsonrpc: '2.0', id: 1 }),
+      'Solana RPC response missing result from https://rpc.example',
+    ],
+  ])('names only the origin of the RPC URL on %s', async (_case, response, message) => {
+    const reader = createSolanaRpcReader('https://rpc.example/v2/api-key?token=secret', {
+      fetch: () => Promise.resolve(response),
+    });
+    await expect(reader.getGenesisHash()).rejects.toThrow(new Error(message));
+  });
+
   it('computes fee math, fresh destination minimum, hook extras union, and log parsing cleanly', () => {
     expect(computeSolanaFee(0n)).toEqual({ fee: 0n, merchant: 0n });
     expect(computeSolanaFee(1n)).toEqual({ fee: 0n, merchant: 0n });
@@ -870,17 +909,175 @@ describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, re
       fee: 0n,
     });
 
-    const sim = await simulateSweep('AAAA', {
-      simulateTransaction: () =>
-        Promise.resolve({
-          value: { err: null, logs: ['Program success'], unitsConsumed: 6_734 },
-        }),
+    const simulateTransaction = vi.fn<SolanaSimulationRpc['simulateTransaction']>(() =>
+      Promise.resolve({
+        value: { err: null, logs: ['Program success'], unitsConsumed: 6_734 },
+      }),
+    );
+    const sim = await simulateSweep('AAAA', { simulateTransaction });
+    expect(simulateTransaction).toHaveBeenCalledExactlyOnceWith('AAAA', {
+      commitment: 'confirmed',
+      encoding: 'base64',
+      sigVerify: false,
+      replaceRecentBlockhash: true,
     });
     expect(sim).toEqual({
       ok: true,
       err: null,
       logs: ['Program success'],
       unitsConsumed: 6_734n,
+    });
+  });
+
+  describe('buildSweep token account', () => {
+    const DEPOSIT_TOKEN_ACCOUNT_INDEX = 2;
+    const tokenAsset: AssetRef = {
+      caip19: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${USDC_MINT}`,
+      raw: encodeSolanaAssetTerm('token', USDC_MINT),
+      decimals: 6,
+    };
+    const nativeAsset: AssetRef = {
+      caip19: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/slip44:501',
+      raw: null,
+      decimals: 9,
+    };
+
+    async function verifiedId() {
+      const id = makeSolanaId();
+      const check = await solanaAdapter.checkAnchor(id, { reader: makeFixtureReader() });
+      if (check.status !== 'verified') {
+        throw new Error(`anchor check returned ${check.status}`);
+      }
+      return { id, check };
+    }
+
+    async function sweepInstructions(asset: AssetRef, tokenAccount?: string) {
+      const { id, check } = await verifiedId();
+      const unsigned = buildSweep(id, check.anchor, [asset], {
+        sender: SAMPLE_DEST,
+        assetDetails: [
+          { asset, amount: 1_000_000n, ...(tokenAccount === undefined ? {} : { tokenAccount }) },
+        ],
+      });
+      const deposit = await solanaAdapter.deriveDeposit(id, check.anchor);
+      return {
+        deposit,
+        instructions: (unsigned.payload as SolanaUnsignedSweepPayload).instructions,
+      };
+    }
+
+    it('defaults to the deposit ATA', async () => {
+      const { deposit, instructions } = await sweepInstructions(tokenAsset);
+      const ata = deriveSolanaAta(
+        deposit.raw,
+        parseSolanaAddress(TOKEN_PROGRAM_ID),
+        parseSolanaAddress(USDC_MINT),
+      );
+      expect(instructions[0]?.accounts?.[DEPOSIT_TOKEN_ACCOUNT_INDEX]).toEqual({
+        address: ata.address,
+        role: AccountRole.WRITABLE,
+      });
+    });
+
+    it('uses the token account given for the asset and changes no other account', async () => {
+      const byDefault = await sweepInstructions(tokenAsset);
+      const { instructions } = await sweepInstructions(tokenAsset, OTHER_PROGRAM_ID);
+      const expected = [...(byDefault.instructions[0]?.accounts ?? [])];
+      expected[DEPOSIT_TOKEN_ACCOUNT_INDEX] = {
+        address: address(OTHER_PROGRAM_ID),
+        role: AccountRole.WRITABLE,
+      };
+      expect(instructions[0]?.accounts).toMatchObject(
+        expected.map(({ address: account, role }) => ({ address: account, role })),
+      );
+    });
+
+    it('refuses a token account for the native coin', async () => {
+      await expect(sweepInstructions(nativeAsset, OTHER_PROGRAM_ID)).rejects.toThrow(
+        'A token account cannot be set for the native coin',
+      );
+    });
+
+    it('refuses two assetDetails entries for one asset', async () => {
+      const { id, check } = await verifiedId();
+      expect(() =>
+        buildSweep(id, check.anchor, [tokenAsset], {
+          sender: SAMPLE_DEST,
+          assetDetails: [
+            { asset: tokenAsset, amount: 100n },
+            { asset: tokenAsset, amount: 200n, tokenAccount: OTHER_PROGRAM_ID },
+          ],
+        }),
+      ).toThrow(new RangeError(`Duplicate assetDetails entry for ${tokenAsset.caip19}`));
+    });
+
+    it('refuses an asset listed twice', async () => {
+      const { id, check } = await verifiedId();
+      expect(() =>
+        buildSweep(id, check.anchor, [tokenAsset, tokenAsset], {
+          sender: SAMPLE_DEST,
+          assetDetails: [{ asset: tokenAsset, amount: 100n }],
+        }),
+      ).toThrow(new RangeError(`Duplicate asset ${tokenAsset.caip19}`));
+    });
+  });
+
+  describe('decodeSolanaTokenAccount', () => {
+    const data = encodeTokenAccount({ mint: USDC_MINT, owner: SAMPLE_DEST, amount: 42n });
+
+    function account(bytes: Uint8Array, owner: string = TOKEN_PROGRAM_ID): SolanaAccountInfo {
+      return { lamports: 2_039_280n, owner, executable: false, data: bytes };
+    }
+
+    function withByte(bytes: Uint8Array, offset: number, value: number): Uint8Array {
+      const copy = bytes.slice();
+      copy[offset] = value;
+      return copy;
+    }
+
+    it.each([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID])('decodes an account of %s', (tokenProgram) => {
+      expect(decodeSolanaTokenAccount(account(data, tokenProgram))).toEqual({
+        mint: USDC_MINT,
+        owner: SAMPLE_DEST,
+        amount: 42n,
+      });
+    });
+
+    it('decodes a Token-2022 account with extensions', () => {
+      const extended = encodeTokenAccount({
+        mint: PYUSD_MINT,
+        owner: SAMPLE_DEST,
+        amount: 7n,
+        tlv: new Uint8Array(12),
+      });
+      expect(decodeSolanaTokenAccount(account(extended, TOKEN_2022_PROGRAM_ID))).toMatchObject({
+        mint: PYUSD_MINT,
+        amount: 7n,
+      });
+    });
+
+    it('decodes a frozen account', () => {
+      expect(decodeSolanaTokenAccount(account(withByte(data, 108, 2)))).toMatchObject({
+        amount: 42n,
+      });
+    });
+
+    const extendedMint = new Uint8Array(200);
+    extendedMint[108] = 1;
+    extendedMint[165] = 1;
+    const multisig = new Uint8Array(355);
+    multisig[108] = 1;
+    multisig[165] = 2;
+
+    it.each([
+      ['an account of another program', account(data, SYSTEM_PROGRAM_ID)],
+      ['an uninitialized account', account(withByte(data, 108, 0))],
+      ['an unknown account state', account(withByte(data, 108, 3))],
+      ['a short account', account(data.subarray(0, 164))],
+      ['a Token-2022 mint with extensions', account(extendedMint, TOKEN_2022_PROGRAM_ID)],
+      ['a multisig', account(multisig, TOKEN_2022_PROGRAM_ID)],
+    ])('returns null for %s', (_name, info) => {
+      expect(decodeSolanaTokenAccount(info)).toBeNull();
     });
   });
 

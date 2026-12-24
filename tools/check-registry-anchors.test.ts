@@ -10,6 +10,7 @@ import {
 import {
   parseSuiAddress,
   patchMoveModuleSelfAddress,
+  schemeConstants as suiSchemeConstants,
   suiAdapter,
 } from '../packages/family-sui/dist/index.js';
 import { getSnapshot, type Snapshot } from '../packages/registry/dist/index.js';
@@ -132,6 +133,11 @@ describe('SDK-17 check-registry-anchors gate', () => {
       '0x0000000000000000000000000000000000000000000000000000000000123456';
     const badRegId =
       '0x0000000000000000000000000000000000000000000000000000000000123457';
+    const treasury = suiSchemeConstants().treasury;
+    const registryContents = new Uint8Array([
+      ...parseSuiAddress(regId),
+      ...parseSuiAddress(treasury),
+    ]);
     const patchedModule = patchMoveModuleSelfAddress(committedModule, parseSuiAddress(pkgId));
 
     const mockSuiReader: SuiReader = {
@@ -142,7 +148,7 @@ describe('SDK-17 check-registry-anchors gate', () => {
             ? {
                 objectId: regId,
                 type: `${pkgId}::deposit::Registry`,
-                content: { ownerType: 'Shared' },
+                content: { ownerType: 'Shared', contents: registryContents },
               }
             : null,
         ),
@@ -152,7 +158,7 @@ describe('SDK-17 check-registry-anchors gate', () => {
             ? {
                 packageId: pkgId,
                 modules: { deposit: patchedModule },
-                upgradeCapId: null,
+                immutable: true,
               }
             : null,
         ),
@@ -175,7 +181,7 @@ describe('SDK-17 check-registry-anchors gate', () => {
           status: 'active',
           deployTx: '0x00',
           deployBlock: 1,
-          treasury: '0x' + '11'.repeat(32),
+          treasury,
         },
       ],
     });
@@ -197,7 +203,7 @@ describe('SDK-17 check-registry-anchors gate', () => {
           status: 'active',
           deployTx: '0x00',
           deployBlock: 1,
-          treasury: '0x' + '11'.repeat(32),
+          treasury,
         },
       ],
     });

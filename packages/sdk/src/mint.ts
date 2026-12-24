@@ -196,9 +196,15 @@ function buildSchemeConstantsForDeployment(
   }
   if (family === 'sui' && scheme === 1) {
     const c = suiSchemeConstants();
+    if (dep.treasury.toLowerCase() !== c.treasury) {
+      throw new UnsupportedAnchorError(
+        `Registry sui/1 treasury ("${dep.treasury}") does not match the scheme treasury (${c.treasury}). ${SDK_UPGRADE_GUIDANCE}`,
+        'anchor-mismatch',
+      );
+    }
     return {
       registryId: dep.anchor,
-      treasury: dep.treasury.length > 0 ? dep.treasury : c.treasury,
+      treasury: c.treasury,
       packageDigestHex: c.packageDigestHex,
       freezeListObjectId: c.freezeListObjectId,
       accumulatorRootObjectId: c.accumulatorRootObjectId,

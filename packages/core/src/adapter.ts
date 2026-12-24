@@ -34,7 +34,12 @@ export interface VerifiedAnchor extends VerifiedAnchorFields {
 export type AnchorCheck =
   | { readonly status: 'verified'; readonly anchor: VerifiedAnchor }
   | { readonly status: 'unsupported'; readonly reason: AnchorFailure }
-  | { readonly status: 'unchecked'; readonly reason: 'no-reader' | 'reader-failed' };
+  | {
+      readonly status: 'unchecked';
+      readonly reason: 'no-reader' | 'reader-failed';
+      /** The error behind `reader-failed`, when the adapter reports it. */
+      readonly cause?: unknown;
+    };
 
 /**
  * Canonical refusal codes returned by `FamilyAdapter.checkDestination` (`D-111`, `API-04`, `SDK-02`).
@@ -204,7 +209,11 @@ export interface SuiObjectInfo {
 export interface SuiPackageInfo {
   readonly packageId: string;
   readonly modules: Readonly<Record<string, Uint8Array>>;
-  readonly upgradeCapId?: string | null;
+  /**
+   * `true` only when the transaction that published the package proves that nobody can upgrade it.
+   * `SuiReader.getPackage` throws when it cannot read that transaction.
+   */
+  readonly immutable: boolean;
 }
 
 export interface SuiBalanceBreakdown {

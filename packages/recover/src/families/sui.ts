@@ -3,15 +3,19 @@ import type {
   AssetRef,
   Balance,
   DecodedId,
+  SuiReader,
   SweepAssetSummary,
   VerifiedAnchor,
 } from '@zkpay/core';
+import { suiAdapter } from '@zkpay/family-sui';
 import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
 import {
   buildSweep as buildSuiSweep,
   simulateSweep as simulateSuiSweep,
   type SuiUnsignedSweepPayload,
 } from '@zkpay/family-sui/sweep';
+import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
+import { formatRpcSuggestions, isSuiGraphqlUrl } from '../assets.js';
 import { RECOVER_EXIT_CODES, RecoverCliError } from '../exit-codes.js';
 import {
   loadSecretFromSource,
@@ -48,6 +52,37 @@ export function resolveSuiGrpcNetwork(caip2: string | undefined): 'mainnet' | 't
   if (caip2 === 'sui:mainnet') return 'mainnet';
   if (caip2 === 'sui:testnet') return 'testnet';
   return 'localnet';
+}
+
+/** The gRPC fullnode answers every read except for a transaction that it has pruned. */
+export function createSuiReader(
+  rpcUrl: string,
+  historyRpc: string | undefined,
+  caip2: string | undefined,
+): SuiReader {
+  if (isSuiGraphqlUrl(rpcUrl)) {
+    if (historyRpc !== undefined) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.USAGE,
+        '--history-rpc needs a Sui gRPC --rpc URL; a GraphQL --rpc URL already serves old transactions',
+      );
+    }
+    return suiAdapter.createReader(rpcUrl);
+  }
+  const publicRpcs = caip2 !== undefined ? getPublicRpcs(caip2) : [];
+  const historyUrl = historyRpc ?? publicRpcs.find(isSuiGraphqlUrl);
+  return createSuiGrpcReader(rpcUrl, {
+    network: resolveSuiGrpcNetwork(caip2),
+    ...(historyUrl !== undefined ? { historyUrl } : {}),
+  });
+}
+
+export function assertSuiGrpcUrl(rpcUrl: string, caip2: string | undefined): void {
+  if (!isSuiGraphqlUrl(rpcUrl)) return;
+  throw new RecoverCliError(
+    RECOVER_EXIT_CODES.USAGE,
+    ['Sui sweep needs a gRPC fullnode --rpc URL, not a GraphQL one.', ...formatRpcSuggestions(caip2)].join('\n'),
+  );
 }
 
 /**

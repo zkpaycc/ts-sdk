@@ -1,5 +1,6 @@
 import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './constants.js';
+import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
+import { decodeSolanaTokenAccount } from './token-account.js';
 
 export interface SolanaRpcReaderOptions {
   readonly fetch?: typeof globalThis.fetch;
@@ -55,7 +56,7 @@ export function createSolanaRpcReader(
   urls: string | readonly string[],
   options: SolanaRpcReaderOptions = {},
 ): SolanaReader {
-  const endpoints = typeof urls === 'string' ? [urls] : [...urls];
+  const endpoints = (typeof urls === 'string' ? [urls] : urls).map(parseRpcEndpoint);
   if (endpoints.length === 0) {
     throw new RangeError('At least one Solana RPC URL is required');
   }
@@ -69,7 +70,7 @@ export function createSolanaRpcReader(
     const id = requestId;
     requestId += 1;
 
-    for (const url of endpoints) {
+    for (const { url, origin } of endpoints) {
       const controller = new AbortController();
       const timer = setTimeout(() => {
         controller.abort();
@@ -82,14 +83,14 @@ export function createSolanaRpcReader(
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`Solana RPC HTTP ${String(response.status)} from ${url}`);
+          throw new Error(`Solana RPC HTTP ${String(response.status)} from ${origin}`);
         }
         const json = (await response.json()) as JsonRpcResponse<T>;
         if (json.error !== undefined) {
           throw new Error(`Solana RPC error ${String(json.error.code)}: ${json.error.message}`);
         }
         if (!('result' in json)) {
-          throw new Error(`Solana RPC response missing result from ${url}`);
+          throw new Error(`Solana RPC response missing result from ${origin}`);
         }
         return json.result;
       } catch (err) {
@@ -124,17 +125,7 @@ export function createSolanaRpcReader(
 
     async getTokenAccountBalance(ata: string): Promise<bigint | null> {
       const info = await this.getAccountInfo(ata);
-      if (info === null) {
-        return null;
-      }
-      if (info.owner !== TOKEN_PROGRAM_ID && info.owner !== TOKEN_2022_PROGRAM_ID) {
-        return null;
-      }
-      if (info.data.length < 165 || info.data[108] === 0) {
-        return null;
-      }
-      const view = new DataView(info.data.buffer, info.data.byteOffset + 64, 8);
-      return view.getBigUint64(0, true);
+      return info === null ? null : (decodeSolanaTokenAccount(info)?.amount ?? null);
     },
 
     async getSignaturesForAddress(

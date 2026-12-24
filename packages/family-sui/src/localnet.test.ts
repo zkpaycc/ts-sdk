@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
-import { Transaction } from '@mysten/sui/transactions';
+import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
 import {
   DESTINATION_REFUSAL_CODES,
   FAMILY_CODES,
   decodeId,
   encodeId,
   type AssetRef,
+  type DecodedId,
 } from '@zkpay/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSuiGrpcReader } from './grpc.js';
@@ -21,7 +22,9 @@ import {
   suiAdapter,
   verifyPublishedSuiPackage,
 } from './index.js';
+import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import {
+  buildCreateRegistryTx,
   buildImmutablePublishTx,
   buildSweep,
   simulateSweep,
@@ -115,67 +118,159 @@ describe.skipIf(suiBin === null)('@zkpay/family-sui local Sui 1.86.1 validator e
     }
   });
 
-  it('publishes immutable sui/1 in 1 PTB, verifies anchor & 1-byte tamper, checks destinations, sweeps coins + address balance, and no-ops on dust', async () => {
+  async function executeAndListCreated(
+    reader: ReturnType<typeof createSuiGrpcReader>,
+    transaction: Transaction,
+    isWanted: (objectType: string) => boolean,
+  ): Promise<readonly string[]> {
+    const res = await reader.client.signAndExecuteTransaction({
+      signer,
+      transaction,
+      include: { effects: true, objectTypes: true },
+    });
+    if (res.$kind !== 'Transaction') {
+      throw new Error(`Transaction failed: ${JSON.stringify(res)}`);
+    }
+    const { digest, effects, objectTypes } = res.Transaction;
+    await reader.client.waitForTransaction({ digest });
+    return effects.changedObjects
+      .filter(
+        (change) =>
+          change.idOperation === 'Created' && isWanted(objectTypes[change.objectId] ?? ''),
+      )
+      .map((change) => change.objectId);
+  }
+
+  async function executeAndFindCreated(
+    ...args: Parameters<typeof executeAndListCreated>
+  ): Promise<string> {
+    const created = await executeAndListCreated(...args);
+    const [objectId] = created;
+    if (objectId === undefined || created.length > 1) {
+      throw new Error(`Expected one created object, got ${JSON.stringify(created)}`);
+    }
+    return objectId;
+  }
+
+  function publishCommittedModule(tx: Transaction): TransactionObjectArgument {
+    return tx.publish({
+      modules: [...SUI_1_SCHEME.modulesBase64],
+      dependencies: [...SUI_1_SCHEME.dependencies],
+    });
+  }
+
+  function storeInBag(tx: Transaction, cap: TransactionObjectArgument): void {
+    const bag = tx.moveCall({ target: '0x2::bag::new' });
+    tx.moveCall({
+      target: '0x2::bag::add',
+      typeArguments: ['bool', '0x2::package::UpgradeCap'],
+      arguments: [bag, tx.pure.bool(true), cap],
+    });
+    tx.transferObjects([bag], signer.toSuiAddress());
+  }
+
+  function makeId(networkRef: Uint8Array, registryId: string, destination: string): DecodedId {
+    return decodeId(
+      encodeId({
+        family: FAMILY_CODES.sui,
+        scheme: 1,
+        networkRef,
+        anchor: parseSuiAddress(registryId),
+        destination: parseSuiAddress(destination),
+        nonce: new Uint8Array(16).fill(0x77),
+        terms: [],
+      }),
+    );
+  }
+
+  it.each<[string, (tx: Transaction) => void]>([
+    [
+      'transfers the UpgradeCap',
+      (tx) => {
+        tx.transferObjects([publishCommittedModule(tx)], signer.toSuiAddress());
+      },
+    ],
+    [
+      'stores the UpgradeCap in another object',
+      (tx) => {
+        storeInBag(tx, publishCommittedModule(tx));
+      },
+    ],
+    [
+      'publishes two packages and makes one immutable',
+      (tx) => {
+        const cap = publishCommittedModule(tx);
+        storeInBag(tx, publishCommittedModule(tx));
+        tx.moveCall({ target: '0x2::package::make_immutable', arguments: [cap] });
+      },
+    ],
+  ])('refuses the anchor when the publish transaction %s', async (_case, addCommands) => {
+    const reader = createSuiGrpcReader(rpcUrl, { network: 'localnet' });
+    const sender = signer.toSuiAddress();
+    const networkRef = chainIdentifierToNetworkRef(await reader.chainIdentifier());
+    const publishTx = new Transaction();
+    publishTx.setSender(sender);
+    addCommands(publishTx);
+
+    const packageIds = await executeAndListCreated(reader, publishTx, (type) => type === 'package');
+
+    expect(packageIds).not.toHaveLength(0);
+    for (const packageId of packageIds) {
+      const registryId = await executeAndFindCreated(
+        reader,
+        buildCreateRegistryTx(sender, packageId),
+        (type) => type === `${packageId}::deposit::Registry`,
+      );
+      expect(
+        await suiAdapter.checkAnchor(makeId(networkRef, registryId, sender), { reader }),
+      ).toEqual({ status: 'unsupported', reason: 'not-immutable' });
+    }
+  }, 60_000);
+
+  it('publishes immutable sui/1, creates its Registry, verifies anchor & 1-byte tamper, refuses another treasury, checks destinations, sweeps coins + address balance, and no-ops on dust', async () => {
     const reader = createSuiGrpcReader(rpcUrl, { network: 'localnet' });
     const sender = signer.toSuiAddress();
 
-    // 1. Single-transaction immutable publish (publish + 0x2::package::make_immutable)
-    const pubTx = buildImmutablePublishTx(sender);
-    pubTx.setGasBudget(2_000_000_000n);
-    const pubRes = await reader.client.signAndExecuteTransaction({
-      signer,
-      transaction: pubTx,
-      include: { effects: true, objectTypes: true },
-    });
-    if (pubRes.$kind !== 'Transaction') {
-      throw new Error(`Immutable publish failed: ${JSON.stringify(pubRes)}`);
-    }
-    await reader.client.waitForTransaction({ digest: pubRes.Transaction.digest });
-
-    const typesMap = pubRes.Transaction.objectTypes;
-    const changed = pubRes.Transaction.effects.changedObjects;
-
-    let packageId: string | undefined;
-    let registryId: string | undefined;
-    for (const ch of changed) {
-      if (ch.idOperation !== 'Created') continue;
-      const objType = typesMap[ch.objectId] ?? '';
-      if (objType === 'package') {
-        packageId = ch.objectId;
-      } else if (objType.endsWith('::deposit::Registry')) {
-        registryId = ch.objectId;
-      }
-    }
-    expect(packageId).toBeDefined();
-    expect(registryId).toBeDefined();
-    if (packageId === undefined || registryId === undefined) return;
+    // 1. Immutable publish, then the Registry in its own transaction
+    const publishTx = buildImmutablePublishTx(sender);
+    publishTx.setGasBudget(2_000_000_000n);
+    const packageId = await executeAndFindCreated(reader, publishTx, (type) => type === 'package');
+    const isRegistry = (type: string): boolean => type === `${packageId}::deposit::Registry`;
+    const registryId = await executeAndFindCreated(
+      reader,
+      buildCreateRegistryTx(sender, packageId),
+      isRegistry,
+    );
 
     // 2. Verify checkAnchor against the REAL published package on localnet
     const liveChainId = await reader.chainIdentifier();
     const networkRef = chainIdentifierToNetworkRef(liveChainId);
     // Note: 0xd is Sui's system DisplayRegistry object (correctly refused by checkDestination!), so use a fresh keypair address
     const destAddr = Ed25519Keypair.generate().toSuiAddress();
-    const idText = encodeId({
-      family: FAMILY_CODES.sui,
-      scheme: 1,
-      networkRef,
-      anchor: parseSuiAddress(registryId),
-      destination: parseSuiAddress(destAddr),
-      nonce: new Uint8Array(16).fill(0x77),
-      terms: [],
-    });
-    const id = decodeId(idText);
+    const id = makeId(networkRef, registryId, destAddr);
 
     const anchorCheck = await suiAdapter.checkAnchor(id, { reader });
     if (anchorCheck.status !== 'verified') {
       const regObj = await reader.getObject(registryId);
       const pkg = await reader.getPackage(packageId);
       throw new Error(
-        `checkAnchor failed: ${JSON.stringify(anchorCheck)} regObj=${JSON.stringify(regObj)} pkgKeys=${JSON.stringify(pkg ? Object.keys(pkg.modules) : null)} upgradeCapId=${String(pkg?.upgradeCapId)}`,
+        `checkAnchor failed: ${JSON.stringify(anchorCheck)} regObj=${JSON.stringify(regObj)} pkgKeys=${JSON.stringify(pkg ? Object.keys(pkg.modules) : null)} immutable=${String(pkg?.immutable)}`,
       );
     }
     expect(anchorCheck.status).toBe('verified');
     expect(anchorCheck.anchor.constants['packageId']).toBe(packageId);
+
+    const otherTreasuryTx = new Transaction();
+    otherTreasuryTx.setSender(sender);
+    otherTreasuryTx.moveCall({
+      target: `${packageId}::deposit::create_registry`,
+      arguments: [otherTreasuryTx.pure.address(sender)],
+    });
+    const otherRegistryId = await executeAndFindCreated(reader, otherTreasuryTx, isRegistry);
+    expect(await suiAdapter.checkAnchor(makeId(networkRef, otherRegistryId, destAddr), { reader })).toEqual({
+      status: 'unsupported',
+      reason: 'anchor-mismatch',
+    });
 
     // 3. Flip 1 byte in real fetched on-chain module -> must fail with code-mismatch
     const livePkg = await reader.getPackage(packageId);
@@ -190,7 +285,7 @@ describe.skipIf(suiBin === null)('@zkpay/family-sui local Sui 1.86.1 validator e
       verifyPublishedSuiPackage({
         packageId: livePkg.packageId,
         modules: { deposit: mutated },
-        upgradeCapId: livePkg.upgradeCapId ?? null,
+        immutable: livePkg.immutable,
       }),
     ).toEqual({ ok: false, reason: 'code-mismatch' });
 
@@ -273,17 +368,17 @@ describe.skipIf(suiBin === null)('@zkpay/family-sui local Sui 1.86.1 validator e
     }
     await reader.client.waitForTransaction({ digest: sweepRes.Transaction.digest });
 
-    // Confirm Coin<SUI> objects delivered to DEST (9,950 + 19,900 = 29,850) and TREASURY @0x0 (51 + 101 = 152)
-    const destCoins = await reader.listCoins(destAddr, SUI_NATIVE_COIN_TYPE);
-    const destTotal = destCoins.reduce((sum, c) => sum + c.balance, 0n);
-    expect(destTotal).toBe(29_850n);
-
-    const treasCoins = await reader.listCoins(
-      schemeConstants().treasury,
-      SUI_NATIVE_COIN_TYPE,
-    );
-    const treasTotal = treasCoins.reduce((sum, c) => sum + c.balance, 0n);
-    expect(treasTotal).toBe(152n);
+    // DEST receives Coin<SUI> objects (9,950 + 19,900); the treasury's address balance receives 51 + 101
+    expect(await reader.getBalance(destAddr, SUI_NATIVE_COIN_TYPE)).toEqual({
+      totalBalance: 29_850n,
+      coinObjectsBalance: 29_850n,
+      addressBalance: 0n,
+    });
+    expect(await reader.getBalance(schemeConstants().treasury, SUI_NATIVE_COIN_TYPE)).toEqual({
+      totalBalance: 152n,
+      coinObjectsBalance: 0n,
+      addressBalance: 152n,
+    });
 
     // 7. 1-unit dust clean no-op (D-166): send 1 MIST address balance, run sweep_balance -> succeeds with 0 events
     const dustTx = new Transaction();

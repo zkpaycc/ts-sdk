@@ -41,6 +41,7 @@ import {
 } from './index.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import {
+  buildCreateRegistryTx,
   buildImmutablePublishTx,
   buildSweep,
   computeSuiFee,
@@ -60,6 +61,11 @@ const SAMPLE_REGISTRY_ID = '0x11111111111111111111111111111111111111111111111111
 const SAMPLE_DEST = '0x000000000000000000000000000000000000000000000000000000000000000d';
 const USDC_SUI_TYPE =
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+
+const SAMPLE_REGISTRY_CONTENTS = new Uint8Array([
+  ...parseSuiAddress(SAMPLE_REGISTRY_ID),
+  ...parseSuiAddress(schemeConstants().treasury),
+]);
 
 const COMMITTED_MODULE = decodeBase64Bytes(SUI_1_SCHEME.modulesBase64[0] ?? '');
 
@@ -117,6 +123,7 @@ function makeFixtureReader(overrides?: {
   readonly chainId?: string;
   readonly registryOwnerType?: string;
   readonly registryType?: string | null;
+  readonly registryContents?: Uint8Array;
   readonly missingRegistry?: boolean;
   readonly pkg?: SuiPackageInfo | null;
   readonly throwOnRead?: boolean;
@@ -128,7 +135,7 @@ function makeFixtureReader(overrides?: {
   const defaultPkg: SuiPackageInfo = {
     packageId: SAMPLE_PACKAGE_ID,
     modules: { deposit: patchedModule },
-    upgradeCapId: null,
+    immutable: true,
   };
 
   return {
@@ -148,7 +155,10 @@ function makeFixtureReader(overrides?: {
       return Promise.resolve({
         objectId: SAMPLE_REGISTRY_ID,
         ...(type !== undefined ? { type } : {}),
-        content: { ownerType: overrides?.registryOwnerType ?? 'Shared' },
+        content: {
+          ownerType: overrides?.registryOwnerType ?? 'Shared',
+          contents: overrides?.registryContents ?? SAMPLE_REGISTRY_CONTENTS,
+        },
       });
     },
     getPackage(id: string) {
@@ -272,10 +282,10 @@ describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
     expect(await suiAdapter.checkAnchor(id)).toEqual({ status: 'unchecked', reason: 'no-reader' });
     expect(
       await suiAdapter.checkAnchor(id, { reader: makeFixtureReader({ throwOnRead: true }) }),
-    ).toEqual({ status: 'unchecked', reason: 'reader-failed' });
+    ).toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
   });
 
-  it('detects unknown-scheme, network-mismatch, not-deployed, anchor-mismatch, upgradeable, not-immutable, and 1-byte code-mismatch', async () => {
+  it('detects unknown-scheme, network-mismatch, not-deployed, anchor-mismatch, not-immutable, and 1-byte code-mismatch', async () => {
     const validId = makeSuiId();
 
     expect(
@@ -314,18 +324,7 @@ describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
           pkg: {
             packageId: SAMPLE_PACKAGE_ID,
             modules: { deposit: patched },
-            upgradeCapId: '0x000000000000000000000000000000000000000000000000000000000000cafe',
-          },
-        }),
-      }),
-    ).toEqual({ status: 'unsupported', reason: 'upgradeable' });
-
-    expect(
-      await suiAdapter.checkAnchor(validId, {
-        reader: makeFixtureReader({
-          pkg: {
-            packageId: SAMPLE_PACKAGE_ID,
-            modules: { deposit: patched },
+            immutable: false,
           },
         }),
       }),
@@ -338,7 +337,7 @@ describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
       verifyPublishedSuiPackage({
         packageId: SAMPLE_PACKAGE_ID,
         modules: { deposit: tampered },
-        upgradeCapId: null,
+        immutable: true,
       }),
     ).toEqual({ ok: false, reason: 'code-mismatch' });
 
@@ -475,6 +474,29 @@ describe('@zkpay/family-sui/sweep unit tests', () => {
       '0x000000000000000000000000000000000000000000000000000000000000beef',
     );
     expect(pubTx.getData().commands.length).toBe(2); // Publish + MoveCall(0x2::package::make_immutable)
+  });
+
+  it('builds a create_registry call that sets the scheme treasury', () => {
+    const { commands, inputs, sender } = buildCreateRegistryTx('0xbeef', SAMPLE_PACKAGE_ID).getData();
+
+    expect(sender).toBe(formatSuiAddress(parseSuiAddress('0xbeef')));
+    expect(commands).toEqual([
+      expect.objectContaining({
+        MoveCall: expect.objectContaining({
+          package: SAMPLE_PACKAGE_ID,
+          module: 'deposit',
+          function: 'create_registry',
+          arguments: [expect.objectContaining({ Input: 0 })],
+        }) as unknown,
+      }),
+    ]);
+    expect(inputs.map((input) => input.Pure?.bytes)).toEqual([
+      Buffer.from(parseSuiAddress(schemeConstants().treasury)).toString('base64'),
+    ]);
+  });
+
+  it.each(['0x0', 'not-an-id'])('refuses to build create_registry for package %s', (packageId) => {
+    expect(() => buildCreateRegistryTx('0xbeef', packageId)).toThrow(AddressError);
   });
 });
 
