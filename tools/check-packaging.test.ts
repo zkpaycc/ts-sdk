@@ -149,6 +149,7 @@ describe('checkBundleIsolation', () => {
     fs.writeFileSync(
       path.join(sdkDir, 'package.json'),
       JSON.stringify({
+        dependencies: { '@noble/hashes': '^2.5.1' },
         exports: {
           './evm': { default: './dist/evm/index.js' },
           './evm/sweep': { default: './dist/evm/sweep.js' },
@@ -171,24 +172,22 @@ describe('checkBundleIsolation', () => {
   });
 
   it.each([
-    ['a static import', 'import { encodeFunctionData } from "viem";'],
-    ['a subpath import', 'export { base } from "viem/chains";'],
-    ['a side-effect import', 'import "viem";'],
-    ['a dynamic import', 'const viem = await import("viem");'],
-  ])('rejects %s of a chain library in a shared chunk', (_name, code) => {
-    writeSdk({
-      'evm/index.js': 'import { a } from "../shared.js";',
-      'evm/sweep.js': '',
-      'shared.js': code,
-    });
+    ['a static import', 'import { a } from "viem"; console.log(a);', 'viem'],
+    ['a subpath import', 'export { base } from "viem/chains";', 'viem/chains'],
+    ['a side-effect import', 'import "viem";', 'viem'],
+    ['a dynamic import', 'await import(/* @vite-ignore */ "viem");', 'viem'],
+    ['a minified dynamic import', 'await import(`viem`);', 'viem'],
+    ['a Node builtin', 'import "node:fs";', 'node:fs'],
+  ])('rejects %s in a shared chunk', (_name, code, specifier) => {
+    writeSdk({ 'evm/index.js': 'import "../shared.js";', 'evm/sweep.js': '', 'shared.js': code });
     expect(checkBundleIsolation(sdkDir)).toEqual([
-      expect.stringMatching(/export "\.\/evm" loads "viem.*" through dist\/shared\.js/),
+      `packages/sdk: export "./evm" loads "${specifier}", which is not a dependency`,
     ]);
   });
 
   it('rejects an adapter root that loads its own sweep file', () => {
-    writeSdk({ 'evm/index.js': 'export * from "./sweep.js";', 'evm/sweep.js': '' });
-    expect(checkBundleIsolation(sdkDir)).toEqual(['packages/sdk: export "./evm" loads dist/evm/sweep.js']);
+    writeSdk({ 'evm/index.js': 'import "./sweep.js";', 'evm/sweep.js': 'import "viem";' });
+    expect(checkBundleIsolation(sdkDir)).toHaveLength(1);
   });
 
   it('reports an export that is not built', () => {

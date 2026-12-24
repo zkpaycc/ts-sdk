@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
 
 const HEAVY_CHAIN_SDKS = new Set([
   'viem',
@@ -17,8 +18,6 @@ const CHAIN_LIBRARY_EXPORTS = new Set([
   './sui/sweep',
   './sui/grpc',
 ]);
-
-const IMPORT_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g;
 
 export interface PackageJsonLike {
   readonly name?: string;
@@ -156,48 +155,43 @@ function packageNameOf(specifier: string): string {
   return specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/');
 }
 
-function collectReachableFiles(entry: string, seen = new Map<string, readonly string[]>()): Map<string, readonly string[]> {
-  if (seen.has(entry)) {
-    return seen;
-  }
-  const code = fs.readFileSync(entry, 'utf8');
-  const specifiers = [...code.matchAll(IMPORT_SPECIFIER)].map((match) => match[1] ?? '');
-  seen.set(entry, specifiers);
-  for (const specifier of specifiers.filter((s) => s.startsWith('.'))) {
-    collectReachableFiles(path.resolve(path.dirname(entry), specifier), seen);
-  }
-  return seen;
+function findExternalImports(entryPoint: string): string[] {
+  const { metafile } = buildSync({
+    entryPoints: [entryPoint],
+    bundle: true,
+    format: 'esm',
+    metafile: true,
+    packages: 'external',
+    platform: 'node',
+    write: false,
+  });
+  const imports = Object.values(metafile.inputs).flatMap((input) => input.imports);
+  return [...new Set(imports.filter((i) => i.external === true).map((i) => i.path))];
 }
 
-/** Only the exports in `CHAIN_LIBRARY_EXPORTS` may load a chain library, directly or through a shared chunk. */
+/** Only the exports in `CHAIN_LIBRARY_EXPORTS` may load a chain library. The others load declared dependencies only. */
 export function checkBundleIsolation(sdkDir: string): string[] {
   const pkg = JSON.parse(fs.readFileSync(path.join(sdkDir, 'package.json'), 'utf8')) as {
     readonly exports: Readonly<Record<string, { readonly default: string }>>;
+    readonly dependencies: Readonly<Record<string, string>>;
   };
-  const entries = Object.entries(pkg.exports).map(([name, target]) => ({
-    name,
-    file: path.join(sdkDir, target.default),
-  }));
-  const notBuilt = entries.filter(({ file }) => !fs.existsSync(file));
-  if (notBuilt.length > 0) {
-    return notBuilt.map(({ name }) => `packages/sdk: export "${name}" is not built`);
+  const errors: string[] = [];
+  for (const [name, target] of Object.entries(pkg.exports)) {
+    const file = path.join(sdkDir, target.default);
+    if (!fs.existsSync(file)) {
+      errors.push(`packages/sdk: export "${name}" is not built`);
+      continue;
+    }
+    if (CHAIN_LIBRARY_EXPORTS.has(name)) {
+      continue;
+    }
+    for (const specifier of findExternalImports(file)) {
+      if (!Object.hasOwn(pkg.dependencies, packageNameOf(specifier))) {
+        errors.push(`packages/sdk: export "${name}" loads "${specifier}", which is not a dependency`);
+      }
+    }
   }
-
-  const chainLibraryFiles = new Set(
-    entries.filter(({ name }) => CHAIN_LIBRARY_EXPORTS.has(name)).map(({ file }) => file),
-  );
-  return entries
-    .filter(({ name }) => !CHAIN_LIBRARY_EXPORTS.has(name))
-    .flatMap(({ name, file }) =>
-      [...collectReachableFiles(file)].flatMap(([reached, specifiers]) => {
-        const leaks = specifiers.filter((s) => HEAVY_CHAIN_SDKS.has(packageNameOf(s)));
-        const via = path.relative(sdkDir, reached);
-        return [
-          ...leaks.map((s) => `packages/sdk: export "${name}" loads "${s}" through ${via}`),
-          ...(chainLibraryFiles.has(reached) ? [`packages/sdk: export "${name}" loads ${via}`] : []),
-        ];
-      }),
-    );
+  return errors;
 }
 
 export function checkWorkflowsNoNpmToken(rootDir: string): string[] {

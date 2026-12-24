@@ -120,4 +120,4 @@ Pinned webhook signers ship inside `@zkpay/registry`'s hash-pinned snapshot (`we
 
 ## License
 
-Apache-2.0. Generated contract bytes under `src/{evm,solana,sui}/schemes/` stay under the `zkpaycc/contracts` BUSL-1.1 license (`D-148`).
+Apache-2.0. The contract bytes embedded in the adapters stay under the `zkpaycc/contracts` BUSL-1.1 license (`D-148`).
