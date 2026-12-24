@@ -1,6 +1,15 @@
 # zkpay-recover
 
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [6d1b451]
+  - @zkpay/sdk@2.1.1
+
 ## 2.1.0
+
+Not published to npm. 2.1.1 is the first release with these changes.
 
 ### Patch Changes
 
