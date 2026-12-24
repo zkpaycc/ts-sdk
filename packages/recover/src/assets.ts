@@ -223,19 +223,31 @@ export function resolveRecoverAssets(
   return out;
 }
 
+export function isSuiGraphqlUrl(url: string): boolean {
+  return /\/graphql\/?(\?|$)/.test(url);
+}
+
+/** Leaves out Sui GraphQL URLs, because a Sui sweep needs gRPC and a gRPC URL serves every command. */
+export function formatRpcSuggestions(caip2: string | undefined): readonly string[] {
+  const urls = (caip2 !== undefined ? getPublicRpcs(caip2) : []).filter((url) => !isSuiGraphqlUrl(url));
+  if (urls.length === 0) return [];
+  return [
+    'Keyless public RPC suggestions (choose one explicitly or pass your own RPC):',
+    ...urls.map((url) => `  --rpc ${url}`),
+  ];
+}
+
 /**
  * Formats keyless public fallback RPC hints from `@zkpay/registry/public-rpcs` (`D-170`) when
  * `--rpc` is omitted. Never selects an RPC silently.
  */
 export function formatMissingRpcMessage(caip2: string | undefined): string {
-  const hints = caip2 !== undefined ? getPublicRpcs(caip2) : [];
-  if (hints.length === 0) {
+  const suggestions = formatRpcSuggestions(caip2);
+  if (suggestions.length === 0) {
     return 'Missing required --rpc <url> option. Pass any RPC URL for the target network.';
   }
-  const lines = [
+  return [
     `Missing required --rpc <url> option for ${caip2 ?? 'this network'}.`,
-    'Keyless public RPC suggestions (choose one explicitly or pass your own RPC):',
-    ...hints.map((u) => `  --rpc ${u}`),
-  ];
-  return lines.join('\n');
+    ...suggestions,
+  ].join('\n');
 }

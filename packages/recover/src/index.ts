@@ -16,18 +16,17 @@ import {
   type DecodedId,
   type SolanaReader,
   type SweepAssetSummary,
-  type VerifiedAnchor,
 } from '@zkpay/core';
 import { eip155Adapter } from '@zkpay/family-evm';
 import { solanaAdapter } from '@zkpay/family-solana';
 import { suiAdapter } from '@zkpay/family-sui';
-import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
 import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
+import { verifyAnchorOrThrow } from './anchor.js';
 import { formatMissingRpcMessage, resolveRecoverAssets } from './assets.js';
 import { RECOVER_EXIT_CODES, RecoverCliError, type RecoverExitCode } from './exit-codes.js';
 import { deployEip155Anchors, sweepEip155 } from './families/eip155.js';
 import { SOLANA_NOT_DEPLOYED_MESSAGE, sweepSolana } from './families/solana.js';
-import { resolveSuiGrpcNetwork, sweepSui } from './families/sui.js';
+import { assertSuiGrpcUrl, sweepSui } from './families/sui.js';
 import {
   loadSecretFromSource,
   parseEip155Key,
@@ -36,6 +35,7 @@ import {
   parseSuiKey,
   type KeySource,
 } from './keys.js';
+import { parseRpcUrl } from './rpc-url.js';
 
 export const RECOVER_CLI_NAME = 'zkpay-recover' as const;
 export const RECOVER_CORE = CORE_PACKAGE_NAME;
@@ -77,6 +77,7 @@ interface ParsedCliArgs {
   readonly command: string | undefined;
   readonly idText: string | undefined;
   readonly rpc: string | undefined;
+  readonly historyRpc: string | undefined;
   readonly key: string | undefined;
   readonly sender: string | undefined;
   readonly assets: readonly string[];
@@ -111,6 +112,11 @@ function formatUsage(): string {
     '  prompt        Prompt interactively with hidden input',
     '  (Raw keys in argv are strictly refused.)',
     '',
+    'Sui (--history-rpc <graphql-url>):',
+    '  Asked for the transaction that published the package when the --rpc fullnode cannot return it,',
+    '  for example because it pruned it.',
+    '  Defaults to the public Sui GraphQL URL of the network.',
+    '',
     'Exit codes:',
     '  0 done | 1 usage | 2 id invalid | 3 anchor unsupported | 4 nothing to sweep | 5 simulation failed | 6 tx failed',
   ].join('\n');
@@ -120,6 +126,7 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   let command: string | undefined;
   let idText: string | undefined;
   let rpc: string | undefined;
+  let historyRpc: string | undefined;
   let key: string | undefined;
   let sender: string | undefined;
   const assets: string[] = [];
@@ -159,6 +166,22 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     }
     if (arg.startsWith('--rpc=')) {
       rpc = arg.slice('--rpc='.length);
+      continue;
+    }
+    if (arg === '--history-rpc') {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        throw new RecoverCliError(
+          RECOVER_EXIT_CODES.USAGE,
+          'Option --history-rpc requires a Sui GraphQL URL',
+        );
+      }
+      historyRpc = next;
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--history-rpc=')) {
+      historyRpc = arg.slice('--history-rpc='.length);
       continue;
     }
     if (arg === '--key') {
@@ -219,7 +242,8 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   return {
     command,
     idText,
-    rpc,
+    rpc: rpc === undefined || rpc.trim() === '' ? undefined : parseRpcUrl('--rpc', rpc),
+    historyRpc: historyRpc === undefined ? undefined : parseRpcUrl('--history-rpc', historyRpc),
     key,
     sender,
     assets,
@@ -252,66 +276,6 @@ function decodePaymentIdOrThrow(idText: string | undefined): DecodedId {
   throw new RecoverCliError(
     RECOVER_EXIT_CODES.INVALID_ID,
     'Invalid payment ID: expected a zkpay1... ID or /p/<id> /x/<id> URL',
-  );
-}
-
-function createFamilyReaderForRecover(
-  adapter: AnyFamilyAdapter,
-  rpcUrl: string,
-  caip2: string | undefined,
-): unknown {
-  if (adapter.family === 'sui') {
-    // Sui fullnodes expose gRPC on the RPC port (and `sui start` localnet uses gRPC).
-    // Use GraphQL only when caller explicitly passes a /graphql endpoint.
-    if (rpcUrl.endsWith('/graphql')) {
-      return adapter.createReader(rpcUrl);
-    }
-    return createSuiGrpcReader(rpcUrl, { network: resolveSuiGrpcNetwork(caip2) });
-  }
-  return adapter.createReader(rpcUrl);
-}
-
-async function verifyAnchorOrThrow(
-  decoded: DecodedId,
-  adapter: AnyFamilyAdapter,
-  rpcUrl: string | undefined,
-  caip2: string | undefined,
-): Promise<{ readonly anchor: VerifiedAnchor; readonly reader: unknown }> {
-  const reader =
-    rpcUrl !== undefined ? createFamilyReaderForRecover(adapter, rpcUrl, caip2) : undefined;
-  const check: AnchorCheck = await adapter.checkAnchor(
-    decoded,
-    reader !== undefined ? { reader } : undefined,
-  );
-
-  if (check.status === 'verified') {
-    return { anchor: check.anchor, reader };
-  }
-
-  if (check.status === 'unchecked' && check.reason === 'no-reader') {
-    throw new RecoverCliError(RECOVER_EXIT_CODES.USAGE, formatMissingRpcMessage(caip2));
-  }
-
-  if (adapter.family === 'solana' && check.status === 'unsupported' && check.reason === 'not-deployed') {
-    throw new RecoverCliError(
-      RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
-      SOLANA_NOT_DEPLOYED_MESSAGE,
-      { status: check.status, reason: check.reason },
-    );
-  }
-
-  if (check.status === 'unchecked' && check.reason === 'reader-failed') {
-    throw new RecoverCliError(
-      RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
-      `Unable to verify anchor via RPC (reader-failed). Check --rpc connectivity and retry; nothing sent.`,
-      { status: check.status, reason: check.reason },
-    );
-  }
-
-  throw new RecoverCliError(
-    RECOVER_EXIT_CODES.ANCHOR_UNSUPPORTED,
-    `Anchor check failed (${check.status}: ${check.reason}). Not a verified zkpay anchor; nothing sent.`,
-    { status: check.status, reason: check.reason },
   );
 }
 
@@ -534,7 +498,7 @@ export async function runRecoverCli(
     // Command: address <id> [--rpc <url>]
     // ------------------------------------------------------------------
     if (parsed.command === 'address') {
-      const { anchor } = await verifyAnchorOrThrow(decoded, adapter, parsed.rpc, caip2);
+      const { anchor } = await verifyAnchorOrThrow(decoded, adapter, caip2, parsed);
       const deposit = await adapter.deriveDeposit(decoded, anchor);
       const data = {
         scheme: schemeSlug,
@@ -565,13 +529,13 @@ export async function runRecoverCli(
     // ------------------------------------------------------------------
     // Commands requiring --rpc <url>: balances, deploy-anchors, sweep
     // ------------------------------------------------------------------
-    if (parsed.rpc === undefined || parsed.rpc.trim().length === 0) {
+    if (parsed.rpc === undefined) {
       throw new RecoverCliError(RECOVER_EXIT_CODES.USAGE, formatMissingRpcMessage(caip2));
     }
-    const rpcUrl = parsed.rpc.trim();
+    const rpcUrl = parsed.rpc;
 
     if (parsed.command === 'balances') {
-      const { anchor, reader } = await verifyAnchorOrThrow(decoded, adapter, rpcUrl, caip2);
+      const { anchor, reader } = await verifyAnchorOrThrow(decoded, adapter, caip2, parsed);
       const deposit = await adapter.deriveDeposit(decoded, anchor);
       const assets = resolveRecoverAssets(decoded, adapter, parsed.assets);
       const balances = await adapter.readBalances(deposit, assets, reader);
@@ -635,7 +599,7 @@ export async function runRecoverCli(
         );
       }
       const keySource = parseKeySource(parsed.key);
-      const { anchor } = await verifyAnchorOrThrow(decoded, adapter, rpcUrl, caip2);
+      const { anchor } = await verifyAnchorOrThrow(decoded, adapter, caip2, parsed);
       const res = await deployEip155Anchors(anchor, rpcUrl, keySource, {
         ...(io.env !== undefined ? { env: io.env } : {}),
         ...(io.promptSecret !== undefined ? { promptSecret: io.promptSecret } : {}),
@@ -658,7 +622,8 @@ export async function runRecoverCli(
 
     if (parsed.command === 'sweep') {
       const keySource = parsed.key !== undefined ? parseKeySource(parsed.key) : undefined;
-      const { anchor, reader } = await verifyAnchorOrThrow(decoded, adapter, rpcUrl, caip2);
+      if (adapter.family === 'sui') assertSuiGrpcUrl(rpcUrl, caip2);
+      const { anchor, reader } = await verifyAnchorOrThrow(decoded, adapter, caip2, parsed);
       const deposit = await adapter.deriveDeposit(decoded, anchor);
       const assets = resolveRecoverAssets(decoded, adapter, parsed.assets);
       const balances = await adapter.readBalances(deposit, assets, reader);

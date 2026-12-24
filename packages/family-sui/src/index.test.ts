@@ -282,7 +282,7 @@ describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
     expect(await suiAdapter.checkAnchor(id)).toEqual({ status: 'unchecked', reason: 'no-reader' });
     expect(
       await suiAdapter.checkAnchor(id, { reader: makeFixtureReader({ throwOnRead: true }) }),
-    ).toEqual({ status: 'unchecked', reason: 'reader-failed' });
+    ).toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
   });
 
   it('detects unknown-scheme, network-mismatch, not-deployed, anchor-mismatch, not-immutable, and 1-byte code-mismatch', async () => {

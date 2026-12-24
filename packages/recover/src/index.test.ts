@@ -221,6 +221,40 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
     expect(suiCap.err.join('\n')).toContain('--rpc');
   });
 
+  it.each([
+    ['a username and password', 'https://user:SECRET123@rpc.example.test'],
+    ['a username only', 'https://SECRET123@rpc.example.test'],
+    ['a port that is not valid', 'https://rpc.example.test:99999/SECRET123'],
+    ['no http scheme', 'user:SECRET123@rpc.example.test'],
+  ])('refuses an RPC URL with %s and does not repeat it', async (_case, url) => {
+    const rpcArgs = [
+      ['--rpc', url],
+      ['--rpc', 'https://rpc.example.test', '--history-rpc', url],
+    ];
+    for (const id of [makeValidEvmId(), makeSuiId()]) {
+      for (const args of rpcArgs) {
+        const cap = makeCapturedIo();
+        const res = await runRecoverCli(['balances', id, ...args], cap.io);
+
+        const output = [...cap.out, ...cap.err].join('\n');
+        expect(res.exitCode).toBe(RECOVER_EXIT_CODES.USAGE);
+        expect(output).toContain(`${args.at(-2) ?? ''} must be an http:// or https:// URL`);
+        expect(output).not.toContain('SECRET123');
+      }
+    }
+  });
+
+  it('refuses an empty --history-rpc instead of using the public default', async () => {
+    const cap = makeCapturedIo();
+    const res = await runRecoverCli(
+      ['balances', makeSuiId(), '--rpc', 'https://rpc.example.test', '--history-rpc', ''],
+      cap.io,
+    );
+
+    expect(res.exitCode).toBe(RECOVER_EXIT_CODES.USAGE);
+    expect(cap.err.join('\n')).toContain('--history-rpc must be an http:// or https:// URL');
+  });
+
   it('strictly refuses raw private keys in argv and parses file:/env:/prompt key formats without printing secrets', async () => {
     const suiKp = Ed25519Keypair.generate();
     const suiSecret = suiKp.getSecretKey();

@@ -34,7 +34,12 @@ export interface VerifiedAnchor extends VerifiedAnchorFields {
 export type AnchorCheck =
   | { readonly status: 'verified'; readonly anchor: VerifiedAnchor }
   | { readonly status: 'unsupported'; readonly reason: AnchorFailure }
-  | { readonly status: 'unchecked'; readonly reason: 'no-reader' | 'reader-failed' };
+  | {
+      readonly status: 'unchecked';
+      readonly reason: 'no-reader' | 'reader-failed';
+      /** The error behind `reader-failed`, when the adapter reports it. */
+      readonly cause?: unknown;
+    };
 
 /**
  * Canonical refusal codes returned by `FamilyAdapter.checkDestination` (`D-111`, `API-04`, `SDK-02`).

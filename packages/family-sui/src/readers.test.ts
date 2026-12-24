@@ -1,6 +1,7 @@
 import { GrpcStatusCode, GrpcTypes } from '@mysten/sui/grpc';
 import {
   Transaction,
+  TransactionDataBuilder,
   type TransactionArgument,
   type TransactionObjectArgument,
 } from '@mysten/sui/transactions';
@@ -20,6 +21,7 @@ import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import { buildImmutablePublishTx } from './sweep.js';
 
 const ENDPOINT = 'https://sui.example.test';
+const HISTORY_URL = 'https://history.example.test/graphql';
 const TESTNET_CHAIN_ID = '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD';
 const PACKAGE_ID = `0x${'aa'.repeat(32)}`;
 const REGISTRY_ID = `0x${'11'.repeat(32)}`;
@@ -44,15 +46,19 @@ const TESTNET_ID = decodeId(
   }),
 );
 
-const PUBLISH_DIGEST = '11111111111111111111111111111112';
+const OBJECT_DIGEST = '11111111111111111111111111111112';
 
-type RegistryRead = Uint8Array | 'no-contents' | 'not-found' | 'unavailable';
-type PackageRead = 'found' | 'not-found' | 'unavailable';
+type FailedRead = 'unavailable' | 'http-404';
+type RegistryRead = Uint8Array | 'no-contents' | 'not-found' | FailedRead;
+type PackageRead = 'found' | 'not-found' | FailedRead;
 type PublishRead = Transaction | 'no-digest' | 'not-found' | 'no-commands';
+type HistoryRead = Transaction | 'not-found' | 'http-503' | 'unreachable';
 
 let registryRead: RegistryRead;
 let packageRead: PackageRead;
 let publishRead: PublishRead;
+let publishBytes: Uint8Array;
+let historyRead: HistoryRead;
 
 type Command = ReturnType<Transaction['getData']>['commands'][number];
 
@@ -75,6 +81,27 @@ function publishOnly(): { readonly tx: Transaction; readonly cap: TransactionObj
 function makeImmutable(tx: Transaction, cap: TransactionObjectArgument): Transaction {
   tx.moveCall({ target: '0x2::package::make_immutable', arguments: [cap] });
   return tx;
+}
+
+async function buildTransactionBytes(tx: Transaction): Promise<Uint8Array> {
+  tx.setSender(OTHER_ID);
+  tx.setGasPrice(1);
+  tx.setGasBudget(1);
+  tx.setGasPayment([{ objectId: OTHER_ID, version: '1', digest: OBJECT_DIGEST }]);
+  return await tx.build();
+}
+
+class HttpFailure extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`HTTP ${String(status)}`);
+    this.status = status;
+  }
+}
+
+function failRead(read: FailedRead): never {
+  throw read === 'http-404' ? new HttpFailure(404) : new GrpcFailure(GrpcStatusCode.UNAVAILABLE);
 }
 
 interface GraphqlField {
@@ -126,12 +153,12 @@ function selectGraphql(value: unknown, { selection, first }: Omit<GraphqlField, 
 }
 
 function graphqlRegistry(): Json | null {
-  if (registryRead === 'unavailable') throw new Error('unavailable');
+  if (registryRead === 'unavailable' || registryRead === 'http-404') failRead(registryRead);
   if (registryRead === 'not-found') return null;
   return {
     address: REGISTRY_ID,
     version: 1,
-    digest: PUBLISH_DIGEST,
+    digest: OBJECT_DIGEST,
     owner: { __typename: 'Shared' },
     asMoveObject: {
       contents: {
@@ -166,7 +193,7 @@ function graphqlPublish(): Json | null {
 }
 
 function graphqlPackage(): Json | null {
-  if (packageRead === 'unavailable') throw new Error('unavailable');
+  if (packageRead === 'unavailable' || packageRead === 'http-404') failRead(packageRead);
   if (packageRead === 'not-found') return null;
   const nodes = [{ name: 'deposit', bytes: Buffer.from(DEPOSIT_MODULE).toString('base64') }];
   return {
@@ -176,22 +203,33 @@ function graphqlPackage(): Json | null {
   };
 }
 
-function graphqlServer(_url: string, init: { readonly body: string }): Promise<Response> {
-  const { query, variables } = JSON.parse(init.body) as {
-    query: string;
-    variables: { id?: string };
-  };
+interface GraphqlRequest {
+  readonly body: string;
+}
+
+type GraphqlVariables = Readonly<Record<string, string | undefined>>;
+
+async function answerGraphql(
+  { body }: GraphqlRequest,
+  resolveRoot: (variables: GraphqlVariables) => Json | Promise<Json>,
+): Promise<Response> {
+  const { query, variables } = JSON.parse(body) as { query: string; variables: GraphqlVariables };
   const tokens = query.slice(query.indexOf('{') + 1).match(/\.{3} on \w+|\([^)]*\)|[{}]|\w+/g);
   try {
-    const root = {
-      chainIdentifier: TESTNET_CHAIN_ID,
-      object: variables.id === PACKAGE_ID ? graphqlPackage() : graphqlRegistry(),
-    };
+    const root = await resolveRoot(variables);
     const data = selectGraphql(root, { selection: parseGraphqlSelection(tokens ?? []) });
-    return Promise.resolve(Response.json({ data }));
+    return Response.json({ data });
   } catch (err: unknown) {
-    return Promise.resolve(Response.json({ errors: [{ message: String(err) }] }));
+    if (err instanceof HttpFailure) return new Response(null, { status: err.status });
+    return Response.json({ errors: [{ message: String(err) }] });
   }
+}
+
+async function graphqlServer(_url: string, request: GraphqlRequest): Promise<Response> {
+  return await answerGraphql(request, ({ id }) => ({
+    chainIdentifier: TESTNET_CHAIN_ID,
+    object: id === PACKAGE_ID ? graphqlPackage() : graphqlRegistry(),
+  }));
 }
 
 interface ReadMask {
@@ -233,18 +271,26 @@ class GrpcFailure extends Error {
   }
 }
 
+function grpcStatus(read: 'unavailable' | 'not-found') {
+  const code = read === 'not-found' ? GrpcStatusCode.NOT_FOUND : GrpcStatusCode.UNAVAILABLE;
+  return { code, message: read, details: [] };
+}
+
+function grpcObjectError(read: 'unavailable' | 'not-found'): GrpcTypes.GetObjectResult {
+  return GrpcTypes.GetObjectResult.create({
+    result: { oneofKind: 'error', error: grpcStatus(read) },
+  });
+}
+
 function grpcRegistry(mask: ReadMask | undefined): GrpcTypes.GetObjectResult {
+  if (registryRead === 'http-404') failRead(registryRead);
   if (registryRead === 'unavailable' || registryRead === 'not-found') {
-    const code =
-      registryRead === 'not-found' ? GrpcStatusCode.NOT_FOUND : GrpcStatusCode.UNAVAILABLE;
-    return GrpcTypes.GetObjectResult.create({
-      result: { oneofKind: 'error', error: { code, message: registryRead, details: [] } },
-    });
+    return grpcObjectError(registryRead);
   }
   const object = GrpcTypes.Object.create({
     objectId: REGISTRY_ID,
     version: 1n,
-    digest: PUBLISH_DIGEST,
+    digest: OBJECT_DIGEST,
     owner: { kind: GrpcTypes.Owner_OwnerKind.SHARED, version: 1n },
     objectType: REGISTRY_TYPE,
     ...(registryRead === 'no-contents' ? {} : { contents: { value: registryRead } }),
@@ -254,95 +300,54 @@ function grpcRegistry(mask: ReadMask | undefined): GrpcTypes.GetObjectResult {
   });
 }
 
-function grpcPackage(mask: ReadMask | undefined): GrpcTypes.Object {
-  if (packageRead === 'not-found') throw new GrpcFailure(GrpcStatusCode.NOT_FOUND);
-  if (packageRead === 'unavailable') throw new GrpcFailure(GrpcStatusCode.UNAVAILABLE);
+function grpcPackage(mask: ReadMask | undefined): GrpcTypes.GetObjectResult {
+  if (packageRead === 'http-404') failRead(packageRead);
+  if (packageRead !== 'found') return grpcObjectError(packageRead);
   const object = GrpcTypes.Object.create({
     objectId: PACKAGE_ID,
-    ...(publishRead === 'no-digest' ? {} : { previousTransaction: PUBLISH_DIGEST }),
+    ...(publishRead === 'no-digest'
+      ? {}
+      : { previousTransaction: TransactionDataBuilder.getDigestFromBytes(publishBytes) }),
     package: {
       storageId: PACKAGE_ID,
       modules: [{ name: 'deposit', contents: DEPOSIT_MODULE }],
     },
   });
-  return applyReadMask(GrpcTypes.Object, object, mask);
+  return GrpcTypes.GetObjectResult.create({
+    result: { oneofKind: 'object', object: applyReadMask(GrpcTypes.Object, object, mask) },
+  });
 }
 
-function grpcCommand(command: Command): GrpcTypes.Command {
-  const { RESULT, INPUT } = GrpcTypes.Argument_ArgumentKind;
-  if (command.MoveCall !== undefined) {
-    const { package: packageId, module, function: name, arguments: args } = command.MoveCall;
-    const moveCall = GrpcTypes.MoveCall.create({
-      package: normalizeSuiAddress(packageId),
-      module,
-      function: name,
-      arguments: args.map((argument) => {
-        const path = resultPath(argument);
-        if (path === undefined) return { kind: INPUT, input: 0 };
-        const [result, subresult] = path;
-        return { kind: RESULT, result, ...(subresult === undefined ? {} : { subresult }) };
-      }),
+function grpcPublish(mask: ReadMask | undefined): GrpcTypes.GetTransactionResult {
+  if (publishRead === 'not-found') {
+    return GrpcTypes.GetTransactionResult.create({
+      result: { oneofKind: 'error', error: grpcStatus(publishRead) },
     });
-    return { command: { oneofKind: 'moveCall', moveCall } };
   }
-  if (command.Publish !== undefined) {
-    return { command: { oneofKind: 'publish', publish: GrpcTypes.Publish.create({}) } };
-  }
-  const transferObjects = GrpcTypes.TransferObjects.create({
-    objects: [{ kind: RESULT, result: 0 }],
-    address: { kind: INPUT, input: 0 },
-  });
-  return { command: { oneofKind: 'transferObjects', transferObjects } };
-}
-
-function grpcPublish(mask: ReadMask | undefined): GrpcTypes.ExecutedTransaction {
-  if (typeof publishRead === 'string' && publishRead !== 'no-commands') {
-    throw new GrpcFailure(GrpcStatusCode.NOT_FOUND);
-  }
-  const kind: GrpcTypes.TransactionKind | undefined =
-    publishRead === 'no-commands'
-      ? undefined
-      : {
-          kind: GrpcTypes.TransactionKind_Kind.PROGRAMMABLE_TRANSACTION,
-          data: {
-            oneofKind: 'programmableTransaction',
-            programmableTransaction: {
-              inputs: [
-                GrpcTypes.Input.create({
-                  kind: GrpcTypes.Input_InputKind.PURE,
-                  pure: new Uint8Array(32),
-                }),
-              ],
-              commands: publishRead.getData().commands.map(grpcCommand),
-            },
-          },
-        };
   const transaction = GrpcTypes.ExecutedTransaction.create({
-    digest: PUBLISH_DIGEST,
-    transaction: {
-      digest: PUBLISH_DIGEST,
-      sender: OTHER_ID,
-      gasPayment: { owner: OTHER_ID, price: 1n, budget: 1n, objects: [] },
-      ...(kind === undefined ? {} : { kind }),
-    },
-    effects: { status: { success: true } },
+    transaction: publishRead === 'no-commands' ? {} : { bcs: { value: publishBytes } },
   });
-  return applyReadMask(GrpcTypes.ExecutedTransaction, transaction, mask);
+  return GrpcTypes.GetTransactionResult.create({
+    result: {
+      oneofKind: 'transaction',
+      transaction: applyReadMask(GrpcTypes.ExecutedTransaction, transaction, mask),
+    },
+  });
 }
 
 const GRPC_METHODS: Readonly<Record<string, (request: Uint8Array) => Uint8Array>> = {
   GetServiceInfo: () => GrpcTypes.GetServiceInfoResponse.toBinary({ chainId: TESTNET_CHAIN_ID }),
   BatchGetObjects: (request) => {
-    const { readMask } = GrpcTypes.BatchGetObjectsRequest.fromBinary(request);
-    return GrpcTypes.BatchGetObjectsResponse.toBinary({ objects: [grpcRegistry(readMask)] });
+    const { requests, readMask } = GrpcTypes.BatchGetObjectsRequest.fromBinary(request);
+    const isPackage = requests[0]?.objectId === PACKAGE_ID;
+    const result = isPackage ? grpcPackage(readMask) : grpcRegistry(readMask);
+    return GrpcTypes.BatchGetObjectsResponse.toBinary({ objects: [result] });
   },
-  GetObject: (request) => {
-    const { readMask } = GrpcTypes.GetObjectRequest.fromBinary(request);
-    return GrpcTypes.GetObjectResponse.toBinary({ object: grpcPackage(readMask) });
-  },
-  GetTransaction: (request) => {
-    const { readMask } = GrpcTypes.GetTransactionRequest.fromBinary(request);
-    return GrpcTypes.GetTransactionResponse.toBinary({ transaction: grpcPublish(readMask) });
+  BatchGetTransactions: (request) => {
+    const { readMask } = GrpcTypes.BatchGetTransactionsRequest.fromBinary(request);
+    return GrpcTypes.BatchGetTransactionsResponse.toBinary({
+      transactions: [grpcPublish(readMask)],
+    });
   },
 };
 
@@ -369,12 +374,43 @@ function grpcReply(request: Uint8Array, method: string): Buffer {
   }
 }
 
+async function historyTransaction(digest: string | undefined): Promise<Json | null> {
+  if (historyRead === 'http-503') throw new HttpFailure(503);
+  if (historyRead === 'not-found' || historyRead === 'unreachable') return null;
+  if (digest !== TransactionDataBuilder.getDigestFromBytes(publishBytes)) return null;
+  const bytes = await buildTransactionBytes(historyRead);
+  return { transactionBcs: Buffer.from(bytes).toString('base64') };
+}
+
+async function historyServer(request: GraphqlRequest): Promise<Response> {
+  if (historyRead === 'unreachable') throw new TypeError('fetch failed');
+  return await answerGraphql(request, async ({ digest }) => ({
+    transaction: await historyTransaction(digest),
+  }));
+}
+
 async function grpcServer(url: string | URL, init: { readonly body: Uint8Array }): Promise<Response> {
   const body = await new Response(Buffer.from(init.body)).bytes();
   const method = String(url).split('/').at(-1) ?? '';
-  return new Response(grpcReply(body.subarray(GRPC_HEADER_BYTES), method), {
-    headers: { 'content-type': 'application/grpc-web+proto' },
-  });
+  try {
+    return new Response(grpcReply(body.subarray(GRPC_HEADER_BYTES), method), {
+      headers: { 'content-type': 'application/grpc-web+proto' },
+    });
+  } catch (err: unknown) {
+    if (!(err instanceof HttpFailure)) throw err;
+    return new Response(null, { status: err.status });
+  }
+}
+
+async function publishWith(tx: Transaction): Promise<void> {
+  publishBytes = await buildTransactionBytes(tx);
+  publishRead = tx;
+}
+
+async function resetChain(): Promise<void> {
+  registryRead = REGISTRY_CONTENTS;
+  packageRead = 'found';
+  await publishWith(buildImmutablePublishTx(OTHER_ID));
 }
 
 describe.each([
@@ -387,11 +423,9 @@ describe.each([
 ])('Sui reads over $transport', ({ server, createReader }) => {
   let reader: SuiReader;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal('fetch', vi.fn(server));
-    registryRead = REGISTRY_CONTENTS;
-    packageRead = 'found';
-    publishRead = buildImmutablePublishTx(OTHER_ID);
+    await resetChain();
     reader = createReader();
   });
 
@@ -415,7 +449,7 @@ describe.each([
 
   it('verifies the anchor when make_immutable takes the whole publish result', async () => {
     const { tx, cap } = publishOnly();
-    publishRead = makeImmutable(tx, cap);
+    await publishWith(makeImmutable(tx, cap));
 
     expect((await suiAdapter.checkAnchor(TESTNET_ID, { reader })).status).toBe('verified');
   });
@@ -440,10 +474,11 @@ describe.each([
       new Uint8Array([...parseSuiAddress(OTHER_ID), ...REGISTRY_CONTENTS.slice(32)]),
     ],
     ['the read fails', 'unavailable'],
+    ['the endpoint answers HTTP 404', 'http-404'],
   ])('leaves the anchor unchecked when %s', async (_case, read) => {
     registryRead = read;
 
-    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toEqual({
+    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toMatchObject({
       status: 'unchecked',
       reason: 'reader-failed',
     });
@@ -467,11 +502,14 @@ describe.each([
     });
   });
 
-  it('leaves the anchor unchecked when the package read fails', async () => {
-    packageRead = 'unavailable';
+  it.each<[string, FailedRead]>([
+    ['fails', 'unavailable'],
+    ['gets HTTP 404 from the endpoint', 'http-404'],
+  ])('leaves the anchor unchecked when the package read %s', async (_case, read) => {
+    packageRead = read;
 
     await expect(reader.getPackage(PACKAGE_ID)).rejects.toThrow();
-    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toEqual({
+    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toMatchObject({
       status: 'unchecked',
       reason: 'reader-failed',
     });
@@ -491,7 +529,8 @@ describe.each([
       'passes another UpgradeCap to make_immutable',
       () => {
         const { tx } = publishOnly();
-        return makeImmutable(tx, tx.object(OTHER_ID));
+        const otherCap = { objectId: OTHER_ID, version: '1', digest: OBJECT_DIGEST };
+        return makeImmutable(tx, tx.objectRef(otherCap));
       },
     ],
     [
@@ -526,7 +565,7 @@ describe.each([
       },
     ],
   ])('refuses the package when its publish transaction %s', async (_case, build) => {
-    publishRead = build();
+    await publishWith(build());
 
     expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toEqual({
       status: 'unsupported',
@@ -541,17 +580,158 @@ describe.each([
   ])('leaves the anchor unchecked when the publish transaction %s', async (_case, read) => {
     publishRead = read;
 
-    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toEqual({
+    expect(await suiAdapter.checkAnchor(TESTNET_ID, { reader })).toMatchObject({
       status: 'unchecked',
       reason: 'reader-failed',
     });
   });
 
-  it('leaves the destination unchecked when the read fails', async () => {
-    registryRead = 'unavailable';
+  it('accepts a destination that is not an object', async () => {
+    registryRead = 'not-found';
+
+    expect(
+      await suiAdapter.checkDestination(parseSuiAddress(REGISTRY_ID), new Uint8Array(4), reader),
+    ).toEqual({ status: 'accepted' });
+  });
+
+  it('refuses a destination that is an object', async () => {
+    expect(
+      await suiAdapter.checkDestination(parseSuiAddress(REGISTRY_ID), new Uint8Array(4), reader),
+    ).toEqual({ status: 'refused', code: 'destination_is_object' });
+  });
+
+  it.each<[string, FailedRead]>([
+    ['fails', 'unavailable'],
+    ['gets HTTP 404 from the endpoint', 'http-404'],
+  ])('leaves the destination unchecked when the read %s', async (_case, read) => {
+    registryRead = read;
 
     expect(
       await suiAdapter.checkDestination(parseSuiAddress(REGISTRY_ID), new Uint8Array(4), reader),
     ).toEqual({ status: 'unchecked', reason: 'reader-failed' });
+  });
+});
+
+describe('Sui reads over GraphQL that get no object field', () => {
+  let reader: SuiReader;
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ data: {} })));
+    reader = createSuiGraphqlReader(ENDPOINT);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not report the object or the package as missing', async () => {
+    await expect(reader.getObject(REGISTRY_ID)).rejects.toThrow('no object');
+    await expect(reader.getPackage(PACKAGE_ID)).rejects.toThrow('no object');
+  });
+});
+
+describe('Sui reads over gRPC that get an empty batch', () => {
+  let reader: SuiReader;
+
+  beforeEach(() => {
+    const emptyBatch = Buffer.concat([
+      grpcFrame(0x00, GrpcTypes.BatchGetObjectsResponse.toBinary({ objects: [] })),
+      grpcFrame(0x80, Buffer.from('grpc-status: 0\r\n')),
+    ]);
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        new Response(emptyBatch, { headers: { 'content-type': 'application/grpc-web+proto' } }),
+      ),
+    );
+    reader = createSuiGrpcReader(ENDPOINT, { network: 'testnet' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not report the object or the package as missing', async () => {
+    await expect(reader.getObject(REGISTRY_ID)).rejects.toThrow('returned no object');
+    await expect(reader.getPackage(PACKAGE_ID)).rejects.toThrow('returned no object');
+  });
+});
+
+describe('Sui publish transaction pruned from the gRPC endpoint', () => {
+  let historyRequests: number;
+
+  function checkAnchor(historyUrl?: string) {
+    const reader = createSuiGrpcReader(ENDPOINT, {
+      network: 'testnet',
+      ...(historyUrl === undefined ? {} : { historyUrl }),
+    });
+    return suiAdapter.checkAnchor(TESTNET_ID, { reader });
+  }
+
+  beforeEach(async () => {
+    await resetChain();
+    publishRead = 'not-found';
+    historyRead = buildImmutablePublishTx(OTHER_ID);
+    historyRequests = 0;
+    vi.stubGlobal('fetch', (url: string | URL, init: { readonly body: string | Uint8Array }) => {
+      const { body } = init;
+      if (typeof body !== 'string') return grpcServer(url, { body });
+      expect(url).toBe(HISTORY_URL);
+      historyRequests += 1;
+      return historyServer({ body });
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('verifies the anchor with the transaction from the history endpoint', async () => {
+    expect((await checkAnchor(HISTORY_URL)).status).toBe('verified');
+  });
+
+  it('refuses the package when the transaction from the history endpoint keeps the UpgradeCap', async () => {
+    const { tx, cap } = publishOnly();
+    tx.transferObjects([cap], OTHER_ID);
+    publishBytes = await buildTransactionBytes(tx);
+    historyRead = tx;
+
+    expect(await checkAnchor(HISTORY_URL)).toEqual({
+      status: 'unsupported',
+      reason: 'not-immutable',
+    });
+  });
+
+  it('does not ask the history endpoint when the gRPC endpoint has the transaction', async () => {
+    await publishWith(buildImmutablePublishTx(OTHER_ID));
+
+    expect((await checkAnchor(HISTORY_URL)).status).toBe('verified');
+    expect(historyRequests).toBe(0);
+  });
+
+  it.each<[string, string | undefined, () => HistoryRead, string]>([
+    ['there is no history endpoint', undefined, () => 'not-found', 'could not be read'],
+    ['the history endpoint does not have it', HISTORY_URL, () => 'not-found', 'does not have'],
+    ['the history endpoint fails', HISTORY_URL, () => 'http-503', 'HTTP 503'],
+    [
+      'the history endpoint is unreachable',
+      HISTORY_URL,
+      () => 'unreachable',
+      'No answer from https://history.example.test',
+    ],
+    [
+      'the history endpoint returns another transaction',
+      HISTORY_URL,
+      () => publishOnly().tx,
+      'another transaction',
+    ],
+  ])('leaves the anchor unchecked and says why when %s', async (_case, url, read, reason) => {
+    historyRead = read();
+
+    const check = await checkAnchor(url);
+
+    expect(check).toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
+    const { message } = (check as { cause: Error }).cause;
+    expect(message).toContain(TransactionDataBuilder.getDigestFromBytes(publishBytes));
+    expect(message).toContain(reason);
   });
 });

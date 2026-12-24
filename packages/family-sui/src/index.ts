@@ -223,8 +223,8 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
         },
       });
       return { status: 'verified', anchor: verified };
-    } catch {
-      return { status: 'unchecked', reason: 'reader-failed' };
+    } catch (cause: unknown) {
+      return { status: 'unchecked', reason: 'reader-failed', cause };
     }
   },
 

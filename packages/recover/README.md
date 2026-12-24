@@ -13,6 +13,19 @@ zkpay-recover deploy-anchors <id> --rpc <url> --key <source> [--json]
 zkpay-recover sweep <id> --rpc <url> [--key <source>] [--sender <addr>] [--asset <caip19|symbol>]... [--yes] [--print-unsigned] [--json]
 ```
 
+`--rpc` takes an `http://` or `https://` URL without a username or password, and so does `--history-rpc`.
+
+## Sui endpoints
+
+Pass a gRPC fullnode as `--rpc`, for example `https://fullnode.mainnet.sui.io:443`. It serves every command. A Sui GraphQL URL works for `address` and `balances`, but `sweep` needs gRPC.
+
+The anchor check reads the transaction that published the package, because it is the only proof that nobody can upgrade that package. Fullnodes prune old transactions, public ones after about two weeks. When your fullnode cannot return it, for example because it pruned it, the CLI asks a Sui GraphQL endpoint that keeps history:
+
+- `--history-rpc <graphql-url>` picks the endpoint.
+- Without it, the CLI uses the public GraphQL URL of the network, `https://graphql.mainnet.sui.io/graphql` or `https://graphql.testnet.sui.io/graphql`.
+
+The CLI hashes the transaction it gets back and compares it with the digest from your `--rpc` fullnode, so the history endpoint cannot fake a result. It sees your IP address and which publish transaction you asked for, but not the payment ID. If neither endpoint returns the transaction, the anchor stays unverified, nothing is sent, and the error names what each endpoint answered.
+
 ## Key Sources & Formats
 
 Private keys are **never** accepted in command-line arguments. Pass one of:
