@@ -15,6 +15,8 @@ import {
   computeWebhookDigest,
   recoverWebhookSigner,
   verifyWebhook,
+  type VerifiedWebhook,
+  type VerifyWebhookExpectedTerms,
 } from './webhooks.js';
 
 const SECP256K1_N =
@@ -557,6 +559,45 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       ),
       'terms_mismatch',
     );
+  });
+
+  describe('expected terms', () => {
+    const verifyWith = (expected: VerifyWebhookExpectedTerms): Promise<VerifiedWebhook> =>
+      verifyWebhook(
+        GOLDEN_BODY,
+        {
+          'webhook-id': GOLDEN_EVENT_ID,
+          'webhook-timestamp': String(GOLDEN_TIMESTAMP),
+          'webhook-signature': GOLDEN_SIG_HEADER,
+        },
+        {
+          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          pinnedDestinations: { eip155: PINNED_DEST_11 },
+          signers: [ANVIL0_ADDR],
+          nowSeconds: GOLDEN_TIMESTAMP,
+          expected,
+        },
+      );
+
+    it('refuses a decimal amount without the asset it is in', async () => {
+      await expect(verifyWith({ amount: '100.00' })).rejects.toThrow('needs expected.asset');
+    });
+
+    it('takes the same words as createPayment', async () => {
+      const { webhookId } = await verifyWith({ network: 'base', asset: 'USDC', amount: '100.00' });
+      expect(webhookId).toBe(GOLDEN_EVENT_ID);
+    });
+
+    it.each<[string, VerifyWebhookExpectedTerms]>([
+      ['network', { network: 'base-sepolia' }],
+      ['asset', { asset: 'USDT' }],
+      ['native coin', { asset: 'ETH' }],
+      ['amount', { asset: 'USDC', amount: '100.01' }],
+      ['atomic amount', { amount: 100n }],
+      ['amount the asset cannot hold', { asset: 'USDC', amount: '100.00000001' }],
+    ])('refuses another %s', async (_label, expected) => {
+      await expect(verifyWith(expected)).rejects.toMatchObject({ code: 'terms_mismatch' });
+    });
   });
 
   it('verifies non-payment events (webhook.ping) via expectedMerchantId and rejects mismatch', async () => {

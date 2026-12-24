@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NETWORKS, type Snapshot } from '@zkpay/registry';
+import type { Snapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import {
   ZkpayApiError,
@@ -71,13 +71,13 @@ describe('SDK-11 OpenAPI 3.1.0 generated types & live API contract test', () => 
         apiKey: liveApiKey,
         baseUrl: apiBaseUrl,
         orderSecret: 'contract-test-order-secret-minimum-32-bytes!',
-        destinations: { eip155: evmDestination },
+        destinations: { evm: evmDestination },
         snapshot,
       });
 
       // 1. Register a live Base Mainnet USDC payment
       const created = await liveSdk.createPayment({
-        network: NETWORKS.BASE,
+        network: 'base',
         asset: 'USDC',
         amount: '12.50',
         orderId: `CONTRACT-${String(Date.now())}`,
@@ -98,12 +98,12 @@ describe('SDK-11 OpenAPI 3.1.0 generated types & live API contract test', () => 
       expect(listed.data.some((p) => p.digest === created.payment.digest)).toBe(true);
 
       // 4. Create a multi-payment order against real /v2/orders
-      const order = await liveSdk.createOrder({
+      const { order } = await liveSdk.createOrder({
         orderId: `CONTRACT-ORD-${String(Date.now())}`,
         label: 'SDK-11 Contract Order',
         options: [
-          { network: NETWORKS.BASE, asset: 'USDC', amount: '5.00' },
-          { network: NETWORKS.ETHEREUM, asset: 'USDC', amount: '5.00' },
+          { network: 'base', asset: 'USDC', amount: '5.00' },
+          { network: 'ethereum', asset: 'USDC', amount: '5.00' },
         ],
       });
       expect(order.handle).toMatch(/^[0-9A-HJKMNP-TV-Z]{12}$/);
@@ -115,12 +115,12 @@ describe('SDK-11 OpenAPI 3.1.0 generated types & live API contract test', () => 
       const testSdk = createZkpay({
         apiKey: testApiKey,
         baseUrl: apiBaseUrl,
-        destinations: { eip155: evmDestination },
+        destinations: { evm: evmDestination },
         snapshot,
       });
       try {
         await testSdk.createPayment({
-          network: NETWORKS.BASE,
+          network: 'base',
           asset: 'USDC',
           amount: '1.00',
         });

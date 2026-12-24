@@ -18,7 +18,7 @@ Every programmatic error thrown by `@zkpay/*` extends `ZkpayError` with a stable
 
 ## Destination Refusal Codes (`D-111`, `API-04`, `SDK-02`)
 
-`FamilyAdapter.checkDestination` returns `{ status: 'refused', code }` using the canonical strings exported in `DESTINATION_REFUSAL_CODES` so the create tool, the backend API (`POST /v2/destinations/validate` and `POST /v2/payments`), and `@zkpay/sdk` report the exact same code:
+`FamilyAdapter.checkDestination` returns `{ status: 'refused', code }` using the canonical strings exported in `DESTINATION_REFUSAL_CODES` so the create tool, the backend API (`POST /v2/auth/actions` and `POST /v2/payments`), and `@zkpay/sdk` report the exact same code:
 
 | Family | Refusal `code` | Meaning |
 | --- | --- | --- |

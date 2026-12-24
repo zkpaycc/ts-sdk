@@ -89,8 +89,7 @@ export interface Deposit<E extends Record<string, unknown> = DepositExtras> {
 
 export type PaymentRequest =
   | { readonly kind: 'uri'; readonly uri: string; readonly address: string }
-  | { readonly kind: 'address'; readonly address: string; readonly note?: string }
-  | { readonly kind: 'server'; readonly endpointPath: string; readonly address: string };
+  | { readonly kind: 'address'; readonly address: string; readonly note?: string };
 
 export interface AssetRef {
   /** CAIP-19 asset identifier or documented zkpay spelling (`ID-07`). */

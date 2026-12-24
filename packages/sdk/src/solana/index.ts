@@ -14,7 +14,6 @@ import {
   DESTINATION_REFUSAL_CODES,
   FAMILY_CODES,
   digest,
-  encodeId,
   toCaip19,
 } from '@zkpay/core';
 import { assertVerifiedAnchorForId, issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
@@ -227,7 +226,6 @@ export function verifyUpgradeableProgramAccounts(
 }
 
 export interface SolanaPaymentRequestOptions {
-  readonly mode?: 'server' | 'address' | 'uri';
   readonly ataExists?: boolean;
   readonly walletSupportsOffCurveTransferRequest?: boolean;
   readonly displayAmount?: string;
@@ -236,47 +234,30 @@ export interface SolanaPaymentRequestOptions {
 const NATIVE_RENT_NOTE =
   'When empty, a Solana deposit needs at least the 0-byte rent minimum (about 0.00033 SOL) to receive native SOL.';
 
+/** Gives a Solana Pay URI only when both options say the wallet can pay it, and an address otherwise. */
 export function buildSolanaPaymentRequest(
   id: DecodedId,
   deposit: Deposit,
-  options?: SolanaPaymentRequestOptions,
+  options: SolanaPaymentRequestOptions = {},
 ): PaymentRequest {
-  const opts = options ?? {};
-  const idDigest = digest(id.payload);
-  const idText = encodeId(id.payload);
-  const isNative = id.terms.asset === undefined;
+  const { address } = deposit;
+  const assetTerm = id.terms.asset;
 
-  if (opts.mode === 'uri') {
-    if (opts.ataExists === true && opts.walletSupportsOffCurveTransferRequest === true) {
-      const params = new URLSearchParams();
-      if (opts.displayAmount !== undefined && opts.displayAmount.length > 0) {
-        params.set('amount', opts.displayAmount);
-      }
-      if (id.terms.asset !== undefined) {
-        const decoded = decodeSolanaAssetTerm(id.terms.asset);
-        params.set('spl-token', decoded.mint);
-      }
-      params.set('reference', formatSolanaAddress(idDigest));
-      const qs = params.toString();
-      return {
-        kind: 'uri',
-        uri: qs.length > 0 ? `solana:${deposit.address}?${qs}` : `solana:${deposit.address}`,
-        address: deposit.address,
-      };
-    }
+  if (options.ataExists !== true || options.walletSupportsOffCurveTransferRequest !== true) {
+    return assetTerm === undefined
+      ? { kind: 'address', address, note: NATIVE_RENT_NOTE }
+      : { kind: 'address', address };
   }
 
-  if (opts.mode === 'address') {
-    return isNative
-      ? { kind: 'address', address: deposit.address, note: NATIVE_RENT_NOTE }
-      : { kind: 'address', address: deposit.address };
+  const params = new URLSearchParams();
+  if (options.displayAmount !== undefined && options.displayAmount.length > 0) {
+    params.set('amount', options.displayAmount);
   }
-
-  return {
-    kind: 'server',
-    endpointPath: `/api/solana/tx/${idText}`,
-    address: deposit.address,
-  };
+  if (assetTerm !== undefined) {
+    params.set('spl-token', decodeSolanaAssetTerm(assetTerm).mint);
+  }
+  params.set('reference', formatSolanaAddress(digest(id.payload)));
+  return { kind: 'uri', uri: `solana:${address}?${params.toString()}`, address };
 }
 
 /**

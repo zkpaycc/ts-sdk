@@ -17,7 +17,6 @@ const TON_RAW_ADDR_RE = /^-?[0-9]+:[0-9a-fA-F]{64}$/;
 const NEAR_UNIVERSAL_RE = /^0u[0-9a-f]{40}$/;
 const PAYMENT_REF_SHAPE_RE = /^[0-9A-Za-z]{5}[- ]?[0-9A-Za-z]{5}$/;
 const ORDER_HANDLE_PATH_RE = /^\/o\/([A-Za-z0-9_-]{3,128})\/?$/;
-const SOLANA_TX_REQUEST_PATH_RE = /^\/api\/solana\/tx\/([^/]+)\/?$/;
 
 function decodeSingleIdCandidate(rawId: string, from: 'text' | 'url'): ParseResult {
   const cleaned = rawId.replace(/[ \t\r\n]+/g, '');
@@ -65,11 +64,10 @@ function safeDecodeUriComponent(raw: string): string | null {
 }
 
 function tryParseUrl(trimmed: string): ParseResult | null {
-  const normalized = /^solana:(https?:\/\/)/i.test(trimmed) ? trimmed.slice('solana:'.length) : trimmed;
-  if (!/^https?:\/\//i.test(normalized)) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
   let url: URL;
   try {
-    url = new URL(normalized);
+    url = new URL(trimmed);
   } catch {
     return null;
   }
@@ -86,7 +84,7 @@ function tryParseUrl(trimmed: string): ParseResult | null {
   const hashPath = hash.startsWith('#/') ? hash.slice(1) : null;
   const route = hashPath ?? pathname;
 
-  const singleMatch = /^\/(?:[pPxX])\/([^/]+)\/?$/.exec(route) ?? SOLANA_TX_REQUEST_PATH_RE.exec(route);
+  const singleMatch = /^\/(?:[pPxX])\/([^/]+)\/?$/.exec(route);
   if (singleMatch !== null && singleMatch[1] !== undefined) {
     const decodedSegment = safeDecodeUriComponent(singleMatch[1]);
     if (decodedSegment === null) return { kind: 'unknown' };

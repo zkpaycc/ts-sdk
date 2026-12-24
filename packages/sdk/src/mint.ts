@@ -46,7 +46,9 @@ import {
   parseAmount,
   type AmountInput,
 } from './amounts.js';
+import { bytesEqual, hexToBytes } from './bytes.js';
 import { SdkConfigError } from './errors.js';
+import { resolveNetwork, type NetworkInput } from './networks.js';
 
 export const DEFAULT_CHECKOUT_ORIGIN = 'https://pay.zkpay.cc' as const;
 
@@ -76,36 +78,25 @@ export interface ResolvedAssetTerm {
 }
 
 export interface MintParams {
-  /** CAIP-2 network identifier (e.g. `NETWORKS.BASE` = `'eip155:8453'`). */
-  readonly network: string;
+  /** A name such as `'base'` or `'solana'`, or a CAIP-2 id. */
+  readonly network: NetworkInput;
   /**
-   * Asset to request:
-   * - omitted / `undefined`: native coin of `network`
-   * - official symbol (e.g. `'USDC'`, `'USDT'`) or official CAIP-19 string
-   * - permissionless custom token (`{ caip19, decimals? }` or `{ address, decimals?, standard? }`, `D-174`)
+   * What the customer pays with: `'USDC'`, `'USDT'`, a CAIP-19 id, or `{ address, decimals }` for a
+   * token zkpay does not list. Leave it out for the network's own coin.
    */
   readonly asset?: AssetInput;
-  /** Requested amount: exact decimal string in asset units or atomic `bigint`. Omitted = open amount. */
+  /** `'25.00'`, or a `bigint` in the asset's smallest unit. Leave it out to accept any amount. */
   readonly amount?: AmountInput;
-  /** Optional quote expiry (`Date` or Unix epoch seconds). */
+  /** When the price stops being valid, as a `Date` or Unix seconds. */
   readonly quoteExpiry?: Date | number;
-  /** Optional order ID; when `orderSecret` is also supplied, derives deterministic HMAC nonce. */
+  /** Your order number. With `orderSecret` set, the same order always gives the same payment id. */
   readonly orderId?: string;
-  /** Optional custom RPC URL(s) (used by `createPayment` / `createOrder` for `checkDestination`). */
-  readonly rpc?: string | readonly string[];
-  /** Optional advanced `FamilyReader` override (takes precedence over `rpc`). */
-  readonly reader?: unknown;
 }
 
 export interface MintContext {
-  /**
-   * Public payout destination address for this payment's family.
-   * Should be a dedicated fund-receiving wallet (e.g. cold wallet or multisig), separate from
-   * any operational dashboard sign-in wallet (`D-175`). Note: exchange deposit addresses are
-   * supported on account-based families only when no destination tag/memo is required (`D-154`).
-   */
+  /** The wallet that receives the money, on the payment's network. */
   readonly destination: string | Uint8Array;
-  /** Optional >= 32-byte secret for deterministic HMAC order nonces (`orderNonce`); never sent to zkpay. */
+  /** Optional >= 32-byte secret for deterministic HMAC order nonces; never sent to zkpay. */
   readonly orderSecret?: Uint8Array | string;
   /** Optional registry snapshot override (defaults to bundled hash-pinned `@zkpay/registry` snapshot). */
   readonly snapshot?: Snapshot;
@@ -130,27 +121,6 @@ export interface MintedId {
 const TEXT_ENCODER = new TextEncoder();
 const CLOSED_SCHEME_STATUSES = new Set(['issuance-closed', 'recovery-only']);
 const SDK_UPGRADE_GUIDANCE = 'Update @zkpay/sdk to the latest version.';
-
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
-  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
-    throw new SdkConfigError(`Invalid hex value: "${hex}"`);
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
-}
 
 function parseSchemeSlug(slug: string): { readonly family: string; readonly version: number } | null {
   const match = /^([a-z0-9-]+)\/([0-9]+)$/.exec(slug);
@@ -274,6 +244,13 @@ export function anchorFromRegistry(
   });
 }
 
+function openNetworkNames(snapshot: Snapshot): readonly string[] {
+  const open = new Set(
+    snapshot.schemeDeployments.filter((dep) => dep.status === 'active').map((dep) => dep.caip2),
+  );
+  return snapshot.networks.filter((net) => open.has(net.caip2)).map((net) => net.name);
+}
+
 function resolveNewestActiveScheme(
   snapshot: Snapshot,
   caip2: string,
@@ -315,6 +292,7 @@ function resolveNewestActiveScheme(
   matching.sort((a, b) => b.parsed.version - a.parsed.version);
   const newest = matching[0];
   if (newest === undefined) {
+    const networkName = snapshot.networks.find((net) => net.caip2 === caip2)?.name ?? caip2;
     const hasClosed = snapshot.schemeDeployments.some((dep) => {
       if (dep.caip2 !== caip2 || !CLOSED_SCHEME_STATUSES.has(dep.status)) {
         return false;
@@ -329,7 +307,7 @@ function resolveNewestActiveScheme(
       );
     }
     throw new UnsupportedAnchorError(
-      `No active ${family} scheme deployment for "${caip2}" in registry snapshot`,
+      `This version of @zkpay/sdk cannot create payments on ${networkName} yet. Networks that are open: ${openNetworkNames(snapshot).join(', ')}`,
       'not-deployed',
     );
   }
@@ -517,10 +495,7 @@ function encodeQuoteExpirySeconds(expiry: Date | number): Uint8Array {
 export async function mintId(params: MintParams, context: MintContext): Promise<MintedId> {
   const snapshot = context.snapshot ?? getSnapshot();
   const registry = createRegistryClient(snapshot);
-  const net = registry.getNetwork(params.network);
-  if (net === undefined) {
-    throw new SdkConfigError(`Unknown network "${params.network}" in registry snapshot`);
-  }
+  const net = resolveNetwork(registry, params.network);
 
   const adapterList = context.adapters ?? DEFAULT_LAUNCH_ADAPTERS;
   const adapterSet: AdapterSet = createAdapterSet(adapterList);

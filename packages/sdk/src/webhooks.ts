@@ -10,8 +10,22 @@ import {
   toCaip2,
   type DecodedId,
 } from '@zkpay/core';
-import { SUI_NETWORK_REF_MAP, listWebhookSigners } from '@zkpay/registry';
-import { WebhookVerificationError, type WebhookVerificationErrorCode } from './errors.js';
+import {
+  SUI_NETWORK_REF_MAP,
+  createRegistryClient,
+  getSnapshot,
+  listWebhookSigners,
+  type Asset,
+  type Snapshot,
+} from '@zkpay/registry';
+import { parseAmount, type AmountInput } from './amounts.js';
+import { bytesEqual, bytesToHex, hexToBytes } from './bytes.js';
+import {
+  AmountError,
+  SdkConfigError,
+  WebhookVerificationError,
+  type WebhookVerificationErrorCode } from './errors.js';
+import { toNetworkId, type NetworkInput } from './networks.js';
 
 export { WebhookVerificationError, type WebhookVerificationErrorCode };
 
@@ -60,23 +74,6 @@ function concatBytes(...parts: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  let out = '';
-  for (const b of bytes) {
-    out += b.toString(16).padStart(2, '0');
-  }
-  return out;
-}
-
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
 function encodeUint256Be(value: bigint): Uint8Array {
   const out = new Uint8Array(32);
   let v = value;
@@ -85,15 +82,6 @@ function encodeUint256Be(value: bigint): Uint8Array {
     v >>= 8n;
   }
   return out;
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
 }
 
 function normalizeEvmAddressLower(addr: string): string {
@@ -209,9 +197,12 @@ export interface WebhookEvent {
   };
 }
 
+/** What your order asked for. A term you leave out is not checked. */
 export interface VerifyWebhookExpectedTerms {
-  readonly amount?: bigint;
-  readonly network?: string;
+  /** A decimal string needs `asset` too, because its value depends on the asset. */
+  readonly amount?: AmountInput;
+  readonly network?: NetworkInput;
+  /** A symbol such as `'USDC'`, or a CAIP-19 id. */
   readonly asset?: string;
 }
 
@@ -232,6 +223,8 @@ export interface VerifyWebhookOptions {
   readonly signers?: readonly string[];
   /** Optional environment filter when reading signers from `@zkpay/registry` (defaults to `'production'`). */
   readonly environment?: string;
+  /** The registry snapshot that names assets, for local chains. Defaults to the bundled one. */
+  readonly snapshot?: Snapshot;
   /** Maximum clock skew in seconds (default `300`). */
   readonly maxAgeSeconds?: number;
   /** Override current Unix epoch seconds (for deterministic tests). */
@@ -307,6 +300,58 @@ function matchesPinnedDestination(
     return bytesEqual(entry, destBytes);
   }
   return entry.some((candidate) => bytesEqual(candidate, destBytes));
+}
+
+function assertExpectedTerms(
+  expected: VerifyWebhookExpectedTerms,
+  payment: WebhookPaymentPayload,
+  snapshot: Snapshot,
+): void {
+  if (typeof expected.amount === 'string' && expected.asset === undefined) {
+    throw new SdkConfigError('expected.amount as a decimal string needs expected.asset');
+  }
+  const listed = createRegistryClient(snapshot).getAsset(payment.asset);
+  if (expected.network !== undefined && payment.network !== toNetworkId(expected.network)) {
+    throw new WebhookVerificationError(
+      'terms_mismatch',
+      `Expected network "${expected.network}" disagrees with "${payment.network}"`,
+    );
+  }
+  if (expected.asset !== undefined && !isAsset(payment, listed, expected.asset)) {
+    throw new WebhookVerificationError(
+      'terms_mismatch',
+      `Expected asset "${expected.asset}" disagrees with "${payment.asset}"`,
+    );
+  }
+  if (expected.amount !== undefined) {
+    if (payment.amount !== atomicText(expected.amount, listed?.decimals)) {
+      throw new WebhookVerificationError(
+        'terms_mismatch',
+        `Expected amount ${String(expected.amount)} disagrees with "${String(payment.amount)}"`,
+      );
+    }
+  }
+}
+
+/** `undefined` when no payment in this asset can have the amount. */
+function atomicText(amount: AmountInput, decimals: number | undefined): string | undefined {
+  try {
+    return parseAmount(amount, decimals).toString(10);
+  } catch (err) {
+    if (err instanceof AmountError) return undefined;
+    throw err;
+  }
+}
+
+function isAsset(
+  payment: WebhookPaymentPayload,
+  listed: Asset | undefined,
+  expected: string,
+): boolean {
+  return (
+    listed?.symbol.toUpperCase() === expected.toUpperCase() ||
+    normalizeCaip19(payment.asset) === normalizeCaip19(expected)
+  );
 }
 
 /**
@@ -544,35 +589,7 @@ export async function verifyWebhook(
 
     // Step 7: Optional expected terms check
     if (opts.expected !== undefined) {
-      if (opts.expected.amount !== undefined) {
-        if (decoded.terms.amount !== opts.expected.amount) {
-          throw new WebhookVerificationError(
-            'terms_mismatch',
-            `Expected amount ${opts.expected.amount.toString(10)} disagrees with payment id amount`,
-          );
-        }
-        if (payment.amount !== opts.expected.amount.toString(10)) {
-          throw new WebhookVerificationError(
-            'terms_mismatch',
-            `Expected amount ${opts.expected.amount.toString(10)} disagrees with body payment.amount`,
-          );
-        }
-      }
-      if (opts.expected.network !== undefined && payment.network !== opts.expected.network) {
-        throw new WebhookVerificationError(
-          'terms_mismatch',
-          `Expected network "${opts.expected.network}" disagrees with "${payment.network}"`,
-        );
-      }
-      if (
-        opts.expected.asset !== undefined &&
-        normalizeCaip19(payment.asset) !== normalizeCaip19(opts.expected.asset)
-      ) {
-        throw new WebhookVerificationError(
-          'terms_mismatch',
-          `Expected asset "${opts.expected.asset}" disagrees with "${payment.asset}"`,
-        );
-      }
+      assertExpectedTerms(opts.expected, payment, opts.snapshot ?? getSnapshot());
     }
 
     return {

@@ -19,6 +19,7 @@ import {
   encodeId,
   type AssetRef,
   type DecodedId,
+  type Deposit,
   type SolanaAccountInfo,
   type SolanaReader,
   type Term,
@@ -648,54 +649,44 @@ describe('@zkpay/sdk/solana checkAnchor, checkDestination, paymentRequest, readB
     ).toEqual({ status: 'refused', code: DESTINATION_REFUSAL_CODES.solana.programOwned });
   });
 
-  it('builds server default, address fallback (with native rent note), and gated uri payment requests', async () => {
+  it('asks for a plain transfer, and gives a uri only when the wallet can pay it', async () => {
     const reader = makeFixtureReader();
+    const deriveVerified = async (id: DecodedId): Promise<Deposit> => {
+      const check = await solanaAdapter.checkAnchor(id, { reader });
+      if (check.status !== 'verified') throw new Error(`anchor ${check.status}`);
+      return await solanaAdapter.deriveDeposit(id, check.anchor);
+    };
+
     const nativeId = makeSolanaId({ amount: 1_000_000n });
-    const check = await solanaAdapter.checkAnchor(nativeId, { reader });
-    expect(check.status).toBe('verified');
-    if (check.status !== 'verified') return;
-
-    const deposit = await solanaAdapter.deriveDeposit(nativeId, check.anchor);
-    const idText = encodeId(nativeId.payload);
-
-    expect(solanaAdapter.paymentRequest(nativeId, deposit)).toEqual({
-      kind: 'server',
-      endpointPath: `/api/solana/tx/${idText}`,
-      address: deposit.address,
+    const nativeDeposit = await deriveVerified(nativeId);
+    expect(solanaAdapter.paymentRequest(nativeId, nativeDeposit)).toEqual({
+      kind: 'address',
+      address: nativeDeposit.address,
+      note: expect.stringContaining('rent minimum') as string,
     });
 
-    // Address fallback for native SOL carries the 0-byte rent note
-    const nativeAddrReq = buildSolanaPaymentRequest(nativeId, deposit, { mode: 'address' });
-    expect(nativeAddrReq.kind).toBe('address');
-    if (nativeAddrReq.kind === 'address') {
-      expect(nativeAddrReq.address).toBe(deposit.address);
-      expect(nativeAddrReq.note).toContain('rent minimum');
-    }
-
-    // Token payment request in uri mode stays server unless BOTH WAL-05 flags are true
     const tokenId = makeSolanaId({ assetTerm: encodeSolanaAssetTerm('token', USDC_MINT) });
-    const tokCheck = await solanaAdapter.checkAnchor(tokenId, { reader });
-    expect(tokCheck.status).toBe('verified');
-    if (tokCheck.status !== 'verified') return;
-    const tokDeposit = await solanaAdapter.deriveDeposit(tokenId, tokCheck.anchor);
-    expect(tokDeposit.extras['mint']).toBe(USDC_MINT);
+    const tokenDeposit = await deriveVerified(tokenId);
+    expect(solanaAdapter.paymentRequest(tokenId, tokenDeposit)).toEqual({
+      kind: 'address',
+      address: tokenDeposit.address,
+    });
+    expect(buildSolanaPaymentRequest(tokenId, tokenDeposit, { ataExists: true }).kind).toBe(
+      'address',
+    );
 
-    expect(
-      buildSolanaPaymentRequest(tokenId, tokDeposit, { mode: 'uri', ataExists: true }).kind,
-    ).toBe('server');
-
-    const uriReq = buildSolanaPaymentRequest(tokenId, tokDeposit, {
-      mode: 'uri',
+    const request = buildSolanaPaymentRequest(tokenId, tokenDeposit, {
       ataExists: true,
       walletSupportsOffCurveTransferRequest: true,
       displayAmount: '12.5',
     });
-    expect(uriReq.kind).toBe('uri');
-    if (uriReq.kind === 'uri') {
-      expect(uriReq.uri).toContain(`solana:${tokDeposit.address}?`);
-      expect(uriReq.uri).toContain(`spl-token=${USDC_MINT}`);
-      expect(uriReq.uri).toContain('amount=12.5');
-    }
+    expect(request).toMatchObject({ kind: 'uri', address: tokenDeposit.address });
+    expect(request).toHaveProperty(
+      'uri',
+      expect.stringMatching(
+        new RegExp(`^solana:${tokenDeposit.address}\\?amount=12.5&spl-token=${USDC_MINT}&reference=`),
+      ),
+    );
   });
 
   it('reads native, 33-byte asset term, and 32-byte mint balances cleanly via ATA derivation', async () => {
