@@ -12,7 +12,7 @@ export default defineConfig(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/*.gen.ts',
-      'packages/family-solana/src/generated/**',
+      'packages/sdk/src/solana/generated/**',
       'spec/**',
     ],
   },
@@ -59,7 +59,7 @@ export default defineConfig(
             {
               name: '@zkpay/core/adapter-internal',
               message:
-                'Only @zkpay/family-* adapters and @zkpay/sdk/src/mint.ts may import @zkpay/core/adapter-internal.',
+                'Only the family adapters and mint.ts in packages/sdk/src may import @zkpay/core/adapter-internal.',
             },
           ],
         },
@@ -69,7 +69,7 @@ export default defineConfig(
   {
     files: [
       'packages/core/src/**/*.ts',
-      'packages/family-*/src/**/*.ts',
+      'packages/sdk/src/{evm,solana,sui}/**/*.ts',
       'packages/sdk/src/mint.ts',
     ],
     rules: {

@@ -225,8 +225,8 @@ export type FamilyReader<F extends FamilyName = FamilyName> = F extends keyof Fa
   : Record<string, unknown>;
 
 /**
- * Contract implemented by every `@zkpay/family-*` package (and any custom/future family adapter
- * without modifying `@zkpay/core`, `D-170`).
+ * Contract implemented by the family adapters in `@zkpay/sdk` and by any custom or future adapter,
+ * without modifying `@zkpay/core` (`D-170`).
  */
 export interface FamilyAdapter<
   F extends FamilyName = FamilyName,

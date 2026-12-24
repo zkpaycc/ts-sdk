@@ -32,6 +32,6 @@ Every programmatic error thrown by `@zkpay/*` extends `ZkpayError` with a stable
 
 ## `VerifiedAnchor` Branding Note
 
-`VerifiedAnchor` uses a module-private TypeScript `unique symbol` brand and a module-private runtime `WeakSet` populated exclusively by `issueVerifiedAnchor` on the `@zkpay/core/adapter-internal` subpath. ESLint restricts `@zkpay/core/adapter-internal` imports to `@zkpay/family-*` packages and `@zkpay/sdk/src/mint.ts`.
+`VerifiedAnchor` uses a module-private TypeScript `unique symbol` brand and a module-private runtime `WeakSet` populated exclusively by `issueVerifiedAnchor` on the `@zkpay/core/adapter-internal` subpath. ESLint restricts `@zkpay/core/adapter-internal` imports to the family adapters and `mint.ts` in `@zkpay/sdk`.
 
 This branding stops accidental omission of anchor verification and prevents passing hand-built plain objects to `deriveDeposit`. **It is an ergonomics and correctness guardrail, not a cryptographic security boundary.**

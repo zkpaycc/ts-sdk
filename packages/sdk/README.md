@@ -1,8 +1,8 @@
 # `@zkpay/sdk`
 
-Single-entrypoint merchant SDK for zkpay v2 (`SDK-09`, `SDK-10`, `D-169`, `D-174`, `D-175`).
+Merchant SDK and chain adapters for zkpay v2 (`SDK-09`, `SDK-10`, `D-169`, `D-174`, `D-175`).
 
-Install one package with zero chain-SDK peer dependencies (`viem`, `@solana/kit`, and `@mysten/sui` are **not** required):
+One package holds everything. Minting, reading deposits and verifying webhooks need no chain library:
 
 ```sh
 pnpm add @zkpay/sdk
@@ -10,9 +10,27 @@ pnpm add @zkpay/sdk
 
 ## Exports
 
-- **`@zkpay/sdk`**: `createZkpay`, `NETWORKS`, `mintId`, `anchorFromRegistry`, `verifyWebhook`, `parseAmount`, `formatAmount`, `API_ERROR_CODES`, and all typed error classes (`ZkpayApiError`, `DestinationMismatchError`, `DestinationRefusedError`, `WebhookVerificationError`, `AmountError`, `SdkConfigError`, `ZkpayError`). Auto-wires the pure-JS roots of `@zkpay/family-evm`, `@zkpay/family-solana`, and `@zkpay/family-sui`.
+- **`@zkpay/sdk`**: `createZkpay`, `NETWORKS`, `mintId`, `anchorFromRegistry`, `verifyWebhook`, `parseAmount`, `formatAmount`, `API_ERROR_CODES`, and all typed error classes (`ZkpayApiError`, `DestinationMismatchError`, `DestinationRefusedError`, `WebhookVerificationError`, `AmountError`, `SdkConfigError`, `ZkpayError`). Uses the EVM, Solana and Sui adapters below by itself.
 - **`@zkpay/sdk/mint`**: transport-free local minting (`mintId`, `anchorFromRegistry`) for browsers, POS, and offline protocol mode with zero HTTP transport code.
 - **`@zkpay/sdk/webhooks`**: standalone zero-`viem` EIP-712 webhook verification (`verifyWebhook`) using only `@noble/hashes`, `@noble/secp256k1`, `@zkpay/core`, and `@zkpay/registry`.
+- **`@zkpay/sdk/testing`**: `signTestEvent` and `createWebhookFixtures` for your own webhook tests.
+
+### Chain adapters
+
+Merchants do not need these directly. Wallets, explorers, sweepers and recovery tools do. An adapter root loads no chain library; the subpaths in the last column do, so install that library next to the SDK to use them.
+
+| Family | Root | Subpaths and the library they need |
+| --- | --- | --- |
+| `eip155/1` | `@zkpay/sdk/evm` | `@zkpay/sdk/evm/sweep` needs `viem` |
+| `solana/1` | `@zkpay/sdk/solana` | `@zkpay/sdk/solana/sweep` needs `@solana/kit` |
+| `sui/1` | `@zkpay/sdk/sui` | `@zkpay/sdk/sui/sweep` and `@zkpay/sdk/sui/grpc` need `@mysten/sui` |
+
+- Each root exports its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), `schemeConstants`, the address and deposit derivation helpers, and a `fetch` reader (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`).
+- Each `./sweep` exports `buildSweep` and `simulateSweep`. A builder never signs. `evm/sweep` also has `buildDeployFactoryTx`, and `sui/sweep` has `buildImmutablePublishTx` and `buildCreateRegistryTx`.
+- `buildSweep` on Solana takes `assetDetails[].tokenAccount` to sweep another token account of the deposit instead of its ATA.
+- `createSuiGrpcReader` takes a `historyUrl`, a Sui GraphQL URL. Fullnodes prune old transactions, and `checkAnchor` needs the one that published the package. The reader checks the answer against the digest from the fullnode, so `historyUrl` does not have to be trusted.
+
+Up to 2.0.1 these adapters were the packages `@zkpay/family-evm`, `@zkpay/family-solana` and `@zkpay/family-sui`. Replace `@zkpay/family-<name>` with `@zkpay/sdk/<name>` in imports; the exports are the same except for the `FAMILY_*_PACKAGE_NAME` constants, which are gone.
 
 ## Security model: decode and verify
 
@@ -82,7 +100,7 @@ const custom = await zkpay.mintId({
 const state = await zkpay.readDeposit(custom.id, { rpc: process.env.BASE_RPC_URL });
 ```
 
-Merchants using custom tokens are responsible for monitoring and sweeping them (via `zkpay-recover`, the Explorer Forward tool, or `@zkpay/family-*/sweep`).
+Merchants using custom tokens are responsible for monitoring and sweeping them (via `zkpay-recover`, the Explorer Forward tool, or the `sweep` subpath of the chain's adapter).
 
 ## Webhook verification & key rotation
 
@@ -102,4 +120,4 @@ Pinned webhook signers ship inside `@zkpay/registry`'s hash-pinned snapshot (`we
 
 ## License
 
-Apache-2.0 (`D-148`).
+Apache-2.0. Generated contract bytes under `src/{evm,solana,sui}/schemes/` stay under the `zkpaycc/contracts` BUSL-1.1 license (`D-148`).

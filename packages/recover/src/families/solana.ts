@@ -27,13 +27,13 @@ import {
   parseSolanaAddress,
   parseSolanaLogLines,
   type DecodedPayoutDeferredLog,
-} from '@zkpay/family-solana';
+} from '@zkpay/sdk/solana';
 import {
   buildSweep as buildSolanaSweep,
   simulateSweep as simulateSolanaSweep,
   type SolanaSweepAssetInput,
   type SolanaUnsignedSweepPayload,
-} from '@zkpay/family-solana/sweep';
+} from '@zkpay/sdk/solana/sweep';
 import type { TokenAssetRef } from '../assets.js';
 import { RECOVER_EXIT_CODES, RecoverCliError, type RecoverExitCode } from '../exit-codes.js';
 import {

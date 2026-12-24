@@ -14,15 +14,15 @@ import {
 import {
   formatEip55Address,
   schemeConstants as evmSchemeConstants,
-} from '@zkpay/family-evm';
+} from './evm/index.js';
 import {
   formatSolanaAddress,
   schemeConstants as solanaSchemeConstants,
-} from '@zkpay/family-solana';
+} from './solana/index.js';
 import {
   formatSuiAddress,
   schemeConstants as suiSchemeConstants,
-} from '@zkpay/family-sui';
+} from './sui/index.js';
 import { getSnapshot, type Snapshot } from '@zkpay/registry';
 import {
   API_ERROR_CODES,
@@ -694,31 +694,30 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
     expect(nonIdemAttempts).toBe(1);
   });
 
-  it('has zero console. calls and zero viem, @solana/kit, @mysten/sui, or ethers in built dist bundles', async () => {
+  it('never logs from a built file', () => {
     const distDir = path.resolve(import.meta.dirname, '../dist');
-    const jsFiles = fs.readdirSync(distDir).filter((f) => f.endsWith('.js'));
-    expect(jsFiles.length).toBeGreaterThan(0);
+    const jsFiles = fs
+      .readdirSync(distDir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.js'));
+    expect(jsFiles).toContain(path.join('evm', 'sweep.js'));
 
     for (const file of jsFiles) {
-      const content = fs.readFileSync(path.join(distDir, file), 'utf8');
-      expect(content).not.toMatch(/\bconsole\./);
-      for (const forbidden of ['viem', '@solana/kit', '@mysten/sui', 'ethers']) {
-        expect(content).not.toContain(`'${forbidden}'`);
-        expect(content).not.toContain(`"${forbidden}"`);
-      }
+      expect(fs.readFileSync(path.join(distDir, file), 'utf8')).not.toMatch(/\bconsole\./);
     }
+  });
 
-    // Verify @zkpay/sdk/mint pulls zero HTTP transport code
-    const mintBundle = await esbuild({
-      entryPoints: [path.join(distDir, 'mint.js')],
+  it('keeps @zkpay/sdk/mint free of HTTP transport code', async () => {
+    const bundle = await esbuild({
+      entryPoints: [path.join(import.meta.dirname, 'mint.ts')],
       bundle: true,
       format: 'esm',
       platform: 'neutral',
       metafile: true,
       write: false,
     });
-    const mintInputs = Object.keys(mintBundle.metafile.inputs);
-    expect(mintInputs.some((p) => p.includes('api/client'))).toBe(false);
+    const inputs = Object.keys(bundle.metafile.inputs);
+    expect(inputs.some((file) => file.endsWith('src/mint.ts'))).toBe(true);
+    expect(inputs.some((file) => file.includes('src/api/'))).toBe(false);
   });
 
   it('D-180 scheme rotation: exposes scheme_issuance_closed, surfaces SDK-upgrade API errors, and rejects closed schemes locally', async () => {

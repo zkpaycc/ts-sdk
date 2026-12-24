@@ -7,13 +7,13 @@ import type {
   SweepAssetSummary,
   VerifiedAnchor,
 } from '@zkpay/core';
-import { suiAdapter } from '@zkpay/family-sui';
-import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
+import { suiAdapter } from '@zkpay/sdk/sui';
+import { createSuiGrpcReader } from '@zkpay/sdk/sui/grpc';
 import {
   buildSweep as buildSuiSweep,
   simulateSweep as simulateSuiSweep,
   type SuiUnsignedSweepPayload,
-} from '@zkpay/family-sui/sweep';
+} from '@zkpay/sdk/sui/sweep';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { formatRpcSuggestions, isSuiGraphqlUrl } from '../assets.js';
 import { RECOVER_EXIT_CODES, RecoverCliError } from '../exit-codes.js';

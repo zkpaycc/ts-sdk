@@ -11,17 +11,14 @@ const HEAVY_CHAIN_SDKS = new Set([
   '@mysten/sui',
 ]);
 
-const FORBIDDEN_IN_SDK = new Set([
-  'viem',
-  '@solana/kit',
-  '@solana-program/system',
-  '@solana-program/token',
-  '@solana-program/token-2022',
-  '@mysten/sui',
-  'ethers',
+const CHAIN_LIBRARY_EXPORTS = new Set([
+  './evm/sweep',
+  './solana/sweep',
+  './sui/sweep',
+  './sui/grpc',
 ]);
 
-const LAUNCH_FAMILY_ROOTS = ['family-evm', 'family-solana', 'family-sui'] as const;
+const IMPORT_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g;
 
 export interface PackageJsonLike {
   readonly name?: string;
@@ -125,7 +122,6 @@ export function validatePackageJson(
   checkExportsNoCjs(pkg.exports, label, errors);
 
   const isRecoverCli = options.folderName === 'recover';
-  const isSdk = options.folderName === 'sdk';
 
   if (pkg.dependencies !== undefined) {
     for (const [dep, spec] of Object.entries(pkg.dependencies)) {
@@ -133,9 +129,6 @@ export function validatePackageJson(
         errors.push(
           `${label}: heavy chain library "${dep}" must be an optional peerDependency, not a dependency (D-169/D-174)`,
         );
-      }
-      if (isSdk && FORBIDDEN_IN_SDK.has(dep)) {
-        errors.push(`${label}: "${dep}" is forbidden in @zkpay/sdk (D-169/D-174)`);
       }
       if (!isRecoverCli && !spec.startsWith('^') && !spec.startsWith('workspace:^')) {
         errors.push(
@@ -147,9 +140,6 @@ export function validatePackageJson(
 
   if (pkg.peerDependencies !== undefined) {
     for (const [dep, spec] of Object.entries(pkg.peerDependencies)) {
-      if (isSdk && FORBIDDEN_IN_SDK.has(dep)) {
-        errors.push(`${label}: "${dep}" is forbidden in @zkpay/sdk peerDependencies (D-169/D-174)`);
-      }
       if (!spec.startsWith('^')) {
         errors.push(`${label}: peerDependency "${dep}" must use a "^" range (got "${spec}")`);
       }
@@ -162,40 +152,52 @@ export function validatePackageJson(
   return errors;
 }
 
-export function checkBundleIsolation(rootDir: string): string[] {
-  const errors: string[] = [];
+function packageNameOf(specifier: string): string {
+  return specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/');
+}
 
-  // Launch family roots must never import heavy chain libraries or sweep/grpc subpaths
-  for (const fam of LAUNCH_FAMILY_ROOTS) {
-    const rootBundle = path.join(rootDir, 'packages', fam, 'dist', 'index.js');
-    if (!fs.existsSync(rootBundle)) {
-      continue;
-    }
-    const content = fs.readFileSync(rootBundle, 'utf8');
-    for (const forbidden of ['viem', '@solana/kit', '@mysten/sui', './sweep', './grpc']) {
-      if (content.includes(`'${forbidden}'`) || content.includes(`"${forbidden}"`)) {
-        errors.push(`packages/${fam}/dist/index.js leaks forbidden import "${forbidden}"`);
-      }
-    }
+function collectReachableFiles(entry: string, seen = new Map<string, readonly string[]>()): Map<string, readonly string[]> {
+  if (seen.has(entry)) {
+    return seen;
+  }
+  const code = fs.readFileSync(entry, 'utf8');
+  const specifiers = [...code.matchAll(IMPORT_SPECIFIER)].map((match) => match[1] ?? '');
+  seen.set(entry, specifiers);
+  for (const specifier of specifiers.filter((s) => s.startsWith('.'))) {
+    collectReachableFiles(path.resolve(path.dirname(entry), specifier), seen);
+  }
+  return seen;
+}
+
+/** Only the exports in `CHAIN_LIBRARY_EXPORTS` may load a chain library, directly or through a shared chunk. */
+export function checkBundleIsolation(sdkDir: string): string[] {
+  const pkg = JSON.parse(fs.readFileSync(path.join(sdkDir, 'package.json'), 'utf8')) as {
+    readonly exports: Readonly<Record<string, { readonly default: string }>>;
+  };
+  const entries = Object.entries(pkg.exports).map(([name, target]) => ({
+    name,
+    file: path.join(sdkDir, target.default),
+  }));
+  const notBuilt = entries.filter(({ file }) => !fs.existsSync(file));
+  if (notBuilt.length > 0) {
+    return notBuilt.map(({ name }) => `packages/sdk: export "${name}" is not built`);
   }
 
-  // @zkpay/sdk bundles must never reference viem, @solana/kit, @mysten/sui, or ethers
-  const sdkDistDir = path.join(rootDir, 'packages', 'sdk', 'dist');
-  if (fs.existsSync(sdkDistDir)) {
-    for (const entry of fs.readdirSync(sdkDistDir)) {
-      if (!entry.endsWith('.js')) {
-        continue;
-      }
-      const content = fs.readFileSync(path.join(sdkDistDir, entry), 'utf8');
-      for (const forbidden of ['viem', '@solana/kit', '@mysten/sui', 'ethers']) {
-        if (content.includes(`'${forbidden}'`) || content.includes(`"${forbidden}"`)) {
-          errors.push(`packages/sdk/dist/${entry} leaks forbidden import "${forbidden}"`);
-        }
-      }
-    }
-  }
-
-  return errors;
+  const chainLibraryFiles = new Set(
+    entries.filter(({ name }) => CHAIN_LIBRARY_EXPORTS.has(name)).map(({ file }) => file),
+  );
+  return entries
+    .filter(({ name }) => !CHAIN_LIBRARY_EXPORTS.has(name))
+    .flatMap(({ name, file }) =>
+      [...collectReachableFiles(file)].flatMap(([reached, specifiers]) => {
+        const leaks = specifiers.filter((s) => HEAVY_CHAIN_SDKS.has(packageNameOf(s)));
+        const via = path.relative(sdkDir, reached);
+        return [
+          ...leaks.map((s) => `packages/sdk: export "${name}" loads "${s}" through ${via}`),
+          ...(chainLibraryFiles.has(reached) ? [`packages/sdk: export "${name}" loads ${via}`] : []),
+        ];
+      }),
+    );
 }
 
 export function checkWorkflowsNoNpmToken(rootDir: string): string[] {
@@ -305,7 +307,7 @@ export function checkWorkspacePackaging(rootDir: string): string[] {
     errors.push(...validatePackageJson(pkg, { isRoot: false, folderName: folder }));
   }
 
-  errors.push(...checkBundleIsolation(rootDir));
+  errors.push(...checkBundleIsolation(path.join(rootDir, 'packages', 'sdk')));
   errors.push(...checkWorkflowsNoNpmToken(rootDir));
 
   return errors;

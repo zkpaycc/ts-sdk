@@ -40,7 +40,6 @@ import {
 import { createEip155Reader, type FetchEip155Reader } from './reader.js';
 import { EIP155_1_SCHEME } from './schemes/eip155-1.gen.js';
 
-export const FAMILY_EVM_PACKAGE_NAME = '@zkpay/family-evm' as const;
 export const FAMILY_EVM_FAMILY = 'eip155' as const;
 export const FAMILY_EVM_CODE = FAMILY_CODES.eip155;
 export const FAMILY_EVM_SCHEMES = [1] as const;

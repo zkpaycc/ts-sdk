@@ -7,7 +7,7 @@ import {
   formatEip55Address,
   parseEip55Address,
   schemeConstants as evmSchemeConstants,
-} from '@zkpay/family-evm';
+} from '@zkpay/sdk/evm';
 import {
   createPublicClient,
   createWalletClient,

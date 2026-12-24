@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bcs } from '@mysten/sui/bcs';
@@ -25,7 +24,6 @@ import { bytesToHex, decodeBase64Bytes, hexToBytes } from './crypto.js';
 import {
   FAMILY_SUI_CODE,
   FAMILY_SUI_FAMILY,
-  FAMILY_SUI_PACKAGE_NAME,
   FAMILY_SUI_SCHEMES,
   SUI_NATIVE_COIN_TYPE,
   chainIdentifierToNetworkRef,
@@ -49,7 +47,6 @@ import {
 } from './sweep.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const PACKAGE_DIR = path.resolve(THIS_DIR, '..');
 
 const MAINNET_CHAIN_ID_B58 = '4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S'; // first 4B = 35834a8a
 const TESTNET_CHAIN_ID_B58 = '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD'; // first 4B = 4c78adac
@@ -179,7 +176,7 @@ function makeFixtureReader(overrides?: {
   };
 }
 
-describe('@zkpay/family-sui core conformance', () => {
+describe('@zkpay/sdk/sui core conformance', () => {
   const otherRegistry = parseSuiAddress(
     '0x2222222222222222222222222222222222222222222222222222222222222222',
   );
@@ -219,8 +216,7 @@ describe('@zkpay/family-sui core conformance', () => {
     },
   );
 
-  it('registers cleanly in createAdapterSet and exports package constants', () => {
-    expect(FAMILY_SUI_PACKAGE_NAME).toBe('@zkpay/family-sui');
+  it('registers cleanly in createAdapterSet and exports its family constants', () => {
     expect(FAMILY_SUI_FAMILY).toBe('sui');
     expect(FAMILY_SUI_CODE).toBe(FAMILY_CODES.sui);
     expect(FAMILY_SUI_SCHEMES).toEqual([1]);
@@ -236,7 +232,7 @@ describe('@zkpay/family-sui core conformance', () => {
   });
 });
 
-describe('@zkpay/family-sui pure-JS Blake2b derivation & chainIdentifier', () => {
+describe('@zkpay/sdk/sui pure-JS Blake2b derivation & chainIdentifier', () => {
   it('matches the 04-contracts/sui.md golden vector exactly', () => {
     const reg = parseSuiAddress(SAMPLE_REGISTRY_ID);
     const dest = parseSuiAddress(SAMPLE_DEST);
@@ -276,7 +272,7 @@ describe('@zkpay/family-sui pure-JS Blake2b derivation & chainIdentifier', () =>
   });
 });
 
-describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
+describe('@zkpay/sdk/sui checkAnchor & Move bytecode verification', () => {
   it('returns unchecked without reader or on reader failure', async () => {
     const id = makeSuiId();
     expect(await suiAdapter.checkAnchor(id)).toEqual({ status: 'unchecked', reason: 'no-reader' });
@@ -348,7 +344,7 @@ describe('@zkpay/family-sui checkAnchor & Move bytecode verification', () => {
   });
 });
 
-describe('@zkpay/family-sui sui:pay, readBalances, checkDestination', () => {
+describe('@zkpay/sdk/sui sui:pay, readBalances, checkDestination', () => {
   it('builds sui:pay URIs with deterministic UUID nonce and no registry param, or bare address for open amount', async () => {
     const reader = makeFixtureReader();
     const fixedSui = makeSuiId({ amount: 500_000_000n });
@@ -413,7 +409,7 @@ describe('@zkpay/family-sui sui:pay, readBalances, checkDestination', () => {
   });
 });
 
-describe('@zkpay/family-sui/sweep unit tests', () => {
+describe('@zkpay/sdk/sui/sweep unit tests', () => {
   it('computes exact 50 bps ceil fee math matching CON-02 and D-139/D-166', () => {
     expect(computeSuiFee(0n)).toEqual({ merchant: 0n, fee: 0n });
     expect(computeSuiFee(1n)).toEqual({ merchant: 0n, fee: 0n });
@@ -500,10 +496,10 @@ describe('@zkpay/family-sui/sweep unit tests', () => {
   });
 });
 
-describe('@zkpay/family-sui root bundle isolation (SDK-07)', () => {
+describe('@zkpay/sdk/sui root bundle isolation (SDK-07)', () => {
   it('contains zero @mysten/sui, sweep.ts, or grpc.ts modules in esbuild metafile', async () => {
     const result = await esbuild.build({
-      entryPoints: [path.join(PACKAGE_DIR, 'src', 'index.ts')],
+      entryPoints: [path.join(THIS_DIR, 'index.ts')],
       bundle: true,
       metafile: true,
       write: false,
@@ -519,13 +515,6 @@ describe('@zkpay/family-sui root bundle isolation (SDK-07)', () => {
       expect(mod).not.toContain('sweep');
       expect(mod).not.toContain('grpc');
       expect(mod).not.toContain('@mysten/sui');
-    }
-
-    const distIndexPath = path.join(PACKAGE_DIR, 'dist', 'index.js');
-    if (fs.existsSync(distIndexPath)) {
-      const distCode = fs.readFileSync(distIndexPath, 'utf8');
-      expect(distCode).not.toMatch(/from\s+['"]@mysten\/sui/);
-      expect(distCode).not.toMatch(/['"]@mysten\/sui['"]/);
     }
   });
 });

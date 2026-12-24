@@ -1,13 +1,13 @@
 import { GrpcStatusCode, GrpcTypes } from '@mysten/sui/grpc';
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { FAMILY_CODES, encodeId } from '@zkpay/core';
-import { schemeConstants as evmSchemeConstants } from '@zkpay/family-evm';
+import { schemeConstants as evmSchemeConstants } from '@zkpay/sdk/evm';
 import {
   parseSuiAddress,
   patchMoveModuleSelfAddress,
   schemeConstants,
-} from '@zkpay/family-sui';
-import { buildImmutablePublishTx } from '@zkpay/family-sui/sweep';
+} from '@zkpay/sdk/sui';
+import { buildImmutablePublishTx } from '@zkpay/sdk/sui/sweep';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECOVER_EXIT_CODES, runRecoverCli } from './index.js';

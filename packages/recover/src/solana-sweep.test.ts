@@ -18,7 +18,7 @@ import {
   encodeId,
   type SolanaAccountInfo,
 } from '@zkpay/core';
-import { schemeConstants as evmSchemeConstants } from '@zkpay/family-evm';
+import { schemeConstants as evmSchemeConstants } from '@zkpay/sdk/evm';
 import {
   BPF_LOADER_UPGRADEABLE_ID,
   SYSTEM_PROGRAM_ID,
@@ -30,7 +30,7 @@ import {
   formatSolanaAddress,
   parseSolanaAddress,
   schemeConstants,
-} from '@zkpay/family-solana';
+} from '@zkpay/sdk/solana';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -39,7 +39,7 @@ import {
   writeClassicMint,
   writeToken2022MintWithTlv,
   writeTokenAccount,
-} from '../../family-solana/test/litesvm-accounts.js';
+} from '../../sdk/test/solana/litesvm-accounts.js';
 import { RECOVER_EXIT_CODES, runRecoverCli } from './index.js';
 
 const RPC_URL = 'http://127.0.0.1:8899';
@@ -59,7 +59,7 @@ const { treasury: TREASURY } = schemeConstants();
 
 const ELF = Uint8Array.from(
   fs.readFileSync(
-    path.resolve(import.meta.dirname, '../../family-solana/test/fixtures/zkpay.so'),
+    path.resolve(import.meta.dirname, '../../sdk/test/solana/fixtures/zkpay.so'),
   ),
 );
 

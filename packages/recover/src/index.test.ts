@@ -12,15 +12,15 @@ import {
 import {
   formatEip55Address,
   schemeConstants as evmSchemeConstants,
-} from '@zkpay/family-evm';
+} from '@zkpay/sdk/evm';
 import {
   BPF_LOADER_UPGRADEABLE_ID,
   TOKEN_2022_PROGRAM_ID,
   encodeSolanaAssetTerm,
   formatSolanaAddress,
   schemeConstants as solanaSchemeConstants,
-} from '@zkpay/family-solana';
-import { formatSuiAddress } from '@zkpay/family-sui';
+} from '@zkpay/sdk/solana';
+import { formatSuiAddress } from '@zkpay/sdk/sui';
 import { PUBLIC_RPCS } from '@zkpay/registry/public-rpcs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -125,7 +125,7 @@ function sweptLogLine(id: string, mint: Uint8Array, merchant: bigint, fee: bigin
 function loadCommittedSolanaElf(): Uint8Array {
   const elfPath = path.resolve(
     import.meta.dirname,
-    '../../family-solana/test/fixtures/zkpay.so',
+    '../../sdk/test/solana/fixtures/zkpay.so',
   );
   return Uint8Array.from(fs.readFileSync(elfPath));
 }
@@ -579,7 +579,7 @@ describe('zkpay-recover CLI (SDK-12, SDK-13, SDK-15)', () => {
     const pkgId =
       '0x0000000000000000000000000000000000000000000000000000000000abcdef';
     const suiGenSrc = fs.readFileSync(
-      path.resolve(import.meta.dirname, '../../family-sui/src/schemes/sui-1.gen.ts'),
+      path.resolve(import.meta.dirname, '../../sdk/src/sui/schemes/sui-1.gen.ts'),
       'utf8',
     );
     const modMatch = /modulesBase64:\s*Object\.freeze\(\[\s*["']([^"']+)["']/.exec(suiGenSrc);

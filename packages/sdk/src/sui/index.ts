@@ -32,7 +32,6 @@ import {
 import { createSuiGraphqlReader, type SuiObjectMetadata } from './reader.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 
-export const FAMILY_SUI_PACKAGE_NAME = '@zkpay/family-sui' as const;
 export const FAMILY_SUI_FAMILY = 'sui' as const;
 export const FAMILY_SUI_CODE = FAMILY_CODES.sui;
 export const FAMILY_SUI_SCHEMES = [1] as const;

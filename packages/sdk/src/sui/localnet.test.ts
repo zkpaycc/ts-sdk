@@ -79,7 +79,7 @@ if (suiBin === null && requireSui) {
   throw new Error('ZKPAY_REQUIRE_SUI=1 was set, but Sui CLI was not found in PATH or SUI_BIN.');
 }
 
-describe.skipIf(suiBin === null)('@zkpay/family-sui local Sui 1.86.1 validator end-to-end (SDK-07)', () => {
+describe.skipIf(suiBin === null)('@zkpay/sdk/sui local Sui 1.86.1 validator end-to-end (SDK-07)', () => {
   let tmpDir = '';
   let proc: ChildProcess | undefined;
   let rpcUrl = '';

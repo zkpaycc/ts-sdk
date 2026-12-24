@@ -6,13 +6,13 @@ import type { AnyFamilyAdapter, SuiReader } from '../packages/core/dist/index.js
 import {
   eip155Adapter,
   schemeConstants as evmSchemeConstants,
-} from '../packages/family-evm/dist/index.js';
+} from '../packages/sdk/dist/evm/index.js';
 import {
   parseSuiAddress,
   patchMoveModuleSelfAddress,
   schemeConstants as suiSchemeConstants,
   suiAdapter,
-} from '../packages/family-sui/dist/index.js';
+} from '../packages/sdk/dist/sui/index.js';
 import { getSnapshot, type Snapshot } from '../packages/registry/dist/index.js';
 import {
   caip2ToEnvVarName,
@@ -22,7 +22,7 @@ import {
 function loadSuiCommittedModule(): Uint8Array {
   const genPath = path.resolve(
     process.cwd(),
-    'packages/family-sui/src/schemes/sui-1.gen.ts',
+    'packages/sdk/src/sui/schemes/sui-1.gen.ts',
   );
   const src = fs.readFileSync(genPath, 'utf8');
   const match = /modulesBase64:\s*Object\.freeze\(\[\s*["']([^"']+)["']/.exec(src);

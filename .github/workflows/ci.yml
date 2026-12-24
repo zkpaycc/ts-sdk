@@ -162,7 +162,7 @@ jobs:
         run: pnpm --filter @zkpay/core test:browser
 
   evm-anvil:
-    name: Family EVM Foundry v1.11.0 Anvil tests
+    name: EVM Foundry v1.11.0 Anvil tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -185,10 +185,10 @@ jobs:
       - name: Build workspace packages for EVM & recover Anvil tests
         run: pnpm build
 
-      - name: Run @zkpay/family-evm Anvil suite (Nick proxy deploy, 1,000 CREATE2 pairs, sweep, 7702 checkDestination)
+      - name: Run the EVM adapter's Anvil suite (Nick proxy deploy, 1,000 CREATE2 pairs, sweep, 7702 checkDestination)
         env:
           ZKPAY_REQUIRE_ANVIL: "1"
-        run: pnpm --filter @zkpay/family-evm test:anvil
+        run: pnpm --filter @zkpay/sdk test:anvil
 
       - name: Run zkpay-recover Anvil E2E drill (deploy-anchors + ETH/ERC-20 sweep)
         env:
@@ -202,7 +202,7 @@ jobs:
           rm -f /tmp/zkpay-recover-linux-x64
 
   sui-localnet:
-    name: Family Sui local validator (mainnet-v1.86.1) end-to-end tests
+    name: Sui local validator (mainnet-v1.86.1) end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -231,10 +231,10 @@ jobs:
       - name: Build workspace packages for Sui & recover localnet tests
         run: pnpm build
 
-      - name: Run @zkpay/family-sui localnet suite (immutable publish, anchor verify, checkDestination, coin+balance sweep, dust no-op)
+      - name: Run the Sui adapter's localnet suite (immutable publish, anchor verify, checkDestination, coin+balance sweep, dust no-op)
         env:
           ZKPAY_REQUIRE_SUI: "1"
-        run: pnpm --filter @zkpay/family-sui test:localnet
+        run: pnpm --filter @zkpay/sdk test:localnet
 
       - name: Run zkpay-recover Sui localnet E2E drill (coin objects + address balance sweep)
         env:
