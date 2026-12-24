@@ -1,5 +1,12 @@
 # zkpay-recover
 
+## 2.1.2
+
+### Patch Changes
+
+- Updated dependencies [580e1ed]
+  - @zkpay/sdk@2.1.2
+
 ## 2.1.1
 
 ### Patch Changes
