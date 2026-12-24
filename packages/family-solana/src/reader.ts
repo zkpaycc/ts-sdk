@@ -1,4 +1,5 @@
 import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
+import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
 import { decodeSolanaTokenAccount } from './token-account.js';
 
 export interface SolanaRpcReaderOptions {
@@ -55,7 +56,7 @@ export function createSolanaRpcReader(
   urls: string | readonly string[],
   options: SolanaRpcReaderOptions = {},
 ): SolanaReader {
-  const endpoints = typeof urls === 'string' ? [urls] : [...urls];
+  const endpoints = (typeof urls === 'string' ? [urls] : urls).map(parseRpcEndpoint);
   if (endpoints.length === 0) {
     throw new RangeError('At least one Solana RPC URL is required');
   }
@@ -69,7 +70,7 @@ export function createSolanaRpcReader(
     const id = requestId;
     requestId += 1;
 
-    for (const url of endpoints) {
+    for (const { url, origin } of endpoints) {
       const controller = new AbortController();
       const timer = setTimeout(() => {
         controller.abort();
@@ -82,14 +83,14 @@ export function createSolanaRpcReader(
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`Solana RPC HTTP ${String(response.status)} from ${url}`);
+          throw new Error(`Solana RPC HTTP ${String(response.status)} from ${origin}`);
         }
         const json = (await response.json()) as JsonRpcResponse<T>;
         if (json.error !== undefined) {
           throw new Error(`Solana RPC error ${String(json.error.code)}: ${json.error.message}`);
         }
         if (!('result' in json)) {
-          throw new Error(`Solana RPC response missing result from ${url}`);
+          throw new Error(`Solana RPC response missing result from ${origin}`);
         }
         return json.result;
       } catch (err) {

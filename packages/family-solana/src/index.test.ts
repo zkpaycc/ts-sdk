@@ -25,7 +25,7 @@ import {
 } from '@zkpay/core';
 import { defineAdapterConformanceSuite } from '@zkpay/core/testing';
 import * as esbuild from 'esbuild';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   BPF_LOADER_UPGRADEABLE_ID,
@@ -415,6 +415,28 @@ describe('@zkpay/family-solana pure-JS Ed25519 PDA & ATA derivation', () => {
   });
 });
 
+describe('@zkpay/family-solana createReader URLs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports the HTTP status of an RPC URL that is relative to the page', async () => {
+    vi.stubGlobal('location', { href: 'https://shop.example/checkout' });
+    const reader = createSolanaRpcReader('/rpc', {
+      fetch: () => Promise.resolve(new Response(null, { status: 401 })),
+    });
+    await expect(reader.getGenesisHash()).rejects.toThrow(
+      new Error('Solana RPC HTTP 401 from https://shop.example'),
+    );
+  });
+
+  it('refuses an RPC URL that fetch cannot request, without repeating it', () => {
+    expect(() => createSolanaRpcReader(['https://rpc.example', 'rpc.example/api-key'])).toThrow(
+      new RangeError('RPC URL must be an http:// or https:// URL without a username or password'),
+    );
+  });
+});
+
 describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, readBalances', () => {
   it('classifies every checkAnchor failure mode cleanly', async () => {
     const id = makeSolanaId();
@@ -787,6 +809,20 @@ describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, re
     expect(await reader.getTokenAccountBalance('ata-uninit')).toBeNull();
     expect(await reader.getBalance(SAMPLE_DEST)).toBe(12_345n);
     expect(calls).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([
+    ['an HTTP error', new Response(null, { status: 401 }), 'Solana RPC HTTP 401 from https://rpc.example'],
+    [
+      'a missing result',
+      Response.json({ jsonrpc: '2.0', id: 1 }),
+      'Solana RPC response missing result from https://rpc.example',
+    ],
+  ])('names only the origin of the RPC URL on %s', async (_case, response, message) => {
+    const reader = createSolanaRpcReader('https://rpc.example/v2/api-key?token=secret', {
+      fetch: () => Promise.resolve(response),
+    });
+    await expect(reader.getGenesisHash()).rejects.toThrow(new Error(message));
   });
 
   it('computes fee math, fresh destination minimum, hook extras union, and log parsing cleanly', () => {

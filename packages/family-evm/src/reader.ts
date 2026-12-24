@@ -1,4 +1,5 @@
 import type { Eip155Reader, Eip155StateOverrideEntry } from '@zkpay/core';
+import { parseRpcEndpoint, type RpcEndpoint } from '@zkpay/core/adapter-internal';
 import { bytesToHex, hexToBytes } from './crypto.js';
 
 export interface FetchEip155Reader extends Eip155Reader {
@@ -18,7 +19,7 @@ function toQuantityHex(value: bigint): string {
 }
 
 async function rpcPost(
-  url: string,
+  { url, origin }: RpcEndpoint,
   method: string,
   params: readonly unknown[],
   timeoutMs: number,
@@ -35,7 +36,7 @@ async function rpcPost(
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${String(res.status)} from ${url}`);
+      throw new Error(`HTTP ${String(res.status)} from ${origin}`);
     }
     const body = (await res.json()) as JsonRpcResponse;
     if (body.error !== undefined) {
@@ -58,8 +59,8 @@ export function createEip155Reader(
   endpoint: string | readonly string[],
   opts?: { readonly timeoutMs?: number },
 ): FetchEip155Reader {
-  const urls = typeof endpoint === 'string' ? [endpoint] : [...endpoint];
-  if (urls.length === 0) {
+  const endpoints = (typeof endpoint === 'string' ? [endpoint] : endpoint).map(parseRpcEndpoint);
+  if (endpoints.length === 0) {
     throw new RangeError('createReader requires at least one RPC endpoint URL');
   }
   const timeoutMs = opts?.timeoutMs ?? 12_000;
@@ -69,9 +70,9 @@ export function createEip155Reader(
 
   async function request(method: string, params: readonly unknown[]): Promise<unknown> {
     let lastErr: unknown;
-    for (const url of urls) {
+    for (const target of endpoints) {
       try {
-        return await rpcPost(url, method, params, timeoutMs);
+        return await rpcPost(target, method, params, timeoutMs);
       } catch (err: unknown) {
         lastErr = err;
       }

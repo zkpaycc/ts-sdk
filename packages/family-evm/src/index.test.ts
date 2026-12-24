@@ -31,7 +31,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bytesToHex,
   decodeMulticall3Aggregate3,
@@ -46,6 +46,7 @@ import {
   FAMILY_EVM_PACKAGE_NAME,
   FAMILY_EVM_SCHEMES,
   MULTICALL3_ADDRESS,
+  createEip155Reader,
   deriveEip155DepositRaw,
   eip155Adapter,
   expectedDepositRuntime,
@@ -497,6 +498,34 @@ describe('@zkpay/family-evm readBalances & Multicall3 encoding', () => {
     await eip155Adapter.readBalances(deposit, assets, mockReader);
     expect(getCodeCalls).toBe(1);
     expect(balances.map((b) => b.amount)).toEqual([42n, 777n, 0n]);
+  });
+});
+
+describe('@zkpay/family-evm createReader', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('names only the origin of the RPC URL on an HTTP error', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 401 })));
+    const reader = createEip155Reader('https://rpc.example/v2/api-key?token=secret');
+    await expect(reader.getChainId()).rejects.toThrow(
+      new Error('HTTP 401 from https://rpc.example'),
+    );
+  });
+
+  it('reports the HTTP status of an RPC URL that is relative to the page', async () => {
+    vi.stubGlobal('location', { href: 'https://shop.example/checkout' });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 401 })));
+    await expect(createEip155Reader('/rpc').getChainId()).rejects.toThrow(
+      new Error('HTTP 401 from https://shop.example'),
+    );
+  });
+
+  it('refuses an RPC URL that fetch cannot request, without repeating it', () => {
+    expect(() => createEip155Reader(['https://rpc.example', 'rpc.example/api-key'])).toThrow(
+      new RangeError('RPC URL must be an http:// or https:// URL without a username or password'),
+    );
   });
 });
 

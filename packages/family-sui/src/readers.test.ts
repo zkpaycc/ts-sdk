@@ -612,6 +612,37 @@ describe.each([
   });
 });
 
+describe('Sui reader URLs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads over a GraphQL URL that is relative to the page', async () => {
+    vi.stubGlobal('location', { href: 'https://shop.example/checkout' });
+    const fetchStub = vi.fn(() =>
+      Promise.resolve(Response.json({ data: { chainIdentifier: TESTNET_CHAIN_ID } })),
+    );
+    vi.stubGlobal('fetch', fetchStub);
+    await expect(createSuiGraphqlReader('/graphql').chainIdentifier()).resolves.toBe(
+      TESTNET_CHAIN_ID,
+    );
+    expect(fetchStub).toHaveBeenCalledWith('/graphql', expect.anything());
+  });
+
+  it.each([
+    ['GraphQL', () => createSuiGraphqlReader([ENDPOINT, 'sui.example.test/api-key'])],
+    ['gRPC', () => createSuiGrpcReader('sui.example.test/api-key')],
+    [
+      'history',
+      () => createSuiGrpcReader(ENDPOINT, { historyUrl: 'history.example.test/api-key' }),
+    ],
+  ])('refuses a %s URL that fetch cannot request, without repeating it', (_kind, create) => {
+    expect(create).toThrow(
+      new RangeError('RPC URL must be an http:// or https:// URL without a username or password'),
+    );
+  });
+});
+
 describe('Sui reads over GraphQL that get no object field', () => {
   let reader: SuiReader;
 

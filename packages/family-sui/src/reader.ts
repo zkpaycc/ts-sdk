@@ -5,6 +5,7 @@ import type {
   SuiPackageInfo,
   SuiReader,
 } from '@zkpay/core';
+import { parseRpcEndpoint, type RpcEndpoint } from '@zkpay/core/adapter-internal';
 import { decodeBase64Bytes, normalizeSuiAddress } from './crypto.js';
 import { isImmutablePublish, type TransactionCommand } from './publish.js';
 
@@ -95,12 +96,11 @@ export interface SuiObjectMetadata {
 }
 
 async function graphqlPost<T>(
-  url: string,
+  { url, origin }: RpcEndpoint,
   query: string,
   variables: Readonly<Record<string, unknown>>,
   timeoutMs: number,
 ): Promise<T> {
-  const { origin } = new URL(url);
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
@@ -221,15 +221,15 @@ const DEFAULT_TIMEOUT_MS = 12_000;
 
 /** Returns the BCS `TransactionData` bytes. The caller must check them against the digest. */
 export async function readGraphqlTransactionBytes(
-  url: string,
+  endpoint: RpcEndpoint,
   digest: string,
 ): Promise<Uint8Array> {
   const data = await graphqlPost<{
     readonly transaction?: { readonly transactionBcs?: string | null } | null;
-  }>(url, GET_TRANSACTION_QUERY, { digest }, DEFAULT_TIMEOUT_MS);
+  }>(endpoint, GET_TRANSACTION_QUERY, { digest }, DEFAULT_TIMEOUT_MS);
   const bytes = data.transaction?.transactionBcs;
   if (typeof bytes !== 'string') {
-    throw new Error(`${new URL(url).origin} does not have the transaction`);
+    throw new Error(`${endpoint.origin} does not have the transaction`);
   }
   return decodeBase64Bytes(bytes);
 }
@@ -261,8 +261,8 @@ export function createSuiGraphqlReader(
   endpoint: string | readonly string[],
   opts?: { readonly timeoutMs?: number },
 ): SuiReader {
-  const urls = typeof endpoint === 'string' ? [endpoint] : [...endpoint];
-  if (urls.length === 0) {
+  const endpoints = (typeof endpoint === 'string' ? [endpoint] : endpoint).map(parseRpcEndpoint);
+  if (endpoints.length === 0) {
     throw new RangeError('createReader requires at least one Sui GraphQL URL');
   }
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -272,9 +272,9 @@ export function createSuiGraphqlReader(
     variables: Readonly<Record<string, unknown>> = {},
   ): Promise<T> {
     let lastErr: unknown;
-    for (const url of urls) {
+    for (const target of endpoints) {
       try {
-        return await graphqlPost<T>(url, query, variables, timeoutMs);
+        return await graphqlPost<T>(target, query, variables, timeoutMs);
       } catch (err: unknown) {
         lastErr = err;
       }

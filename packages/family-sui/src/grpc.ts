@@ -8,6 +8,7 @@ import type {
   SuiPackageInfo,
   SuiReader,
 } from '@zkpay/core';
+import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
 import { normalizeSuiAddress, type SuiObjectMetadata } from './index.js';
 import { isImmutablePublish, type TransactionCommand } from './publish.js';
 import { readGraphqlTransactionBytes } from './reader.js';
@@ -77,9 +78,9 @@ export function createSuiGrpcReader(
   baseUrl: string,
   opts?: SuiGrpcReaderOptions,
 ): SuiReader & { readonly client: SuiGrpcClient } {
-  const historyUrl = opts?.historyUrl;
+  const history = opts?.historyUrl === undefined ? undefined : parseRpcEndpoint(opts.historyUrl);
   const client = new SuiGrpcClient({
-    baseUrl,
+    baseUrl: parseRpcEndpoint(baseUrl).url,
     network: opts?.network ?? 'mainnet',
   });
 
@@ -102,9 +103,9 @@ export function createSuiGrpcReader(
     try {
       return await readFullnodeTransactionBytes(digest);
     } catch (fullnodeError: unknown) {
-      if (historyUrl === undefined) throw fullnodeError;
+      if (history === undefined) throw fullnodeError;
       try {
-        return await readGraphqlTransactionBytes(historyUrl, digest);
+        return await readGraphqlTransactionBytes(history, digest);
       } catch (historyError: unknown) {
         throw new AggregateError(
           [fullnodeError, historyError],
