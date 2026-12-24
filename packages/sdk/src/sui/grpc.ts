@@ -72,7 +72,7 @@ function toTransactionCommand(command: Command): TransactionCommand {
 
 /**
  * Optional `@mysten/sui` gRPC-backed `SuiReader` (`SDK-07`, `D-91`).
- * Lives behind `@zkpay/family-sui/grpc` so the root entry carries zero `@mysten/sui` dependency.
+ * Lives behind `@zkpay/sdk/sui/grpc` so the root entry carries zero `@mysten/sui` dependency.
  */
 export function createSuiGrpcReader(
   baseUrl: string,

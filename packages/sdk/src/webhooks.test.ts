@@ -664,7 +664,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
 
   it('keeps @zkpay/sdk/webhooks isolated from viem, chain adapters, and HTTP transport', async () => {
     const result = await esbuild({
-      entryPoints: [path.resolve(import.meta.dirname, '../dist/webhooks.js')],
+      entryPoints: [path.resolve(import.meta.dirname, 'webhooks.ts')],
       bundle: true,
       format: 'esm',
       platform: 'neutral',
@@ -677,9 +677,9 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       'viem',
       '@solana/kit',
       '@mysten/sui',
-      'family-evm',
-      'family-solana',
-      'family-sui',
+      'src/evm/',
+      'src/solana/',
+      'src/sui/',
       'api/client',
     ]) {
       expect(inputs.some((p) => p.includes(forbidden))).toBe(false);

@@ -11,9 +11,9 @@ import {
   type SuiPackageInfo,
   type SuiReader,
 } from '@zkpay/core';
-import { eip155Adapter } from '@zkpay/family-evm';
-import { deriveSolanaAta, parseSolanaAddress, solanaAdapter } from '@zkpay/family-solana';
-import { suiAdapter, type SuiObjectMetadata } from '@zkpay/family-sui';
+import { eip155Adapter } from '../../src/evm/index.js';
+import { deriveSolanaAta, parseSolanaAddress, solanaAdapter } from '../../src/solana/index.js';
+import { suiAdapter, type SuiObjectMetadata } from '../../src/sui/index.js';
 import { describe, expect, it } from 'vitest';
 
 interface DepositVectorCase {

@@ -7,8 +7,8 @@ import { renderVisitor } from '@codama/renderers-js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(__dirname, '..');
-const DEFAULT_IDL_PATH = path.resolve(WORKSPACE_ROOT, 'packages/family-solana/idl/zkpay.json');
-const GENERATED_DIR = path.resolve(WORKSPACE_ROOT, 'packages/family-solana/src/generated');
+const DEFAULT_IDL_PATH = path.resolve(WORKSPACE_ROOT, 'packages/sdk/src/solana/idl/zkpay.json');
+const GENERATED_DIR = path.resolve(WORKSPACE_ROOT, 'packages/sdk/src/solana/generated');
 
 function walkFiles(rootDir: string, baseDir: string = rootDir): string[] {
   if (!fs.existsSync(rootDir)) {
@@ -121,7 +121,7 @@ async function main(): Promise<void> {
     }
 
     if (diffs.length > 0) {
-      console.error('Codama generated client is out of date with packages/family-solana/idl/zkpay.json:');
+      console.error('Codama generated client is out of date with packages/sdk/src/solana/idl/zkpay.json:');
       for (const diff of diffs) {
         console.error(`  - ${diff}`);
       }

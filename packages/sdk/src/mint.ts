@@ -22,16 +22,16 @@ import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import {
   eip155Adapter,
   schemeConstants as evmSchemeConstants,
-} from '@zkpay/family-evm';
+} from './evm/index.js';
 import {
   encodeSolanaAssetTerm,
   schemeConstants as solanaSchemeConstants,
   solanaAdapter,
-} from '@zkpay/family-solana';
+} from './solana/index.js';
 import {
   schemeConstants as suiSchemeConstants,
   suiAdapter,
-} from '@zkpay/family-sui';
+} from './sui/index.js';
 import {
   createRegistryClient,
   getSnapshot,

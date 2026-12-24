@@ -1,6 +1,6 @@
 # zkpay TypeScript SDK (v2)
 
-pnpm workspace hosting the zkpay v2 protocol libraries, family adapters, merchant SDK, and permissionless recovery CLI.
+pnpm workspace hosting the zkpay v2 protocol libraries, merchant SDK with its chain adapters, and permissionless recovery CLI.
 
 ## Packages
 
@@ -8,10 +8,7 @@ pnpm workspace hosting the zkpay v2 protocol libraries, family adapters, merchan
 | --- | --- | --- |
 | `@zkpay/core` | `packages/core` | Payment id codec, bech32m text layer, `parse(input)`, digest, payment ref, CAIP mapping, error types, and `FamilyAdapter` interface |
 | `@zkpay/registry` | `packages/registry` | Hash-pinned registry snapshot (`SNAPSHOT_SHA256`, `SPEC_REF`) and keyless fallback RPC hints (`./public-rpcs`) |
-| `@zkpay/family-evm` | `packages/family-evm` | Pure-JS `eip155/1` derivation, offline anchor check, ERC-681, balances; sweep calldata on `./sweep` (optional peer `viem`) |
-| `@zkpay/family-solana` | `packages/family-solana` | Pure-JS `solana/1` PDA/ATA derivation, ProgramData anchor check, balances; sweep builder on `./sweep` (optional peer `@solana/kit`) |
-| `@zkpay/family-sui` | `packages/family-sui` | Pure-JS `sui/1` derivation, GraphQL reads, `sui:pay`; optional `./grpc` and `./sweep` (optional peer `@mysten/sui`) |
-| `@zkpay/sdk` | `packages/sdk` | Single-entrypoint merchant SDK auto-wiring launched pure-JS family roots, local minting (`./mint`), zero-`viem` webhook verification (`./webhooks`), and typed API client |
+| `@zkpay/sdk` | `packages/sdk` | Merchant SDK: local minting (`./mint`), webhook verification (`./webhooks`), the typed API client, and the chain adapters (`./evm`, `./solana`, `./sui`) with their sweep builders (`./evm/sweep`, `./solana/sweep`, `./sui/sweep`) and the Sui gRPC reader (`./sui/grpc`) |
 | `zkpay-recover` | `packages/recover` | Permissionless recovery CLI requiring no zkpay server |
 
 ## Toolchain and Build System
@@ -32,4 +29,4 @@ pnpm workspace hosting the zkpay v2 protocol libraries, family adapters, merchan
 
 All TypeScript sources and packages in this repository are licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE)).
 
-**Contract artifact notice (`D-148`)**: Generated contract bytecode and deployment artifacts committed under `packages/family-*/src/schemes/` originate from `zkpaycc/contracts` and remain subject to the contracts repository license (`BUSL-1.1` with canonical-deployment and permissionless-recovery grants).
+**Contract artifact notice (`D-148`)**: Generated contract bytecode and deployment artifacts committed under `packages/sdk/src/{evm,solana,sui}/schemes/` originate from `zkpaycc/contracts` and remain subject to the contracts repository license (`BUSL-1.1` with canonical-deployment and permissionless-recovery grants).

@@ -17,13 +17,13 @@ import {
   createEip155Reader,
   eip155Adapter,
   schemeConstants as evmSchemeConstants,
-} from '@zkpay/family-evm';
+} from '@zkpay/sdk/evm';
 import {
   buildDeployFactoryTx,
   buildSweep as buildEvmSweep,
   simulateSweep as simulateEvmSweep,
   type EvmUnsignedSweepPayload,
-} from '@zkpay/family-evm/sweep';
+} from '@zkpay/sdk/evm/sweep';
 import { RECOVER_EXIT_CODES, RecoverCliError } from '../exit-codes.js';
 import {
   loadSecretFromSource,

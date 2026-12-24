@@ -1,5 +1,11 @@
 # @zkpay/core
 
+## 2.0.2
+
+### Patch Changes
+
+- ea891c3: Remove the `TronReader`, `TvmReader`, `NearReader` and `NearAccountView` types and the `stateInit` deposit extra. No published adapter used them. Payment IDs for those chains still encode and decode as before.
+
 ## 2.0.1
 
 ### Patch Changes

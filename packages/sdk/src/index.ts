@@ -16,9 +16,9 @@ import {
   type DestinationCheck,
   type VerifiedAnchor,
 } from '@zkpay/core';
-import { eip155Adapter } from '@zkpay/family-evm';
-import { solanaAdapter } from '@zkpay/family-solana';
-import { suiAdapter } from '@zkpay/family-sui';
+import { eip155Adapter } from './evm/index.js';
+import { solanaAdapter } from './solana/index.js';
+import { suiAdapter } from './sui/index.js';
 import {
   NETWORKS,
   REGISTRY_PACKAGE_NAME,

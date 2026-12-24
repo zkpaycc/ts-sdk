@@ -201,7 +201,7 @@ if (anvilBin === null && requireAnvil) {
   throw new Error('ZKPAY_REQUIRE_ANVIL=1 was set, but Foundry anvil was not found in PATH or ANVIL_BIN.');
 }
 
-describe.skipIf(anvilBin === null)('@zkpay/family-evm Foundry Anvil end-to-end (SDK-03)', () => {
+describe.skipIf(anvilBin === null)('@zkpay/sdk/evm Foundry Anvil end-to-end (SDK-03)', () => {
   let proc: ChildProcess | undefined;
   let rpcUrl = '';
   const constants = schemeConstants();

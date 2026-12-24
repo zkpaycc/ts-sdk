@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eip155Adapter } from '@zkpay/family-evm';
+import { eip155Adapter } from './evm/index.js';
 import { decodeId } from '@zkpay/core';
 import {
   TEST_WEBHOOK_SIGNER,

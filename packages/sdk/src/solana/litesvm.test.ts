@@ -52,10 +52,10 @@ import {
   writeClassicMint,
   writeToken2022MintWithTlv,
   writeTokenAccount,
-} from '../test/litesvm-accounts.js';
+} from '../../test/solana/litesvm-accounts.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURES_DIR = path.resolve(THIS_DIR, '..', 'test', 'fixtures');
+const FIXTURES_DIR = path.resolve(THIS_DIR, '../../test/solana/fixtures');
 
 const ZKPAY_ELF = Uint8Array.from(fs.readFileSync(path.join(FIXTURES_DIR, 'zkpay.so')));
 const TEST_HOOK_ELF = Uint8Array.from(fs.readFileSync(path.join(FIXTURES_DIR, 'zkpay_test_hook.so')));
@@ -211,7 +211,7 @@ async function sendSignedInstructions(
   return res;
 }
 
-describe('@zkpay/family-solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', () => {
+describe('@zkpay/sdk/solana LiteSVM end-to-end execution (SOL-05 / SDK-05)', () => {
   it('verifies anchor & destination against LiteSVM accounts', async () => {
     const svm = makeLiteSvmWithZkpay();
     const dest = await generateKeyPairSigner();

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  checkBundleIsolation,
   checkWorkflowsNoNpmToken,
   checkWorkspacePackaging,
   validatePackageJson,
@@ -35,24 +36,6 @@ describe('check-packaging', () => {
     expect(errors.some((e) => e.includes('.cjs'))).toBe(true);
   });
 
-  it('rejects viem inside @zkpay/sdk', () => {
-    const errors = validatePackageJson(
-      {
-        name: '@zkpay/sdk',
-        type: 'module',
-        license: 'Apache-2.0',
-        sideEffects: false,
-        engines: { node: '>=26' },
-        exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
-        dependencies: {
-          viem: '^2.58.14',
-        },
-      },
-      { isRoot: false, folderName: 'sdk' },
-    );
-    expect(errors.some((e) => e.includes('viem'))).toBe(true);
-  });
-
   it('rejects non-Apache-2.0 license and Node < 26 floor', () => {
     const errors = validatePackageJson(
       {
@@ -72,7 +55,7 @@ describe('check-packaging', () => {
   it('rejects heavy chain SDK placed in dependencies instead of optional peerDependencies', () => {
     const errors = validatePackageJson(
       {
-        name: '@zkpay/family-evm',
+        name: '@zkpay/sdk',
         type: 'module',
         license: 'Apache-2.0',
         sideEffects: false,
@@ -82,7 +65,7 @@ describe('check-packaging', () => {
           viem: '^2.58.14',
         },
       },
-      { isRoot: false, folderName: 'family-evm' },
+      { isRoot: false, folderName: 'sdk' },
     );
     expect(errors.some((e) => e.includes('optional peerDependency'))).toBe(true);
   });
@@ -147,5 +130,67 @@ describe('check-packaging', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('checkBundleIsolation', () => {
+  let sdkDir: string;
+
+  function writeSdk(files: Readonly<Record<string, string>>): void {
+    for (const [name, code] of Object.entries(files)) {
+      const file = path.join(sdkDir, 'dist', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, code);
+    }
+  }
+
+  beforeEach(() => {
+    sdkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zkpay-sdk-isolation-'));
+    fs.writeFileSync(
+      path.join(sdkDir, 'package.json'),
+      JSON.stringify({
+        dependencies: { '@noble/hashes': '^2.5.1' },
+        exports: {
+          './evm': { default: './dist/evm/index.js' },
+          './evm/sweep': { default: './dist/evm/sweep.js' },
+        },
+      }),
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(sdkDir, { recursive: true, force: true });
+  });
+
+  it('allows a chain library behind a sweep export', () => {
+    writeSdk({
+      'evm/index.js': 'import { a } from "../shared.js";',
+      'evm/sweep.js': 'import { a } from "../shared.js";\nimport { encodeFunctionData } from "viem";',
+      'shared.js': 'import { sha256 } from "@noble/hashes/sha2.js";\nexport const a = sha256;',
+    });
+    expect(checkBundleIsolation(sdkDir)).toEqual([]);
+  });
+
+  it.each([
+    ['a static import', 'import { a } from "viem"; console.log(a);', 'viem'],
+    ['a subpath import', 'export { base } from "viem/chains";', 'viem/chains'],
+    ['a side-effect import', 'import "viem";', 'viem'],
+    ['a dynamic import', 'await import(/* @vite-ignore */ "viem");', 'viem'],
+    ['a minified dynamic import', 'await import(`viem`);', 'viem'],
+    ['a Node builtin', 'import "node:fs";', 'node:fs'],
+  ])('rejects %s in a shared chunk', (_name, code, specifier) => {
+    writeSdk({ 'evm/index.js': 'import "../shared.js";', 'evm/sweep.js': '', 'shared.js': code });
+    expect(checkBundleIsolation(sdkDir)).toEqual([
+      `packages/sdk: export "./evm" loads "${specifier}", which is not a dependency`,
+    ]);
+  });
+
+  it('rejects an adapter root that loads its own sweep file', () => {
+    writeSdk({ 'evm/index.js': 'import "./sweep.js";', 'evm/sweep.js': 'import "viem";' });
+    expect(checkBundleIsolation(sdkDir)).toHaveLength(1);
+  });
+
+  it('reports an export that is not built', () => {
+    expect(checkBundleIsolation(sdkDir)).toHaveLength(2);
   });
 });

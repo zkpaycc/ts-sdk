@@ -1,6 +1,6 @@
 {
   "name": "zkpay-recover",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Permissionless zkpay v2 recovery CLI requiring no zkpay server",
   "type": "module",
   "license": "Apache-2.0",
@@ -40,10 +40,8 @@
     "@mysten/sui": "3.2.0",
     "@solana/kit": "8.6.0",
     "@zkpay/core": "workspace:*",
-    "@zkpay/family-evm": "workspace:*",
-    "@zkpay/family-solana": "workspace:*",
-    "@zkpay/family-sui": "workspace:*",
     "@zkpay/registry": "workspace:*",
+    "@zkpay/sdk": "workspace:*",
     "viem": "2.58.14"
   }
 }

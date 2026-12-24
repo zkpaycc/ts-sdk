@@ -17,9 +17,9 @@ import {
   type SolanaReader,
   type SweepAssetSummary,
 } from '@zkpay/core';
-import { eip155Adapter } from '@zkpay/family-evm';
-import { solanaAdapter } from '@zkpay/family-solana';
-import { suiAdapter } from '@zkpay/family-sui';
+import { eip155Adapter } from '@zkpay/sdk/evm';
+import { solanaAdapter } from '@zkpay/sdk/solana';
+import { suiAdapter } from '@zkpay/sdk/sui';
 import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
 import { verifyAnchorOrThrow } from './anchor.js';
 import { formatMissingRpcMessage, resolveRecoverAssets, resolveSingleToken } from './assets.js';

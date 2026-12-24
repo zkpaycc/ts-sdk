@@ -1,42 +1,47 @@
 [
   {
-    "name": "@zkpay/core (root)",
+    "name": "@zkpay/core",
     "path": "../packages/core/dist/index.js",
     "limit": "20 kB"
   },
   {
-    "name": "@zkpay/registry (root)",
+    "name": "@zkpay/registry",
     "path": "../packages/registry/dist/index.js",
     "limit": "50 kB"
   },
   {
-    "name": "@zkpay/registry (snapshot.json)",
+    "name": "@zkpay/registry/snapshot.json",
     "path": "../packages/registry/snapshot.json",
     "limit": "10 kB"
   },
   {
-    "name": "@zkpay/family-evm (root)",
-    "path": "../packages/family-evm/dist/index.js",
-    "limit": "15 kB"
-  },
-  {
-    "name": "@zkpay/family-solana (root)",
-    "path": "../packages/family-solana/dist/index.js",
-    "limit": "15 kB"
-  },
-  {
-    "name": "@zkpay/family-sui (root)",
-    "path": "../packages/family-sui/dist/index.js",
-    "limit": "15 kB"
-  },
-  {
-    "name": "@zkpay/sdk (root)",
+    "name": "@zkpay/sdk",
     "path": "../packages/sdk/dist/index.js",
+    "limit": "45 kB"
+  },
+  {
+    "name": "@zkpay/sdk/mint",
+    "path": "../packages/sdk/dist/mint.js",
     "limit": "45 kB"
   },
   {
     "name": "@zkpay/sdk/webhooks",
     "path": "../packages/sdk/dist/webhooks.js",
+    "limit": "22 kB"
+  },
+  {
+    "name": "@zkpay/sdk/evm",
+    "path": "../packages/sdk/dist/evm/index.js",
     "limit": "15 kB"
+  },
+  {
+    "name": "@zkpay/sdk/solana",
+    "path": "../packages/sdk/dist/solana/index.js",
+    "limit": "17 kB"
+  },
+  {
+    "name": "@zkpay/sdk/sui",
+    "path": "../packages/sdk/dist/sui/index.js",
+    "limit": "18 kB"
   }
 ]

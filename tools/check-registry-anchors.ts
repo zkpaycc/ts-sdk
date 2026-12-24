@@ -8,9 +8,9 @@ import {
   encodeId,
   type AnyFamilyAdapter,
 } from '../packages/core/dist/index.js';
-import { eip155Adapter } from '../packages/family-evm/dist/index.js';
-import { solanaAdapter } from '../packages/family-solana/dist/index.js';
-import { suiAdapter } from '../packages/family-sui/dist/index.js';
+import { eip155Adapter } from '../packages/sdk/dist/evm/index.js';
+import { solanaAdapter } from '../packages/sdk/dist/solana/index.js';
+import { suiAdapter } from '../packages/sdk/dist/sui/index.js';
 import { getSnapshot, type Snapshot } from '../packages/registry/dist/index.js';
 import { getPublicRpcs } from '../packages/registry/dist/public-rpcs.js';
 

@@ -3,6 +3,8 @@
 Permissionless recovery CLI for zkpay v2 payment IDs (`eip155/1`, `solana/1`, `sui/1`).
 Requires **no zkpay server** — give it a payment ID, your own RPC URL, and a funded gas key to verify the anchor, inspect balances, deploy anchors (`eip155`), and sweep funds directly to the destination encoded in the ID.
 
+Its version always equals the `@zkpay/sdk` version it was built with.
+
 ## Commands
 
 ```bash

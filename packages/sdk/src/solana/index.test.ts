@@ -32,7 +32,6 @@ import {
   DEPOSIT_SEED_PREFIX,
   FAMILY_SOLANA_CODE,
   FAMILY_SOLANA_FAMILY,
-  FAMILY_SOLANA_PACKAGE_NAME,
   FAMILY_SOLANA_SCHEMES,
   MAX_HOOK_EXTRAS,
   SYSTEM_PROGRAM_ID,
@@ -68,11 +67,10 @@ import {
   type SolanaSimulationRpc,
   type SolanaUnsignedSweepPayload,
 } from './sweep.js';
-import { encodeTokenAccount } from '../test/litesvm-accounts.js';
+import { encodeTokenAccount } from '../../test/solana/litesvm-accounts.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const PACKAGE_DIR = path.resolve(THIS_DIR, '..');
-const FIXTURES_DIR = path.join(PACKAGE_DIR, 'test', 'fixtures');
+const FIXTURES_DIR = path.resolve(THIS_DIR, '../../test/solana/fixtures');
 
 const SOLANA_MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
 const SOLANA_DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
@@ -240,7 +238,7 @@ function makeFixtureReader(overrides?: {
   };
 }
 
-describe('@zkpay/family-solana core conformance', () => {
+describe('@zkpay/sdk/solana core conformance', () => {
   const otherProgram = parseSolanaAddress(OTHER_PROGRAM_ID);
 
   defineAdapterConformanceSuite(
@@ -265,8 +263,7 @@ describe('@zkpay/family-solana core conformance', () => {
     },
   );
 
-  it('registers cleanly in createAdapterSet and exports package constants', () => {
-    expect(FAMILY_SOLANA_PACKAGE_NAME).toBe('@zkpay/family-solana');
+  it('registers cleanly in createAdapterSet and exports its family constants', () => {
     expect(FAMILY_SOLANA_FAMILY).toBe('solana');
     expect(FAMILY_SOLANA_CODE).toBe(FAMILY_CODES.solana);
     expect(FAMILY_SOLANA_SCHEMES).toEqual([1]);
@@ -282,7 +279,7 @@ describe('@zkpay/family-solana core conformance', () => {
   });
 });
 
-describe('@zkpay/family-solana pure-JS Ed25519 PDA & ATA derivation', () => {
+describe('@zkpay/sdk/solana pure-JS Ed25519 PDA & ATA derivation', () => {
   it('matches all 20 draft-deposit-cases.json vectors exactly', () => {
     const vectors = JSON.parse(
       fs.readFileSync(path.join(FIXTURES_DIR, 'draft-deposit-cases.json'), 'utf8'),
@@ -415,7 +412,7 @@ describe('@zkpay/family-solana pure-JS Ed25519 PDA & ATA derivation', () => {
   });
 });
 
-describe('@zkpay/family-solana createReader URLs', () => {
+describe('@zkpay/sdk/solana createReader URLs', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -437,7 +434,7 @@ describe('@zkpay/family-solana createReader URLs', () => {
   });
 });
 
-describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, readBalances', () => {
+describe('@zkpay/sdk/solana checkAnchor, checkDestination, paymentRequest, readBalances', () => {
   it('classifies every checkAnchor failure mode cleanly', async () => {
     const id = makeSolanaId();
 
@@ -1081,9 +1078,9 @@ describe('@zkpay/family-solana checkAnchor, checkDestination, paymentRequest, re
     });
   });
 
-  it('keeps @zkpay/family-solana root bundle strictly free of @solana/kit and ./sweep (D-174)', async () => {
+  it('keeps @zkpay/sdk/solana root bundle strictly free of @solana/kit and ./sweep (D-174)', async () => {
     const result = await esbuild.build({
-      entryPoints: [path.join(PACKAGE_DIR, 'src', 'index.ts')],
+      entryPoints: [path.join(THIS_DIR, 'index.ts')],
       bundle: true,
       format: 'esm',
       platform: 'neutral',

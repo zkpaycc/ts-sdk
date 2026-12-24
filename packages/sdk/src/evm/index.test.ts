@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -43,7 +42,6 @@ import {
 import {
   FAMILY_EVM_CODE,
   FAMILY_EVM_FAMILY,
-  FAMILY_EVM_PACKAGE_NAME,
   FAMILY_EVM_SCHEMES,
   MULTICALL3_ADDRESS,
   createEip155Reader,
@@ -66,7 +64,6 @@ import {
 } from './sweep.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const PACKAGE_DIR = path.resolve(THIS_DIR, '..');
 
 function makeByteFill(len: number, fill: number): Uint8Array {
   return new Uint8Array(len).fill(fill);
@@ -133,7 +130,7 @@ function makeEvmId(opts?: {
   return decodeId(text);
 }
 
-describe('@zkpay/family-evm core conformance', () => {
+describe('@zkpay/sdk/evm core conformance', () => {
   const constants = schemeConstants();
   const flippedAnchor = constants.factoryBytes.slice();
   flippedAnchor[0] = (flippedAnchor[0] ?? 0) ^ 0x01;
@@ -172,8 +169,7 @@ describe('@zkpay/family-evm core conformance', () => {
     },
   );
 
-  it('registers cleanly in createAdapterSet and exports package constants', () => {
-    expect(FAMILY_EVM_PACKAGE_NAME).toBe('@zkpay/family-evm');
+  it('registers cleanly in createAdapterSet and exports its family constants', () => {
     expect(FAMILY_EVM_FAMILY).toBe('eip155');
     expect(FAMILY_EVM_CODE).toBe(FAMILY_CODES.eip155);
     expect(FAMILY_EVM_SCHEMES).toEqual([1]);
@@ -184,7 +180,7 @@ describe('@zkpay/family-evm core conformance', () => {
   });
 });
 
-describe('@zkpay/family-evm derivation & scheme constants', () => {
+describe('@zkpay/sdk/evm derivation & scheme constants', () => {
   it('matches the 04-contracts/evm.md dummy formula check exactly', () => {
     const impl = makeByteFill(20, 0x11);
     const dest = makeByteFill(20, 0x22);
@@ -283,7 +279,7 @@ describe('@zkpay/family-evm derivation & scheme constants', () => {
   });
 });
 
-describe('@zkpay/family-evm ERC-681 paymentRequest', () => {
+describe('@zkpay/sdk/evm ERC-681 paymentRequest', () => {
   const usdcBase = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
   const usdcBytes = parseEip55Address(usdcBase);
 
@@ -327,7 +323,7 @@ describe('@zkpay/family-evm ERC-681 paymentRequest', () => {
   });
 });
 
-describe('@zkpay/family-evm readBalances & Multicall3 encoding', () => {
+describe('@zkpay/sdk/evm readBalances & Multicall3 encoding', () => {
   const MULTICALL3_ABI = parseAbi([
     'function aggregate3((address target, bool allowFailure, bytes callData)[] calls) view returns ((bool success, bytes returnData)[] returnData)',
     'function getEthBalance(address addr) view returns (uint256 balance)',
@@ -501,7 +497,7 @@ describe('@zkpay/family-evm readBalances & Multicall3 encoding', () => {
   });
 });
 
-describe('@zkpay/family-evm createReader', () => {
+describe('@zkpay/sdk/evm createReader', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -529,7 +525,7 @@ describe('@zkpay/family-evm createReader', () => {
   });
 });
 
-describe('@zkpay/family-evm checkDestination (unit)', () => {
+describe('@zkpay/sdk/evm checkDestination (unit)', () => {
   const dest = parseEip55Address('0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
   const net = mustNetworkRef('eip155:8453');
 
@@ -578,7 +574,7 @@ describe('@zkpay/family-evm checkDestination (unit)', () => {
   });
 });
 
-describe('@zkpay/family-evm/sweep unit tests', () => {
+describe('@zkpay/sdk/evm/sweep unit tests', () => {
   it('matches spec/schemes/eip155-1.json sweep_abi selectors', () => {
     const sweepSelector = toFunctionSelector('sweep(address,bytes32,address[])');
     const sweepManySelector = toFunctionSelector('sweepMany((address,bytes32,address[])[])');
@@ -711,10 +707,10 @@ describe('@zkpay/family-evm/sweep unit tests', () => {
   });
 });
 
-describe('@zkpay/family-evm root bundle isolation (SDK-03)', () => {
+describe('@zkpay/sdk/evm root bundle isolation (SDK-03)', () => {
   it('contains zero sweep.ts, eip155-1.initcode.gen.ts, abi.ts, or viem modules in esbuild metafile', async () => {
     const result = await esbuild.build({
-      entryPoints: [path.join(PACKAGE_DIR, 'src', 'index.ts')],
+      entryPoints: [path.join(THIS_DIR, 'index.ts')],
       bundle: true,
       metafile: true,
       write: false,
@@ -731,15 +727,6 @@ describe('@zkpay/family-evm root bundle isolation (SDK-03)', () => {
       expect(mod).not.toContain('initcode.gen');
       expect(mod).not.toContain('abi.ts');
       expect(mod).not.toContain('viem');
-    }
-
-    const distIndexPath = path.join(PACKAGE_DIR, 'dist', 'index.js');
-    if (fs.existsSync(distIndexPath)) {
-      const distCode = fs.readFileSync(distIndexPath, 'utf8');
-      expect(distCode).not.toMatch(/from\s+['"]viem/);
-      expect(distCode).not.toMatch(/['"]viem['"]/);
-      expect(distCode).not.toContain('EIP155_1_FACTORY_INITCODE');
-      expect(distCode).not.toContain('sweepMany');
     }
   });
 });

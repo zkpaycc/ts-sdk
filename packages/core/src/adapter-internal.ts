@@ -8,7 +8,7 @@ export { parseRpcEndpoint, type RpcEndpoint } from './rpc-endpoint.js';
 
 /**
  * Internal constructor for branded `VerifiedAnchor` witnesses (`SDK-02`).
- * Imported ONLY by `@zkpay/family-*` adapters and `@zkpay/sdk/src/mint.ts` (enforced by ESLint).
+ * Imported ONLY by the family adapters and `mint.ts` in `@zkpay/sdk` (enforced by ESLint).
  *
  * Clones byte arrays and freezes the returned object so callers cannot mutate verified bytes
  * after issuance. Stops accidental misuse; not a cryptographic security boundary.

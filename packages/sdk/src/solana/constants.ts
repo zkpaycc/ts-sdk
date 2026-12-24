@@ -1,4 +1,3 @@
-export const FAMILY_SOLANA_PACKAGE_NAME = '@zkpay/family-solana' as const;
 export const FAMILY_SOLANA_FAMILY = 'solana' as const;
 export const FAMILY_SOLANA_SCHEMES = [1] as const;
 

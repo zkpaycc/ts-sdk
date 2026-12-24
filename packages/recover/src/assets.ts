@@ -6,7 +6,7 @@ import {
   type AssetRef,
   type DecodedId,
 } from '@zkpay/core';
-import { encodeSolanaAssetTerm } from '@zkpay/family-solana';
+import { encodeSolanaAssetTerm } from '@zkpay/sdk/solana';
 import {
   SUI_NETWORK_REF_MAP,
   getAsset,

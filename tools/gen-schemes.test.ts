@@ -10,13 +10,15 @@ import { generateScheme } from './gen-schemes.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OTHER_COMMIT = '1'.repeat(40);
+const IDL_COPY = 'src/solana/idl/zkpay.json';
+const PROGRAM_COPY = 'test/solana/fixtures/zkpay.so';
 
 type Constants = Record<string, unknown>;
 
 const FAMILIES = {
-  'eip155-1': { name: 'family-evm', constants: 'EIP155_1_SCHEME' },
-  'solana-1': { name: 'family-solana', constants: 'SOLANA_1_SCHEME' },
-  'sui-1': { name: 'family-sui', constants: 'SUI_1_SCHEME' },
+  'eip155-1': { dir: 'evm', constants: 'EIP155_1_SCHEME' },
+  'solana-1': { dir: 'solana', constants: 'SOLANA_1_SCHEME' },
+  'sui-1': { dir: 'sui', constants: 'SUI_1_SCHEME' },
 } as const;
 type Scheme = keyof typeof FAMILIES;
 const SCHEMES = Object.keys(FAMILIES) as Scheme[];
@@ -31,23 +33,22 @@ function git(...args: string[]): string {
   }).trim();
 }
 
-function packageDir(root: string, scheme: Scheme): string {
-  return path.join(root, 'packages', FAMILIES[scheme].name);
+function sdkDir(root: string): string {
+  return path.join(root, 'packages', 'sdk');
+}
+
+function schemesDir(root: string, scheme: Scheme): string {
+  return path.join(sdkDir(root), 'src', FAMILIES[scheme].dir, 'schemes');
 }
 
 async function readConstants(root: string, scheme: Scheme): Promise<Constants> {
-  const file = path.join(packageDir(root, scheme), 'src', 'schemes', `${scheme}.gen.ts`);
+  const file = path.join(schemesDir(root, scheme), `${scheme}.gen.ts`);
   const module = (await import(file)) as Record<string, Constants>;
   return module[FAMILIES[scheme].constants] ?? {};
 }
 
 async function readFactoryInitcode(root: string): Promise<Hex> {
-  const file = path.join(
-    packageDir(root, 'eip155-1'),
-    'src',
-    'schemes',
-    'eip155-1.initcode.gen.ts',
-  );
+  const file = path.join(schemesDir(root, 'eip155-1'), 'eip155-1.initcode.gen.ts');
   return ((await import(file)) as { EIP155_1_FACTORY_INITCODE: Hex }).EIP155_1_FACTORY_INITCODE;
 }
 
@@ -61,16 +62,14 @@ function commitAndPin(): string {
   git('add', '-A');
   git('commit', '-q', '--allow-empty', '-m', 'artifacts');
   const commit = git('rev-parse', 'HEAD');
-  SCHEMES.forEach((scheme) => {
-    pin(scheme, commit);
-  });
+  writeLock(Object.fromEntries(SCHEMES.map((scheme) => [scheme, { commit }])));
   return commit;
 }
 
-function pin(scheme: Scheme, commit: string): void {
-  const dir = packageDir(workspaceRoot, scheme);
+function writeLock(lock: Readonly<Record<string, { readonly commit: string }>>): void {
+  const dir = sdkDir(workspaceRoot);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'schemes.lock'), JSON.stringify({ [scheme]: { commit } }));
+  fs.writeFileSync(path.join(dir, 'schemes.lock'), JSON.stringify(lock));
 }
 
 function editBuildJson(scheme: Scheme, changes: Constants): void {
@@ -121,18 +120,18 @@ async function writeEvmArtifacts(): Promise<void> {
 
 async function writeSolanaArtifacts(): Promise<void> {
   const { status, treasury, programHash, elfLength } = await readConstants(REPO_ROOT, 'solana-1');
-  const committed = packageDir(REPO_ROOT, 'solana-1');
+  const committed = sdkDir(REPO_ROOT);
   writeContractsFile(
     'artifacts/solana-1/build.json',
     JSON.stringify({ status, treasury, programHash, elfLength }),
   );
   writeContractsFile(
     'artifacts/solana-1/idl.json',
-    fs.readFileSync(path.join(committed, 'idl', 'zkpay.json')),
+    fs.readFileSync(path.join(committed, IDL_COPY)),
   );
   writeContractsFile(
     'artifacts/solana-1/zkpay.so',
-    fs.readFileSync(path.join(committed, 'test', 'fixtures', 'zkpay.so')),
+    fs.readFileSync(path.join(committed, PROGRAM_COPY)),
   );
 }
 
@@ -201,7 +200,7 @@ describe('generateScheme', () => {
     });
 
     it('fails when the contracts checkout is not the commit in schemes.lock', () => {
-      pin(scheme, OTHER_COMMIT);
+      writeLock({ [scheme]: { commit: OTHER_COMMIT } });
 
       expect(() => {
         generate(scheme);
@@ -258,9 +257,9 @@ describe('generateScheme', () => {
   it('copies the Solana IDL and program next to the SDK tests', () => {
     generate('solana-1');
 
-    const dir = packageDir(workspaceRoot, 'solana-1');
-    const committed = packageDir(REPO_ROOT, 'solana-1');
-    for (const copy of ['idl/zkpay.json', 'test/fixtures/zkpay.so']) {
+    const dir = sdkDir(workspaceRoot);
+    const committed = sdkDir(REPO_ROOT);
+    for (const copy of [IDL_COPY, PROGRAM_COPY]) {
       expect(fs.readFileSync(path.join(dir, copy))).toEqual(
         fs.readFileSync(path.join(committed, copy)),
       );

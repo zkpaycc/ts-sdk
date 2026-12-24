@@ -11,9 +11,9 @@ import {
   chainIdentifierToNetworkRef,
   parseSuiAddress,
   schemeConstants,
-} from '@zkpay/family-sui';
-import { createSuiGrpcReader } from '@zkpay/family-sui/grpc';
-import { buildCreateRegistryTx, buildImmutablePublishTx } from '@zkpay/family-sui/sweep';
+} from '@zkpay/sdk/sui';
+import { createSuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import { buildCreateRegistryTx, buildImmutablePublishTx } from '@zkpay/sdk/sui/sweep';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RECOVER_EXIT_CODES, runRecoverCli } from './index.js';
 
