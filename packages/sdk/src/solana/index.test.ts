@@ -423,7 +423,7 @@ describe('@zkpay/sdk/solana createReader URLs', () => {
       fetch: () => Promise.resolve(new Response(null, { status: 401 })),
     });
     await expect(reader.getGenesisHash()).rejects.toThrow(
-      new Error('Solana RPC HTTP 401 from https://shop.example'),
+      new Error('HTTP 401 from https://shop.example'),
     );
   });
 
@@ -809,11 +809,11 @@ describe('@zkpay/sdk/solana checkAnchor, checkDestination, paymentRequest, readB
   });
 
   it.each([
-    ['an HTTP error', new Response(null, { status: 401 }), 'Solana RPC HTTP 401 from https://rpc.example'],
+    ['an HTTP error', new Response(null, { status: 401 }), 'HTTP 401 from https://rpc.example'],
     [
       'a missing result',
       Response.json({ jsonrpc: '2.0', id: 1 }),
-      'Solana RPC response missing result from https://rpc.example',
+      'JSON-RPC response from https://rpc.example has no result',
     ],
   ])('names only the origin of the RPC URL on %s', async (_case, response, message) => {
     const reader = createSolanaRpcReader('https://rpc.example/v2/api-key?token=secret', {

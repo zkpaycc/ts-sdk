@@ -5,12 +5,12 @@ import type {
   SuiPackageInfo,
   SuiReader,
 } from '@zkpay/core';
-import { parseRpcEndpoint, type RpcEndpoint } from '@zkpay/core/adapter-internal';
+import { createHttpClient, type HttpClient, type RpcClientOptions } from '../rpc-client.js';
 import { decodeBase64Bytes, normalizeSuiAddress } from './crypto.js';
 import { isImmutablePublish, type TransactionCommand } from './publish.js';
 
-interface GraphqlResponse<T> {
-  readonly data?: T;
+interface GraphqlResponse {
+  readonly data?: unknown;
   readonly errors?: readonly { readonly message?: string }[];
 }
 
@@ -88,6 +88,10 @@ interface GraphqlCoinsPayload {
   } | null;
 }
 
+interface GraphqlTransactionPayload {
+  readonly transaction?: { readonly transactionBcs?: string | null } | null;
+}
+
 export interface SuiObjectMetadata {
   readonly ownerType?: string;
   /** BCS bytes of the Move struct, starting with the 32-byte object ID. */
@@ -95,40 +99,15 @@ export interface SuiObjectMetadata {
   readonly json?: unknown;
 }
 
-async function graphqlPost<T>(
-  { url, origin }: RpcEndpoint,
-  query: string,
-  variables: Readonly<Record<string, unknown>>,
-  timeoutMs: number,
-): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: controller.signal,
-    }).catch((cause: unknown) => {
-      const reason = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(`No answer from ${origin}: ${reason}`, { cause });
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${String(res.status)} from ${origin}`);
-    }
-    const body = (await res.json()) as GraphqlResponse<T>;
-    if (body.errors !== undefined && body.errors.length > 0) {
-      throw new Error(body.errors.map((e) => e.message ?? 'GraphQL error').join('; '));
-    }
-    if (body.data === undefined) {
-      throw new Error(`Empty GraphQL response from ${origin}`);
-    }
-    return body.data;
-  } finally {
-    clearTimeout(timer);
+function readGraphqlData(answer: unknown, origin: string): unknown {
+  const { data, errors } = answer as GraphqlResponse;
+  if (errors !== undefined && errors.length > 0) {
+    throw new Error(errors.map((e) => e.message ?? 'GraphQL error').join('; '));
   }
+  if (data === undefined) {
+    throw new Error(`Empty GraphQL response from ${origin}`);
+  }
+  return data;
 }
 
 const CHAIN_ID_QUERY = `query { chainIdentifier }`;
@@ -217,21 +196,20 @@ query GetTransaction($digest: String!) {
 }
 `;
 
-const DEFAULT_TIMEOUT_MS = 12_000;
-
 /** Returns the BCS `TransactionData` bytes. The caller must check them against the digest. */
 export async function readGraphqlTransactionBytes(
-  endpoint: RpcEndpoint,
+  http: HttpClient,
   digest: string,
 ): Promise<Uint8Array> {
-  const data = await graphqlPost<{
-    readonly transaction?: { readonly transactionBcs?: string | null } | null;
-  }>(endpoint, GET_TRANSACTION_QUERY, { digest }, DEFAULT_TIMEOUT_MS);
-  const bytes = data.transaction?.transactionBcs;
-  if (typeof bytes !== 'string') {
-    throw new Error(`${endpoint.origin} does not have the transaction`);
-  }
-  return decodeBase64Bytes(bytes);
+  const query = { query: GET_TRANSACTION_QUERY, variables: { digest } };
+  return await http.postJson(query, (answer, origin) => {
+    const data = readGraphqlData(answer, origin) as GraphqlTransactionPayload;
+    const bytes = data.transaction?.transactionBcs;
+    if (typeof bytes !== 'string') {
+      throw new Error(`${origin} does not have the transaction`);
+    }
+    return decodeBase64Bytes(bytes);
+  });
 }
 
 /** `null` is the server saying that the object does not exist. An absent field says nothing. */
@@ -259,27 +237,15 @@ function toTransactionCommand(command: GraphqlCommand): TransactionCommand {
  */
 export function createSuiGraphqlReader(
   endpoint: string | readonly string[],
-  opts?: { readonly timeoutMs?: number },
+  opts?: Pick<RpcClientOptions, 'timeoutMs'>,
 ): SuiReader {
-  const endpoints = (typeof endpoint === 'string' ? [endpoint] : endpoint).map(parseRpcEndpoint);
-  if (endpoints.length === 0) {
-    throw new RangeError('createReader requires at least one Sui GraphQL URL');
-  }
-  const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const http = createHttpClient(endpoint, opts);
 
   async function request<T>(
     query: string,
     variables: Readonly<Record<string, unknown>> = {},
   ): Promise<T> {
-    let lastErr: unknown;
-    for (const target of endpoints) {
-      try {
-        return await graphqlPost<T>(target, query, variables, timeoutMs);
-      } catch (err: unknown) {
-        lastErr = err;
-      }
-    }
-    throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+    return (await http.postJson({ query, variables }, readGraphqlData)) as T;
   }
 
   return {

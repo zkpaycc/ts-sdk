@@ -9,6 +9,7 @@ import type {
   SuiReader,
 } from '@zkpay/core';
 import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
+import { createHttpClient } from '../rpc-client.js';
 import { normalizeSuiAddress, type SuiObjectMetadata } from './index.js';
 import { isImmutablePublish, type TransactionCommand } from './publish.js';
 import { readGraphqlTransactionBytes } from './reader.js';
@@ -78,7 +79,7 @@ export function createSuiGrpcReader(
   baseUrl: string,
   opts?: SuiGrpcReaderOptions,
 ): SuiReader & { readonly client: SuiGrpcClient } {
-  const history = opts?.historyUrl === undefined ? undefined : parseRpcEndpoint(opts.historyUrl);
+  const history = opts?.historyUrl === undefined ? undefined : createHttpClient(opts.historyUrl);
   const client = new SuiGrpcClient({
     baseUrl: parseRpcEndpoint(baseUrl).url,
     network: opts?.network ?? 'mainnet',
