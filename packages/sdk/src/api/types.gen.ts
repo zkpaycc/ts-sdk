@@ -1,7 +1,7 @@
 /*
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY.
- * Source: zkpaycc/app@e1386e9b7c77953a19ac791bc5b5cb168c3656be:apps/api/openapi.json
- * SHA-256: 5bcca0c52bf8ec1ca1c672d72c10f600b5523586544fdb4e977bb555178ffdae
+ * Source: zkpaycc/app@007808e286de43f61d302b5b5c07a3625fe63d5e:apps/api/openapi.json
+ * SHA-256: dadce3a639b722a02c1980fe6afc5b6611d588384d38dd4466efa0c34a251234
  * Generator: tools/gen-openapi-types.ts (openapi-typescript)
  */
 export type paths = {
@@ -324,7 +324,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Report checkout address cross-check mismatch metric (writes nothing to DB) */
+        /** Report a checkout address cross-check mismatch (logged, not stored) */
         readonly post: operations["OrdersAndPublicController_reportAddressMismatch"];
         readonly delete?: never;
         readonly options?: never;
@@ -381,8 +381,7 @@ export type paths = {
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
-        /** Update optional alert email (owner action signature required) */
-        readonly patch: operations["MerchantsController_patchMe"];
+        readonly patch?: never;
         readonly trace?: never;
     };
     readonly "/v2/merchants/me/onboarding": {
@@ -518,23 +517,6 @@ export type paths = {
         readonly get: operations["PaymentsController_getPayment"];
         readonly put?: never;
         readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/v2/payments/{id}/prefund": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /** Request deposit pre-funding (e.g., Solana deposit ATA creation) */
-        readonly post: operations["PaymentsController_requestPrefund"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -952,12 +934,11 @@ export type components = {
             readonly test_mode: boolean;
         };
         readonly CreateMerchantRequestDto: {
-            readonly alert_email?: string | null;
             readonly display_name: string;
         };
         readonly CreateOrderRequestDto: {
             readonly customer?: {
-                readonly [key: string]: unknown;
+                readonly name: string;
             };
             readonly due_date?: string;
             readonly fiat?: {
@@ -1029,7 +1010,9 @@ export type components = {
         };
         readonly ForwardPaymentItemDto: {
             readonly digest: string;
+            readonly fee_amount: string;
             readonly id: string;
+            readonly merchant_amount: string;
             readonly merchant_reference: string | null;
             readonly ref: string;
         };
@@ -1808,23 +1791,6 @@ export interface operations {
             };
         };
     };
-    readonly MerchantsController_patchMe: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     readonly MerchantsController_completeOnboarding: {
         readonly parameters: {
             readonly query?: never;
@@ -2063,25 +2029,6 @@ export interface operations {
             };
             /** @description Not Modified (ETag matches state_version) */
             readonly 304: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    readonly PaymentsController_requestPrefund: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path: {
-                readonly id: string;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            readonly 201: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
