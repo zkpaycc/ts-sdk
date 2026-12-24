@@ -135,12 +135,6 @@
       },
       "CreateMerchantRequestDto": {
         "properties": {
-          "alert_email": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "display_name": {
             "type": "string"
           }
@@ -153,7 +147,17 @@
       "CreateOrderRequestDto": {
         "properties": {
           "customer": {
-            "additionalProperties": true,
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
             "type": "object"
           },
           "due_date": {
@@ -422,7 +426,13 @@
           "digest": {
             "type": "string"
           },
+          "fee_amount": {
+            "type": "string"
+          },
           "id": {
+            "type": "string"
+          },
+          "merchant_amount": {
             "type": "string"
           },
           "merchant_reference": {
@@ -439,7 +449,9 @@
           "id",
           "digest",
           "ref",
-          "merchant_reference"
+          "merchant_reference",
+          "merchant_amount",
+          "fee_amount"
         ],
         "type": "object"
       },
@@ -1918,7 +1930,7 @@
             "description": ""
           }
         },
-        "summary": "Report checkout address cross-check mismatch metric (writes nothing to DB)",
+        "summary": "Report a checkout address cross-check mismatch (logged, not stored)",
         "tags": [
           "Orders, Validation & Public Utilities"
         ]
@@ -1987,19 +1999,6 @@
           }
         },
         "summary": "Read current merchant profile and operational wallet role",
-        "tags": [
-          "Merchants & Auth Admin"
-        ]
-      },
-      "patch": {
-        "operationId": "MerchantsController_patchMe",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Update optional alert email (owner action signature required)",
         "tags": [
           "Merchants & Auth Admin"
         ]
@@ -2376,30 +2375,6 @@
           }
         },
         "summary": "Read a payment by canonical payment ID (zkpay1...)",
-        "tags": [
-          "Payments & Forwards"
-        ]
-      }
-    },
-    "/v2/payments/{id}/prefund": {
-      "post": {
-        "operationId": "PaymentsController_requestPrefund",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Request deposit pre-funding (e.g., Solana deposit ATA creation)",
         "tags": [
           "Payments & Forwards"
         ]
