@@ -58,8 +58,9 @@ export default defineConfig(
           paths: [
             {
               name: '@zkpay/core/adapter-internal',
+              allowImportNames: ['parseRpcEndpoint'],
               message:
-                'Only the family adapters and mint.ts in packages/sdk/src may import @zkpay/core/adapter-internal.',
+                'Only the family adapters and mint.ts in packages/sdk/src may import more than parseRpcEndpoint from @zkpay/core/adapter-internal.',
             },
           ],
         },
