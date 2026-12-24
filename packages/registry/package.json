@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/registry",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Hash-pinned zkpay v2 network and asset registry snapshot plus public RPC hints",
   "type": "module",
   "license": "Apache-2.0",

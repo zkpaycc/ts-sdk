@@ -19,7 +19,7 @@ Applications (`web`, `app`, merchant services) pin both the exact package versio
    ```json
    {
      "dependencies": {
-       "@zkpay/registry": "2.0.0"
+       "@zkpay/registry": "2.0.1"
      }
    }
    ```
