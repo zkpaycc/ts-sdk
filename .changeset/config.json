@@ -8,9 +8,5 @@
   "stagedPublishing": true,
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": [
-    "@zkpay/family-near",
-    "@zkpay/family-ton",
-    "@zkpay/family-tron"
-  ]
+  "ignore": []
 }

@@ -11,9 +11,6 @@ pnpm workspace hosting the zkpay v2 protocol libraries, family adapters, merchan
 | `@zkpay/family-evm` | `packages/family-evm` | Pure-JS `eip155/1` derivation, offline anchor check, ERC-681, balances; sweep calldata on `./sweep` (optional peer `viem`) |
 | `@zkpay/family-solana` | `packages/family-solana` | Pure-JS `solana/1` PDA/ATA derivation, ProgramData anchor check, balances; sweep builder on `./sweep` (optional peer `@solana/kit`) |
 | `@zkpay/family-sui` | `packages/family-sui` | Pure-JS `sui/1` derivation, GraphQL reads, `sui:pay`; optional `./grpc` and `./sweep` (optional peer `@mysten/sui`) |
-| `@zkpay/family-ton` | `packages/family-ton` | `tvm/1` StateInit derivation, UQ formatting, balances; sweep messages on `./sweep` (optional peers `@ton/ton`, `@ton/crypto`) |
-| `@zkpay/family-near` | `packages/family-near` | `near/1` `0u` derivation, global-code check, balances; sweep actions on `./sweep` (optional peer `near-api-js`) |
-| `@zkpay/family-tron` | `packages/family-tron` | Pure-JS `tron/1` `0x41` CREATE2 derivation, base58check, masked-runtime anchor check; sweep on `./sweep` (optional peer `tronweb`) |
 | `@zkpay/sdk` | `packages/sdk` | Single-entrypoint merchant SDK auto-wiring launched pure-JS family roots, local minting (`./mint`), zero-`viem` webhook verification (`./webhooks`), and typed API client |
 | `zkpay-recover` | `packages/recover` | Permissionless recovery CLI requiring no zkpay server |
 

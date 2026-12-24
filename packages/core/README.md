@@ -27,7 +27,6 @@ Every programmatic error thrown by `@zkpay/*` extends `ZkpayError` with a stable
 | `solana` | `destination_token_account` | Destination account is an SPL Token / Token-2022 account |
 | `solana` | `destination_program_owned` | Destination account is owned by a program other than the System program |
 | `sui` | `destination_is_object` | Destination ID is an existing on-chain object ID |
-| `tron`, `tvm`, `near` | *(returns `unchecked: 'no-check-for-family'`)* | No native-coin refusal rule defined yet |
 
 `DestinationCheck.code` is an open `string` so future families can add refusal codes without editing `@zkpay/core`.
 
