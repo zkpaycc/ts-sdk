@@ -3,8 +3,6 @@ import { MAX_PARSE_INPUT_BYTES, parse } from './parse.js';
 
 const VALID_EIP155_ID =
   'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c';
-const VALID_TRON_ID =
-  'zkpay1qgpqzpptvefac99z52329g4z52329g4z52329g4z52329gs5yg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3znuaxc8jm05sy32npc0cfuntmzgq3ffs5lqpmdltcpxr2gtrcajw87alxmmgncqsyqh67zqqrq354twgq87kdwu';
 
 describe('parse(input) dispatch (ID-03)', () => {
   it('enforces 8,192-byte UTF-8 cap before matching', () => {
@@ -50,7 +48,7 @@ describe('parse(input) dispatch (ID-03)', () => {
     }
   });
 
-  it('Step 2: extracts IDs from every URL route form and flags short links as needsServer', () => {
+  it('Step 2: extracts the ID from every URL route form', () => {
     const singleRoutes = [
       `https://pay.zkpay.cc/p/${VALID_EIP155_ID}`,
       `https://pay.zkpay.cc/#/p/${VALID_EIP155_ID}`,
@@ -67,20 +65,6 @@ describe('parse(input) dispatch (ID-03)', () => {
       }
     }
 
-    const hashOrder = parse(`https://pay.zkpay.cc/o#${VALID_EIP155_ID},${VALID_TRON_ID}`);
-    expect(hashOrder.kind).toBe('order');
-    if (hashOrder.kind === 'order') {
-      expect(hashOrder.ids).toHaveLength(2);
-    }
-
-    const spaOrder = parse(`https://pay.zkpay.cc/#/o/${VALID_EIP155_ID},zkpay1bad`);
-    expect(spaOrder.kind).toBe('order');
-    if (spaOrder.kind === 'order') {
-      expect(spaOrder.ids).toHaveLength(2);
-      expect('format' in (spaOrder.ids[0] ?? {})).toBe(true);
-      expect(spaOrder.ids[1]).toBeInstanceOf(Error);
-    }
-
     // Never recursively parses nested URLs or unrelated e-commerce paths.
     expect(parse(`https://evil.test/p/${encodeURIComponent(`https://pay.zkpay.cc/p/${VALID_EIP155_ID}`)}`)).toEqual({
       kind: 'unknown',
@@ -90,12 +74,14 @@ describe('parse(input) dispatch (ID-03)', () => {
     expect(
       parse('https://pay.zkpay.cc/r/3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437'),
     ).toEqual({ kind: 'unknown' });
+  });
 
-    const handleLink = parse('https://pay.zkpay.cc/o/ord_abc123');
-    expect(handleLink.kind).toBe('candidates');
-    if (handleLink.kind === 'candidates') {
-      expect(handleLink.items[0]).toMatchObject({ kind: 'shortLink', needsServer: true });
-    }
+  it.each([
+    `https://pay.zkpay.cc/o#${VALID_EIP155_ID}`,
+    `https://pay.zkpay.cc/#/o/${VALID_EIP155_ID}`,
+    'https://pay.zkpay.cc/o/ord_abc123',
+  ])('Step 2: does not read an ID from the unknown route %s', (url) => {
+    expect(parse(url)).toEqual({ kind: 'unknown' });
   });
 
   it('Step 3: recognizes chain-native payment URIs across all 6 families', () => {
@@ -198,7 +184,6 @@ describe('parse(input) dispatch (ID-03)', () => {
     expect(parse('   ')).toEqual({ kind: 'unknown' });
     expect(parse('not a payment at all!')).toEqual({ kind: 'unknown' });
     expect(parse('https://pay.zkpay.cc/p/%ZZ')).toEqual({ kind: 'unknown' });
-    expect(parse('https://pay.zkpay.cc/o#%E0%A4%A')).toEqual({ kind: 'unknown' });
-    expect(parse('https://pay.zkpay.cc/#/o/%ZZ')).toEqual({ kind: 'unknown' });
+    expect(parse('https://pay.zkpay.cc/#/p/%ZZ')).toEqual({ kind: 'unknown' });
   });
 });

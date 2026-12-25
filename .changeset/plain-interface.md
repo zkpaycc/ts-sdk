@@ -20,6 +20,7 @@ This release also makes the merchant interface simpler. Names are plain words, a
 - `checkDestination` and `readDeposit` work without an RPC and use public ones. To use your own, set `rpcs: { base: 'https://...' }`. The `rpc` and `reader` options of single calls are gone; `rpcs` also takes a reader. `createPayment` still checks the destination first only when `rpcs` has the network.
 - `checkDestination(network, address)` replaces `checkDestination(network, { destination })`.
 - `readDeposit(id, { assets })` takes the same assets as `createPayment`, such as `'USDC'`.
-- The main entry exports only what a merchant uses. The standalone `mintId`, `anchorFromRegistry` and `resolveAssetInput` are in `@zkpay/sdk/mint`, and the standalone `verifyWebhook` and its helpers in `@zkpay/sdk/webhooks`. `SDK_LAUNCH_FAMILIES`, `SDK_REGISTRY_SOURCE` and the `sleep` option are gone.
+- The main entry exports only what a merchant uses. The standalone `mintId`, `anchorFromRegistry` and `resolveAssetInput` are in `@zkpay/sdk/mint`, next to the new `resolveNetwork`, and the standalone `verifyWebhook` and its helpers in `@zkpay/sdk/webhooks`. `SDK_LAUNCH_FAMILIES`, `SDK_REGISTRY_SOURCE` and the `sleep` option are gone.
 - Solana payments ask for a plain transfer. The `server` kind of `PaymentRequest` and the `mode` option of `buildSolanaPaymentRequest` are gone, because the API no longer builds Solana transactions. `parse` no longer reads `/api/solana/tx/<id>` links.
+- `parse` no longer reads order links (`/o`), and the `order` and `shortLink` kinds are gone. Such a link is now `unknown`.
 - The API types match the current zkpay API. Payments have `checkout_url` and no `order`, `owner.merchant_reference` is `owner.reference_id`, and the types for orders are gone.

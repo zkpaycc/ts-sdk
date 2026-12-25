@@ -49,6 +49,8 @@ import { bytesEqual, hexToBytes } from './bytes.js';
 import { SdkConfigError } from './errors.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
 
+export { resolveNetwork, type NetworkInput, type NetworkName } from './networks.js';
+
 export const DEFAULT_CHECKOUT_ORIGIN = 'https://pay.zkpay.cc' as const;
 
 /**

@@ -1,6 +1,6 @@
 /*
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY.
- * Source: zkpaycc/app@unmerged-app-pr-9:apps/api/openapi.json
+ * Source: zkpaycc/app@1476d9c59057c073ce13c08c63d7cee9e7404b75:apps/api/openapi.json
  * SHA-256: 876536e25a49fca5f98110cab22c6f3b280d1ff61ea7d30cd1614d0453fb09a4
  * Generator: tools/gen-openapi-types.ts (openapi-typescript)
  */

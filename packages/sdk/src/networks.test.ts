@@ -1,7 +1,8 @@
 import { NETWORKS, createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { SdkConfigError } from './errors.js';
-import { resolveNetwork, toNetworkId } from './networks.js';
+import { resolveNetwork } from './mint.js';
+import { toNetworkId } from './networks.js';
 
 describe('network names', () => {
   const registry = createRegistryClient(getSnapshot());

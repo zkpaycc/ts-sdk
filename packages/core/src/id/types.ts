@@ -128,12 +128,10 @@ export type Candidate =
   | { readonly kind: 'txHash'; readonly families: readonly string[]; readonly hash: string }
   | { readonly kind: 'address'; readonly family: string; readonly address: string }
   | { readonly kind: 'paymentRef'; readonly ref: string; readonly needsServer: true }
-  | { readonly kind: 'digest'; readonly digest: string; readonly needsServer: true }
-  | { readonly kind: 'shortLink'; readonly url: string; readonly needsServer: true };
+  | { readonly kind: 'digest'; readonly digest: string; readonly needsServer: true };
 
 export type ParseResult =
   | { readonly kind: 'id'; readonly id: DecodedId; readonly from: 'text' | 'url' }
-  | { readonly kind: 'order'; readonly ids: readonly (DecodedId | IdError)[] }
   | { readonly kind: 'error'; readonly error: IdError }
   | { readonly kind: 'candidates'; readonly items: readonly Candidate[] }
   | { readonly kind: 'unknown' };

@@ -137,7 +137,7 @@ const { balances } = await zkpay.readDeposit(id);
 
 ## Other entries
 
-- `@zkpay/sdk/mint`: `mintId` and `anchorFromRegistry` with no HTTP code, for browsers and points of sale.
+- `@zkpay/sdk/mint`: `mintId`, `anchorFromRegistry` and `resolveNetwork` with no HTTP code, for browsers and points of sale.
 - `@zkpay/sdk/webhooks`: `verifyWebhook` alone, for small receivers.
 - `@zkpay/sdk/testing`: `signTestEvent` and `createWebhookFixtures`, for your webhook tests.
 

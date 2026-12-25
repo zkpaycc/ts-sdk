@@ -24,6 +24,7 @@ export function toNetworkId(network: NetworkInput): string {
   return Object.hasOwn(NETWORK_IDS, network) ? NETWORK_IDS[network as NetworkName] : network;
 }
 
+/** Finds a network by its name or CAIP-2 id. An unknown one throws and lists the names. */
 export function resolveNetwork(registry: RegistryClient, network: NetworkInput): Network {
   const found = registry.getNetwork(toNetworkId(network));
   if (found === undefined) {
