@@ -1,4 +1,4 @@
-import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
@@ -11,13 +11,16 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { SUI_NATIVE_COIN_TYPE, chainIdentifierToNetworkRef } from '../../src/sui/index.js';
 import { buildCreateRegistryTx, buildImmutablePublishTx } from '../../src/sui/sweep.js';
+import { stopProcess } from '../child-process.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
+const GENESIS_WITHIN_MS = 30_000;
 const READY_WITHIN_MS = 45_000;
+const LISTED_WITHIN_MS = 10_000;
 const MOST_ARGUMENTS = 500;
 
-/** Starting the network and publishing the contract takes several seconds. */
-export const START_TIMEOUT_MS = 90_000;
+/** Longer than all the limits above together, so that a network that cannot start cleans up. */
+export const START_TIMEOUT_MS = 120_000;
 
 export interface Money {
   readonly to: string;
@@ -64,47 +67,41 @@ export class SuiNetwork {
   networkRef: Uint8Array = new Uint8Array();
   packageId = '';
   registryId = '';
-  private readonly directory: string;
-  private readonly node: ChildProcess;
+  private resources = new AsyncDisposableStack();
 
-  private constructor(url: string, bank: Ed25519Keypair, directory: string, node: ChildProcess) {
+  private constructor(url: string, bank: Ed25519Keypair) {
     this.url = url;
     this.bank = bank;
-    this.directory = directory;
-    this.node = node;
     this.client = new SuiGrpcClient({ baseUrl: url, network: 'localnet' });
   }
 
   static async start(): Promise<SuiNetwork> {
     if (SUI_CLI === undefined) throw new Error('The Sui CLI is not installed');
+    await using resources = new AsyncDisposableStack();
     const directory = await mkdtemp(path.join(tmpdir(), 'zkpay-sui-'));
-    await promisify(execFile)(SUI_CLI, [
+    resources.defer(() => rm(directory, { recursive: true, force: true }));
+    const genesis = [
       ...['genesis', '--force', '--working-dir', directory],
       ...['--committee-size', '1', '--epoch-duration-ms', String(DAY_MS)],
-    ]);
+    ];
+    await promisify(execFile)(SUI_CLI, genesis, { timeout: GENESIS_WITHIN_MS });
     const port = String(await findFreePort());
     const node = spawn(
       SUI_CLI,
       ['start', '--network.config', directory, '--fullnode-rpc-port', port],
       { stdio: 'ignore' },
     );
-    const bank = await readFirstKey(directory);
-    const network = new SuiNetwork(`http://127.0.0.1:${port}`, bank, directory, node);
-    try {
-      await network.waitUntilReady();
-      await network.deployContract();
-      return network;
-    } catch (error: unknown) {
-      await network.stop();
-      throw error;
-    }
+    resources.adopt(node, stopProcess);
+    const network = new SuiNetwork(`http://127.0.0.1:${port}`, await readFirstKey(directory));
+    await network.waitUntilReady();
+    await network.deployContract();
+    network.resources = resources.move();
+    return network;
   }
 
+  /** Ends the node and removes its folder. */
   async stop(): Promise<void> {
-    const exited = once(this.node, 'exit');
-    this.node.kill();
-    await exited;
-    await rm(this.directory, { recursive: true, force: true });
+    await this.resources.disposeAsync();
   }
 
   /** Signs and sends the transaction, and waits until the node lists what it did. */
@@ -127,7 +124,7 @@ export class SuiNetwork {
   }
 
   async waitFor(digest: string): Promise<void> {
-    await this.client.waitForTransaction({ digest, pollSchedule: [0, 50] });
+    await this.client.waitForTransaction({ digest, pollSchedule: [0, 50], timeout: LISTED_WITHIN_MS });
   }
 
   async createRegistry(transaction: Transaction): Promise<string> {
