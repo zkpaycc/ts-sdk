@@ -1,6 +1,6 @@
-import { listWebhookSigners } from '@zkpay/registry';
+import { listWebhookSigners, type WebhookSigner } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import { FOREIGN_WALLET } from '../../test/merchant.js';
+import { FOREIGN_WALLET, WALLETS } from '../../test/merchant.js';
 import { SdkConfigError } from '../errors.js';
 import { parseSigners, pinnedSigners } from './signers.js';
 
@@ -28,6 +28,15 @@ describe('pinnedSigners', () => {
     const [signer] = listWebhookSigners({ environment: 'production' });
 
     expect(pinnedSigners()).toEqual(new Set([signer?.address]));
+  });
+
+  it('are not the ones that the registry lists as retired', () => {
+    const listed: readonly WebhookSigner[] = [
+      { address: WALLETS.evm, environment: 'production', status: 'retiring' },
+      { address: FOREIGN_WALLET, environment: 'production', status: 'retired' },
+    ];
+
+    expect(pinnedSigners('production', listed)).toEqual(parseSigners([WALLETS.evm], 'signers'));
   });
 
   it('do not exist for an unknown environment', () => {

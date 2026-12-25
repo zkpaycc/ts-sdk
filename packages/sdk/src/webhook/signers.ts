@@ -1,5 +1,5 @@
 import { AddressError } from '@zkpay/core';
-import { listWebhookSigners } from '@zkpay/registry';
+import { listWebhookSigners, type WebhookSigner } from '@zkpay/registry';
 import { SdkConfigError } from '../errors.js';
 import { formatEip55Address, parseEip55Address } from '../evm/address.js';
 
@@ -25,8 +25,10 @@ export function parseSigners(addresses: readonly string[], option: string): Webh
 }
 
 /** The signers that this release ships with. Nothing at run time can add another one. */
-export function pinnedSigners(environment: string = DEFAULT_ENVIRONMENT): WebhookSigners {
-  const listed = listWebhookSigners();
+export function pinnedSigners(
+  environment: string = DEFAULT_ENVIRONMENT,
+  listed: readonly WebhookSigner[] = listWebhookSigners(),
+): WebhookSigners {
   const signers = listed.filter(
     (signer) => signer.environment === environment && ACCEPTED_STATUSES.has(signer.status),
   );

@@ -41,6 +41,14 @@ describe('createPaymentId', () => {
       zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC', quoteExpiry }),
     ).rejects.toThrow('quoteExpiry is in the past');
   });
+
+  it('refuses an option that only createPayment has', async () => {
+    const params = { network: 'base-sepolia', asset: 'USDC', referenceId: 'ORD-4411' };
+
+    await expect(zkpay.createPaymentId(params)).rejects.toThrow(
+      'createPaymentId has no option "referenceId"',
+    );
+  });
 });
 
 describe('getAsset', () => {
