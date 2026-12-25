@@ -347,7 +347,7 @@ describe('a sweep on a cluster', () => {
       expect(amountIn(accounts.treasury)).toBe(4_950n);
     });
 
-    it('gives the transfer hook its accounts for both payouts', async () => {
+    it('gives the transfer hook its accounts for both transfers', async () => {
       const hook = formatSolanaAddress(new Uint8Array(32).fill(0x48));
       const hookBytes = parseSolanaAddress(hook);
       cluster.svm.addProgram(

@@ -19,7 +19,7 @@ function leaveOpen(steps: readonly Step[], reason: OpenAsset['reason']): SweepRe
 }
 
 /**
- * Signs and sends one transaction after the other, and takes what each paid out from what the
+ * Signs and sends one transaction after the other, and takes what each forwarded from what the
  * contract recorded. Never throws once something was sent. Stops at the first transaction that does
  * not land, because the next one would come from the same wallet.
  */

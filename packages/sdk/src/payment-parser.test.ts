@@ -51,7 +51,7 @@ describe('parsePayment', () => {
     },
   );
 
-  it('takes a payment with its transfers and payouts', () => {
+  it('takes a payment with its transfers and forwards', () => {
     const paid = { ...USDC, transfers: [TRANSFER], settlements: [SETTLEMENT], exceptions: ['late'] };
 
     expect(parsePayment(USDC.id, paid)).toEqual(paid);
@@ -89,7 +89,7 @@ describe('parsePayment', () => {
     ['a list of transfers that is none', 'transfers', {}],
     ['an incomplete transfer', 'transfers', [TRANSFER, without(TRANSFER, 'tx_hash')]],
     ['a transfer at no real time', 'transfers', [{ ...TRANSFER, block_time: 'soon' }]],
-    ['a payout whose fee is no amount', 'settlements', [{ ...SETTLEMENT, fee_amount: null }]],
+    ['a forward whose fee is no amount', 'settlements', [{ ...SETTLEMENT, fee_amount: null }]],
     ['an exception that is no text', 'exceptions', [7]],
     ['metadata that is no text', 'metadata', { cart: 4411 }],
     ['metadata as a list', 'metadata', ['4411']],

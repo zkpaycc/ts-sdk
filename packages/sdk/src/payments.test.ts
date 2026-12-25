@@ -156,7 +156,7 @@ describe('payments', () => {
 
     it('logs what the API warns about', async () => {
       const warn = vi.fn();
-      const message = 'Below 1 USDC the payout waits';
+      const message = 'Below 1 USDC the forward waits';
       api.tamper = (payment) => ({
         ...payment,
         warnings: [{ code: 'below_sweep_threshold', message }],

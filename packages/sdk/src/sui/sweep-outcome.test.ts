@@ -40,7 +40,7 @@ function build(assets: readonly AssetRef[]): Promise<UnsignedSweep> {
 const swept = (fields: SweptFields): SuiEventRecord => makeSweptEvent(payment, fields);
 
 describe('readSweepOutcome on Sui', () => {
-  it('adds up what the coins and the address balance of each asset paid out', async () => {
+  it('adds up the coins and the address balance of each asset', async () => {
     const outcome = readSweepOutcome(await build([SUI, USDC]), [
       swept({ coinType: SUI_ON_CHAIN, merchant: 9_950n, fee: 51n }),
       swept({ coinType: USDC_ON_CHAIN, merchant: 597n, fee: 3n }),

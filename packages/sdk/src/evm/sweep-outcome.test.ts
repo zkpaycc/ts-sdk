@@ -59,7 +59,7 @@ describe('readSweepOutcome', () => {
     });
   });
 
-  it('does not count a payout that the destination refused', () => {
+  it('does not count money that the destination refused', () => {
     const logs = [deferredLog(zeroAddress, 1_000n), sweptLog(TOKEN_ADDRESS, 1_990n, 10n)];
     expect(readSweepOutcome(unsigned, logs)).toMatchObject({
       swept: [{ asset: TOKEN }],

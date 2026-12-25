@@ -170,7 +170,7 @@ describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', 
     expect(cluster.sent).toEqual([]);
   });
 
-  it('does not report a payout when the account froze before the transaction landed', async () => {
+  it('does not report a forward when the account froze before the transaction landed', async () => {
     fund(depositAccount());
     cluster.beforeLanding = () => {
       fund(depositAccount(), { frozen: true });
@@ -185,7 +185,7 @@ describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', 
     expect(readTokenAmount(cluster.svm, depositAccount())).toBe(1_000_000n);
   });
 
-  it('does not report a payout when the account was empty before the transaction landed', async () => {
+  it('does not report a forward when the account was empty before the transaction landed', async () => {
     fund(TOKEN_ACCOUNT);
     cluster.beforeLanding = () => {
       writeAccount(cluster.svm, TOKEN_ACCOUNT, SYSTEM_PROGRAM_ID, new Uint8Array());
@@ -242,7 +242,7 @@ describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', 
     const args = ['sweep', id, '--rpc', cluster.url, '--key', 'env:SOL_KEY'];
     const { exitCode, out, err } = await runCli(args, { ...WITH_KEY, answer: 'sweep' });
 
-    const refusal = `${caip19}: not paid out, the token account of the payment is frozen`;
+    const refusal = `${caip19}: not forwarded, the token account of the payment is frozen`;
     expect(exitCode).toBe(6);
     expect(err).toContain(`${SOL.caip19}: total=5000000`);
     expect(err).toContain(refusal);
@@ -361,7 +361,7 @@ describe('zkpay-recover with SOL', () => {
       expect(cluster.coinBalance(MERCHANT)).toBe(0n);
     });
 
-    it('does not report a payout for a transaction without logs', async () => {
+    it('does not report a forward for a transaction without logs', async () => {
       cluster.keepLogs = () => null;
       const { exitCode, json } = await sweep(id);
       expect(exitCode).toBe(6);

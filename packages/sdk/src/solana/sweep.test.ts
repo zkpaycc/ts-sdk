@@ -116,7 +116,7 @@ describe('buildSweep on Solana', () => {
     ['merchant', true, false],
     ['treasury', false, true],
   ])(
-    'names a hook account once, writable when only the payout to the %s writes to it',
+    'names a hook account once, writable when only the transfer to the %s writes to it',
     (_payee, merchantWrites, treasuryWrites) => {
       const hookExtras = [
         { address: OTHER, isWritable: merchantWrites },

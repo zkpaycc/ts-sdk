@@ -176,7 +176,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       return outcome;
     }
 
-    it('pays out the coins and the address balance, each less its own fee', async () => {
+    it('forwards the coins and the address balance, each less its own fee', async () => {
       await network.pay({ to: deposit, coins: [6_000n, 4_001n], balance: 20_001n });
       const before = await network.readBalance(treasury);
 
@@ -245,7 +245,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         await network.pay({ to: deposit, coins: [10_000n], coin });
       });
 
-      it('pays out together with SUI', async () => {
+      it('is forwarded together with SUI', async () => {
         await network.pay({ to: deposit, balance: 400n });
         await expect(sweep([SUI, asset])).resolves.toEqual({
           swept: [

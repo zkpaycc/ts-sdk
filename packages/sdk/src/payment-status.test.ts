@@ -23,7 +23,7 @@ describe('isPaid', () => {
     expect(isPaid({})).toBe(false);
   });
 
-  it('stays true while the payout to the merchant is held', () => {
+  it('stays true while the forward to the merchant is held', () => {
     const held = { status: 'held', amount_status: 'paid' };
 
     expect(isPaid(held)).toBe(true);

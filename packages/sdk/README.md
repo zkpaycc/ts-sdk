@@ -211,7 +211,7 @@ Merchants do not need these directly. Wallets, explorers, sweepers and recovery 
 
 Each root exports its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), `schemeConstants`, helpers for addresses, and a `fetch` reader (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
 
-Each `/sweep` exports three functions. `buildSweep` builds the transaction and never signs it, and `simulateSweep` tries it without sending. After you sent it, `readSweepOutcome` says what really moved, from the records that the contract wrote. Use it before you report a payout: when the destination refuses the money, the contract keeps it and the transaction still succeeds.
+Each `/sweep` exports three functions. `buildSweep` builds the transaction and never signs it, and `simulateSweep` tries it without sending. After you sent it, `readSweepOutcome` says what really moved, from the records that the contract wrote. Use it before you report a sweep as done: when the destination refuses the money, the contract keeps it and the transaction still succeeds.
 
 - `evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
 - `solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `buildSweep` takes `assetDetails[].tokenAccount` to sweep another token account of the deposit instead of its associated one.

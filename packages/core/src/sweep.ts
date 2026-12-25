@@ -26,10 +26,10 @@ export interface UnsignedSweep {
 }
 
 /**
- * Why nothing proves that an asset was paid out:
- * - `payout-deferred`: the destination or the token refused the payout.
+ * Why nothing proves that an asset was forwarded:
+ * - `payout-deferred`: the destination or the token refused the money.
  * - `destination-below-rent`, `destination-frozen` and `deposit-token-account-frozen`: the reasons
- *   that the Solana program gives for a refused payout.
+ *   that the Solana program gives for a refusal.
  * - `no-record`: the contract recorded nothing for this asset.
  * - `records-truncated`: the network cut the records off before this asset.
  */

@@ -4,7 +4,7 @@ import type { Holding, Sweeper, VerifiedPayment } from '../family.js';
 import { parseKey } from './key.js';
 import { exportSweep, signSweep } from './transaction.js';
 
-/** One transaction for each asset, so that one which cannot be paid out does not stop the others. */
+/** One transaction for each asset, so that one which cannot move does not stop the others. */
 export function createSweeper(
   { id, anchor }: VerifiedPayment,
   { request }: FetchSolanaReader,

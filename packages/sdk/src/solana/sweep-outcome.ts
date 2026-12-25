@@ -10,7 +10,7 @@ import type { SolanaUnsignedSweepPayload } from './transaction.js';
 const LOG_TRUNCATED = 'Log truncated';
 
 /**
- * Reads from the log lines of a landed sweep what it paid out. A landed transaction alone proves
+ * Reads from the log lines of a landed sweep what it forwarded. A landed transaction alone proves
  * nothing: when the destination cannot take the money, the program keeps it in the deposit and
  * still succeeds. Counts only what the zkpay program wrote about this payment.
  */

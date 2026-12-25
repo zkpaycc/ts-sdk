@@ -14,7 +14,7 @@ export interface WebhookEvent {
     readonly payment?: PayerPayment;
     /** The transfer that the event is about. */
     readonly transfer?: PaymentTransfer;
-    /** The payout that the event is about. */
+    /** The forward that the event is about. */
     readonly settlement?: PaymentSettlement;
     /** On events without a payment. */
     readonly merchant_id?: string;

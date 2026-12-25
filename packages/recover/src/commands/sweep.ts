@@ -25,7 +25,7 @@ function findFailure({ problem, txHashes }: SentSweep, { open }: SweepResult): R
     return { exitCode: EXIT_CODES.unreadable, message: `${problem}\nNothing was sent.` };
   }
   if (problem === undefined && open.length === 0) return undefined;
-  return { exitCode: EXIT_CODES.notConfirmed, message: problem ?? 'Not every asset was paid out.' };
+  return { exitCode: EXIT_CODES.notConfirmed, message: problem ?? 'Not every asset was forwarded.' };
 }
 
 export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
@@ -41,7 +41,7 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
   const notTried: SweepResult = { swept: [], open: [...leftOut, ...unread] };
   const expected = combineResults([...steps.map((step) => step.expected), notTried]);
   if (steps.length === 0) {
-    const message = 'Nothing was sent, because the dry run shows that nothing would be paid out.';
+    const message = 'Nothing was sent, because the dry run shows that nothing would be forwarded.';
     return report(expected, { failure: { exitCode: EXIT_CODES.wouldMoveNothing, message } });
   }
   if (!('address' in signer)) {

@@ -23,7 +23,7 @@ export interface SuiEventRecord {
 }
 
 /**
- * Reads from the events of an executed sweep what it paid out. The contract writes one event for the
+ * Reads from the events of an executed sweep what it forwarded. The contract writes one event for the
  * coin objects and one for the address balance, and none for a part that held nothing.
  */
 export function readSweepOutcome(

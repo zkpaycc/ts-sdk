@@ -33,5 +33,5 @@ Exit codes:
   3  the contract is unsupported or not on this network, or the RPC serves another network
   4  nothing to sweep
   5  the dry run shows that nothing would be swept, so nothing was sent
-  6  a transaction was refused, failed, has no known outcome or did not pay out every asset
+  6  a transaction was refused, failed, has no known outcome or did not forward every asset
   7  the chain could not be read, so nothing was sent`;

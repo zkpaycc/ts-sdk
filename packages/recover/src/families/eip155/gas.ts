@@ -38,8 +38,8 @@ function countSwept(simulation: SweepSimulation): number {
 }
 
 /**
- * Finds a gas limit that pays out all that the sweep can pay out. The estimate of a node is not
- * enough: with too little gas for a payout, the contract can keep the money and still succeed.
+ * Finds a gas limit with which the sweep forwards all that it can. The estimate of a node is not
+ * enough: with too little gas for a transfer, the contract can keep the money and still succeed.
  */
 export async function findGasLimit(
   unsigned: UnsignedSweep,

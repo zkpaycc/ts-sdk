@@ -15,11 +15,11 @@ type Reason =
   | `transaction-${FailedDelivery['kind']}`;
 
 const EXPLANATIONS: Readonly<Record<Reason, string>> = {
-  'payout-deferred': 'not paid out, the destination or the token refuses it',
-  'destination-below-rent': 'not paid out, the destination would hold less than the rent minimum',
-  'destination-frozen': 'not paid out, the token account of the destination is frozen',
-  'deposit-token-account-frozen': 'not paid out, the token account of the payment is frozen',
-  'no-record': 'the contract recorded no payout, check the balance',
+  'payout-deferred': 'not forwarded, the destination or the token refuses it',
+  'destination-below-rent': 'not forwarded, the destination would hold less than the rent minimum',
+  'destination-frozen': 'not forwarded, the token account of the destination is frozen',
+  'deposit-token-account-frozen': 'not forwarded, the token account of the payment is frozen',
+  'no-record': 'the contract recorded no forward, check the balance',
   'records-truncated': 'the network cut the records off, check the balance',
   'balance-unreadable': 'the balance could not be read',
   'dry-run-failed': 'the dry run failed',
@@ -36,7 +36,7 @@ export interface OpenAsset {
   readonly detail?: string;
 }
 
-/** What a sweep paid out, or would pay out, over all of its transactions. */
+/** What a sweep forwarded, or would forward, over all of its transactions. */
 export interface SweepResult {
   readonly swept: readonly SweepAssetSummary[];
   readonly open: readonly OpenAsset[];

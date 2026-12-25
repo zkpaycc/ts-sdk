@@ -127,7 +127,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     expect(countSent()).toBe(0);
   });
 
-  it('does not report a payout when the merchant refuses it only once it is mined', async () => {
+  it('does not report a forward when the merchant refuses it only once it is mined', async () => {
     const merchant = await newSmartMerchant('0x');
     const { text, deposit } = await newPayment(merchant);
     await chain.transact({ to: deposit, value: 1_000n });
@@ -145,7 +145,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       assets: [],
       unconfirmed: [{ asset: COIN.caip19, reason: 'payout-deferred' }],
       txHashes: [expect.any(String)],
-      error: 'Not every asset was paid out.',
+      error: 'Not every asset was forwarded.',
     });
     expect(await chain.coinBalance(deposit)).toBe(1_000n);
   });
@@ -166,7 +166,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   it.each([
-    ['when the estimate only covers a refused payout', 60, 800_000],
+    ['when the estimate only covers a refused transfer', 60, 800_000],
     ['up to the most that a transaction can have', 650, 15_000_000],
   ])('gives a merchant contract the gas it needs, %s', async (_, slots, estimate) => {
     const { text, deposit } = await newPayment(await newSmartMerchant(writesSlots(slots)));

@@ -4,7 +4,7 @@ import { toSweepOutcome } from '../sweep-outcome.js';
 import { ZKPAY_DEPOSIT_FACTORY_ABI, toTokenAddress } from './abi.js';
 
 /**
- * Reads from the logs of a mined sweep what it paid out. A mined transaction alone proves nothing:
+ * Reads from the logs of a mined sweep what it forwarded. A mined transaction alone proves nothing:
  * when the destination refuses the money, the contract keeps it in the deposit and still succeeds.
  * Counts only what the deposit itself wrote, because a destination can write the same events.
  */

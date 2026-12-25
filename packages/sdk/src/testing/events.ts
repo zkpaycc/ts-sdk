@@ -78,7 +78,7 @@ function toTransfer(time: string, change: TransferChange = {}): PaymentTransfer 
   };
 }
 
-function toPayout(time: string): PaymentSettlement {
+function toSettlement(time: string): PaymentSettlement {
   return {
     network: NETWORK,
     tx_hash: `0x${'bb'.repeat(32)}`,
@@ -165,7 +165,7 @@ export function payOnAnotherNetwork(scene: Scene, id: number): WebhookEvent {
 }
 
 export function forward({ payment, time }: Scene, id: number): WebhookEvent {
-  const settlement = toPayout(time);
+  const settlement = toSettlement(time);
   return toEvent(id, 'payment.forwarded', time, {
     payment: {
       ...payment,

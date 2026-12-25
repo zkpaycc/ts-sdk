@@ -47,7 +47,7 @@ For a hardware wallet, use `--print-unsigned`. Solana and Sui transactions name 
 
 ## What a sweep reports
 
-A transaction can succeed and still pay nothing, for example because the merchant's contract refuses the money. So `sweep` counts an asset as swept only when the zkpay contract recorded the payout in the transaction, and takes the amounts from that record. The JSON is the same on every network:
+A transaction can succeed and still move nothing, for example because the merchant's contract refuses the money. So `sweep` counts an asset as swept only when the zkpay contract recorded that in the transaction, and takes the amounts from that record. The JSON is the same on every network:
 
 ```json
 {
@@ -65,7 +65,7 @@ A transaction can succeed and still pay nothing, for example because the merchan
 }
 ```
 
-Amounts are in the smallest unit of the asset. `unconfirmed` names each asset that was not paid out, and why:
+Amounts are in the smallest unit of the asset. `unconfirmed` names each asset that was not forwarded, and why:
 
 | `reason` | Meaning |
 | --- | --- |
@@ -121,5 +121,5 @@ The tool reads the transaction that published the contract, because only that pr
 | `3` | The contract is unsupported or not on this network, or the RPC serves another network |
 | `4` | Nothing to sweep |
 | `5` | The dry run shows that nothing would be swept, so nothing was sent |
-| `6` | A transaction was refused, failed, has no known outcome or did not pay out every asset |
+| `6` | A transaction was refused, failed, has no known outcome or did not forward every asset |
 | `7` | The chain could not be read, so nothing was sent |
