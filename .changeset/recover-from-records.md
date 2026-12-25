@@ -11,6 +11,7 @@
 - The exit codes 5 (the dry run shows that nothing would be paid) and 6 (a transaction did not pay out every asset) now mean the same on every network. 3 is also for an RPC of another network, and 7 is new: the chain could not be read, so nothing was sent.
 - `--print-unsigned` prints one object per transaction in `unsigned`. On Solana and Sui it needs `--sender`.
 - `--asset` takes no `token-2022:` prefix, because the tool asks the chain for the program of a mint.
+- On EVM networks the dry run gets no more gas than a transaction can have, and the gas limit covers the payout even when the RPC's estimate does not.
 - An option that a command does not use is an error.
 - On Sui, a deposit with more than 500 coin objects takes several transactions, and the tool sends them one after another.
 - The package has only the command and nothing to import.
