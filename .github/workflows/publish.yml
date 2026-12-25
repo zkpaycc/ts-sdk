@@ -112,7 +112,6 @@ jobs:
           pnpm typecheck
           pnpm lint
           pnpm test
-          pnpm test:vectors
           pnpm check:packaging
           pnpm check:exports
           pnpm check:size

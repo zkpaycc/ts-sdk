@@ -40,7 +40,7 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
-    "bundle:browser": "esbuild ./dist/index.js --bundle --minify --format=iife --global-name=zkpayCore --outfile=test/browser/.out/core.js",
+    "bundle:browser": "esbuild ./test/browser/page.ts --bundle --format=iife --outfile=test/browser/.out/page.js",
     "clean": "rm -rf dist test/browser/.out *.tsbuildinfo",
     "test:browser": "pnpm run bundle:browser && playwright test",
     "typecheck": "tsc --noEmit"

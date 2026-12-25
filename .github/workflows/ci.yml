@@ -130,11 +130,8 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Run unit tests
+      - name: Run unit tests and the test vectors of the spec
         run: pnpm test
-
-      - name: Run spec vectors
-        run: pnpm test:vectors
 
   browser-vectors:
     name: Browser format vectors (Chromium, Firefox, WebKit)

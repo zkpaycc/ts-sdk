@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { keccak256, stringToBytes, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { readVectorSuite } from '../../../tools/spec-vectors.js';
 
 /** Public test keys of Anvil. */
 export const ZKPAY_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -19,12 +19,9 @@ interface GoldenCase {
   readonly expectedPaymentId: string;
 }
 
-const { cases } = JSON.parse(
-  readFileSync(
-    new URL('../../../spec-vectors/webhooks/conformance.json', import.meta.url),
-    'utf8',
-  ),
-) as { readonly cases: readonly [GoldenCase] };
+const { cases } = readVectorSuite('webhooks').get('conformance.json') as {
+  readonly cases: readonly [GoldenCase];
+};
 
 /** The signed delivery that the docs and the spec show: 100 USDC on Base were paid. */
 export const [GOLDEN] = cases;
