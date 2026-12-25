@@ -167,6 +167,7 @@ export class SolanaCluster {
         return result && { err: errorOf(result), confirmationStatus: 'confirmed' };
       }),
     }),
+    getSignaturesForAddress: () => [],
     getTransaction: (signature: Signature) => {
       const result = this.svm.getTransaction(signature);
       return (

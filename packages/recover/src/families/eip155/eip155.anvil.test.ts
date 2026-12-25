@@ -1,0 +1,457 @@
+import { encodeId } from '@zkpay/core';
+import { schemeConstants } from '@zkpay/sdk/evm';
+import type { Address, Hex } from 'viem';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Anvil, FUNDED_WALLET, HAS_ANVIL } from '../../../../sdk/test/evm/anvil.js';
+import { MERCHANT, makeEvmPayment, nativeAsset, tokenAsset } from '../../../../sdk/test/evm/payment.js';
+import {
+  forwardTo,
+  startJsonRpcServer,
+  type JsonRpcCall,
+  type JsonRpcReply,
+  type JsonRpcServer,
+} from '../../../../sdk/test/json-rpc-server.js';
+import { runCli, type Person } from '../../../test/io.js';
+
+const COIN = nativeAsset();
+const KEY = ['--key', 'env:SWEEPER_KEY'];
+const WITH_KEY: Person = { env: { SWEEPER_KEY: FUNDED_WALLET.key } };
+const EMPTY_WALLET_KEY = `0x${'5e'.repeat(32)}`;
+const SMART_MERCHANT = '0x000000000000000000000000000000000000dEaD';
+const REFUSES_COIN = '0x60006000fd';
+const WRITES_15_SLOTS_FOR_EVERY_COIN = '0x600f5b808055600190038060025700';
+
+interface SweepJson {
+  readonly assets: readonly { readonly asset: string; readonly merchant: string }[];
+  readonly unconfirmed: readonly { readonly asset: string; readonly reason: string }[];
+  readonly txHashes: readonly Hex[];
+  readonly unsigned: readonly Readonly<Record<'to' | 'data' | 'gas', Hex>>[];
+}
+
+let nextNonce = 0;
+async function newPayment(destination: string = MERCHANT, asset?: Uint8Array) {
+  nextNonce += 1;
+  const nonce = new Uint8Array(16).fill(nextNonce);
+  const { id, deposit } = await makeEvmPayment({
+    ...{ destination, nonce },
+    ...(asset === undefined ? {} : { asset }),
+  });
+  return { text: encodeId(id.fields), deposit: deposit.address };
+}
+
+describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
+  let chain: Anvil;
+  let token: Address;
+  let rpc: JsonRpcServer;
+  /** Answers in place of the node. `undefined` leaves the call to it. */
+  let intercept: (
+    call: JsonRpcCall,
+  ) => JsonRpcReply | undefined | Promise<JsonRpcReply | undefined>;
+
+  beforeAll(async () => {
+    chain = await Anvil.start();
+    await chain.deployFactory();
+    await chain.installMulticall3();
+    token = await chain.deployToken();
+  });
+  afterAll(() => chain.stop());
+  beforeEach(async () => {
+    intercept = () => undefined;
+    rpc = await startJsonRpcServer(async (call) => (await intercept(call)) ?? forwardTo(chain.url, call));
+  });
+  afterEach(() => {
+    rpc.close();
+  });
+
+  const countSent = () => rpc.calls.filter(({ method }) => method === 'eth_sendRawTransaction').length;
+
+  async function sweep(id: string, more: readonly string[] = [], person: Person = WITH_KEY) {
+    const run = await runCli(['sweep', id, '--rpc', rpc.url, ...KEY, '--yes', '--json', ...more], person);
+    return { ...run, json: run.json as SweepJson };
+  }
+
+  it('sweeps the coin and a token, and reports what the merchant got', async () => {
+    const { text, deposit } = await newPayment(MERCHANT, tokenAsset(token).raw ?? undefined);
+    await chain.transact({ to: deposit, value: 1_000n });
+    await chain.mint(token, deposit, 100_000_001n);
+
+    const { exitCode, json } = await sweep(text);
+
+    expect(exitCode).toBe(0);
+    expect(json).toEqual({
+      family: 'eip155',
+      network: 'eip155:31337',
+      depositAddress: deposit,
+      destination: MERCHANT,
+      assets: [
+        { asset: COIN.caip19, decimals: null, amount: '1000', merchant: '995', fee: '5' },
+        {
+          asset: tokenAsset(token).caip19.toLowerCase(),
+          decimals: null,
+          amount: '100000001',
+          merchant: '99500000',
+          fee: '500001',
+        },
+      ],
+      unconfirmed: [],
+      txHashes: [expect.stringMatching(/^0x[0-9a-f]{64}$/)],
+    });
+    expect(await chain.tokenBalance(token, MERCHANT)).toBe(99_500_000n);
+    expect(await chain.coinBalance(deposit)).toBe(0n);
+  });
+
+  it('sends nothing when the dry run shows that the merchant refuses the money', async () => {
+    await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
+    const { text, deposit } = await newPayment(SMART_MERCHANT);
+    await chain.transact({ to: deposit, value: 1_000n });
+
+    const { exitCode, json } = await sweep(text);
+
+    expect(exitCode).toBe(5);
+    expect(json).toMatchObject({
+      assets: [],
+      unconfirmed: [{ asset: COIN.caip19, reason: 'payout-deferred' }],
+      txHashes: [],
+    });
+    expect(countSent()).toBe(0);
+  });
+
+  it('does not report a payout when the merchant refuses it only once it is mined', async () => {
+    await chain.request('anvil_setCode', [SMART_MERCHANT, '0x']);
+    const { text, deposit } = await newPayment(SMART_MERCHANT);
+    await chain.transact({ to: deposit, value: 1_000n });
+    intercept = async ({ method }) => {
+      if (method === 'eth_sendRawTransaction') {
+        await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
+      }
+      return undefined;
+    };
+
+    const { exitCode, json } = await sweep(text);
+
+    expect(exitCode).toBe(6);
+    expect(json).toMatchObject({
+      assets: [],
+      unconfirmed: [{ asset: COIN.caip19, reason: 'payout-deferred' }],
+      txHashes: [expect.any(String)],
+      error: 'Not every asset was paid out.',
+    });
+    expect(await chain.coinBalance(deposit)).toBe(1_000n);
+  });
+
+  it('sweeps what the merchant takes and names what it refuses', async () => {
+    await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
+    const { text, deposit } = await newPayment(SMART_MERCHANT, tokenAsset(token).raw ?? undefined);
+    await chain.transact({ to: deposit, value: 1_000n });
+    await chain.mint(token, deposit, 1_000n);
+
+    const { exitCode, json } = await sweep(text);
+
+    expect(exitCode).toBe(6);
+    expect(json).toMatchObject({
+      assets: [{ merchant: '995' }],
+      unconfirmed: [{ asset: COIN.caip19, reason: 'payout-deferred' }],
+    });
+  });
+
+  it('gives a merchant contract as much gas as it needs to take the money', async () => {
+    await chain.request('anvil_setCode', [SMART_MERCHANT, WRITES_15_SLOTS_FOR_EVERY_COIN]);
+    const { text, deposit } = await newPayment(SMART_MERCHANT);
+    await chain.transact({ to: deposit, value: 1_000n });
+
+    expect(await sweep(text)).toMatchObject({ exitCode: 0, json: { assets: [{ merchant: '995' }] } });
+    expect(await chain.coinBalance(deposit)).toBe(0n);
+  });
+
+  describe('when the RPC serves another chain', () => {
+    let other: Anvil;
+
+    beforeAll(async () => {
+      other = await Anvil.start(137);
+      await other.deployFactory();
+    });
+    afterAll(() => other.stop());
+
+    it('signs nothing and says how to sweep money that is there by mistake', async () => {
+      const { text, deposit } = await newPayment();
+      await other.transact({ to: deposit, value: 1_000n });
+      intercept = (call) => forwardTo(other.url, call);
+
+      const { exitCode, json } = await sweep(text);
+
+      expect(exitCode).toBe(3);
+      expect(json).toEqual({
+        error:
+          'The RPC serves eip155:137, not eip155:31337. Nothing was sent.\nIf the money was sent on eip155:137 by mistake, add --network eip155:137.',
+        exitCode: 3,
+      });
+      expect(rpc.calls.map(({ method }) => method)).toEqual(['eth_chainId']);
+    });
+
+    it('sweeps it with --network', async () => {
+      const { text, deposit } = await newPayment();
+      await other.transact({ to: deposit, value: 1_000n });
+      intercept = (call) => forwardTo(other.url, call);
+
+      const { exitCode, json } = await sweep(text, ['--network', 'eip155:137']);
+
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({
+        network: 'eip155:137',
+        assets: [{ asset: 'eip155:137/slip44:60', merchant: '995' }],
+      });
+      expect(await other.coinBalance(deposit)).toBe(0n);
+    });
+
+    it('does not take an RPC of a third chain for the one that --network names', async () => {
+      const { text } = await newPayment();
+      const { exitCode, json } = await sweep(text, ['--network', 'eip155:137']);
+      expect(exitCode).toBe(3);
+      expect(json).toMatchObject({ error: expect.stringContaining('serves eip155:31337, not eip155:137') as string });
+    });
+  });
+
+  describe('when the transaction does not land at once', () => {
+    let payment: Awaited<ReturnType<typeof newPayment>>;
+
+    beforeEach(async () => {
+      payment = await newPayment();
+      await chain.transact({ to: payment.deposit, value: 1_000n });
+    });
+
+    it('names the transaction before it sends it', async () => {
+      const said: number[] = [];
+      intercept = ({ method }) => {
+        if (method === 'eth_sendRawTransaction') said.push(1);
+        return undefined;
+      };
+      const { err, json } = await sweep(payment.text);
+      expect(err).toBe(`Sending ${json.txHashes[0] ?? ''}`);
+      expect(said).toHaveLength(1);
+    });
+
+    it('finds a transaction that landed although the answer was lost', async () => {
+      intercept = async (call) => {
+        if (call.method !== 'eth_sendRawTransaction') return undefined;
+        await forwardTo(chain.url, call);
+        return 'connection lost';
+      };
+      expect(await sweep(payment.text)).toMatchObject({
+        exitCode: 0,
+        json: { assets: [{ merchant: '995' }] },
+      });
+      expect(await chain.coinBalance(payment.deposit)).toBe(0n);
+    });
+
+    it('sends the same transaction again until a node takes it', async () => {
+      let failures = 2;
+      intercept = ({ method }) => {
+        if (method !== 'eth_sendRawTransaction' || failures === 0) return undefined;
+        failures -= 1;
+        return { status: 503 };
+      };
+      expect(await sweep(payment.text)).toMatchObject({ exitCode: 0 });
+      const bytes = rpc.calls
+        .filter(({ method }) => method === 'eth_sendRawTransaction')
+        .map(({ params }) => params[0]);
+      expect(bytes).toHaveLength(3);
+      expect(new Set(bytes).size).toBe(1);
+    });
+
+    it('says that the RPC refused it, and why', async () => {
+      const { exitCode, json } = await sweep(payment.text, [], {
+        env: { SWEEPER_KEY: EMPTY_WALLET_KEY },
+      });
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({
+        assets: [],
+        unconfirmed: [{ asset: COIN.caip19, reason: 'transaction-refused' }],
+        error: expect.stringMatching(/^The RPC refused the transaction 0x\w+: .*insufficient funds/i) as string,
+      });
+      expect(await chain.coinBalance(payment.deposit)).toBe(1_000n);
+    });
+
+    it('names a transaction whose outcome it does not know', async () => {
+      await chain.request('evm_setAutomine', [false]);
+      try {
+        const { exitCode, json } = await sweep(payment.text);
+        expect(exitCode).toBe(6);
+        expect(json).toMatchObject({
+          assets: [],
+          unconfirmed: [{ asset: COIN.caip19, reason: 'transaction-unknown' }],
+          txHashes: [expect.stringMatching(/^0x[0-9a-f]{64}$/)],
+        });
+      } finally {
+        await chain.request('evm_mine');
+        await chain.request('evm_setAutomine', [true]);
+      }
+    });
+
+    it('notices that another transaction of the wallet took its place', async () => {
+      intercept = async ({ method }) => {
+        if (method !== 'eth_sendRawTransaction') return undefined;
+        await chain.transact({ from: FUNDED_WALLET.address, to: MERCHANT, value: 1n });
+        return undefined;
+      };
+      const { exitCode, json } = await sweep(payment.text);
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({ assets: [], txHashes: [expect.any(String)] });
+      expect(await chain.coinBalance(payment.deposit)).toBe(1_000n);
+    });
+
+    it('says that it reverted', async () => {
+      const { factory } = schemeConstants();
+      const code = await chain.request<Hex>('eth_getCode', [factory, 'latest']);
+      intercept = async ({ method }) => {
+        if (method === 'eth_sendRawTransaction') {
+          await chain.request('anvil_setCode', [factory, REFUSES_COIN]);
+        }
+        return undefined;
+      };
+      const { exitCode, json } = await sweep(payment.text);
+      await chain.request('anvil_setCode', [factory, code]);
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({
+        unconfirmed: [{ reason: 'transaction-failed' }],
+        error: expect.stringContaining('failed: it reverted') as string,
+      });
+    });
+  });
+
+  describe('assets', () => {
+    it('leaves out one whose balance cannot be read, and says so', async () => {
+      const { text, deposit } = await newPayment(MERCHANT, tokenAsset(MERCHANT).raw ?? undefined);
+      await chain.transact({ to: deposit, value: 1_000n });
+      const { exitCode, json } = await sweep(text);
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({
+        assets: [{ asset: COIN.caip19 }],
+        unconfirmed: [{ asset: tokenAsset(MERCHANT).caip19.toLowerCase(), reason: 'balance-unreadable' }],
+      });
+    });
+
+    it('says that nothing is known when no balance can be read', async () => {
+      const { text } = await newPayment();
+      const { exitCode, json } = await sweep(text, ['--asset', MERCHANT]);
+      expect(exitCode).toBe(7);
+      expect(json).toMatchObject({ details: { unconfirmed: [{ reason: 'balance-unreadable' }] } });
+    });
+
+    it('sweeps only those that --asset names', async () => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value: 1_000n });
+      await chain.mint(token, deposit, 1_000n);
+      const { json } = await sweep(text, ['--asset', token, '--asset', token.toLowerCase()]);
+      expect(json.assets).toHaveLength(1);
+      expect(await chain.tokenBalance(token, deposit)).toBe(0n);
+      expect(await chain.coinBalance(deposit)).toBe(1_000n);
+    });
+
+    it('has nothing to sweep in an empty deposit', async () => {
+      const { text } = await newPayment();
+      expect(await sweep(text)).toMatchObject({
+        exitCode: 4,
+        json: { error: 'Nothing to sweep: no asset holds more than one unit' },
+      });
+    });
+  });
+
+  describe('--print-unsigned', () => {
+    const print = (id: string, more: readonly string[] = []) =>
+      runCli(['sweep', id, '--rpc', rpc.url, '--print-unsigned', '--json', ...more]);
+
+    it('prints a transaction that any wallet can send', async () => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value: 1_000n });
+
+      const { exitCode, json } = await print(text);
+      const [unsigned] = (json as SweepJson).unsigned;
+      if (unsigned === undefined) throw new Error('No transaction was printed');
+      const { to, data, gas } = unsigned;
+      await chain.request('eth_sendTransaction', [
+        { from: FUNDED_WALLET.address, to, data, gas: `0x${BigInt(gas).toString(16)}` },
+      ]);
+
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({ remaining: 0, txHashes: [] });
+      expect(unsigned).not.toHaveProperty('from');
+      expect(await chain.coinBalance(deposit)).toBe(0n);
+    });
+
+    it('names the wallet that --sender gives', async () => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value: 1_000n });
+      const { json } = await print(text, ['--sender', FUNDED_WALLET.address]);
+      expect(json).toMatchObject({ unsigned: [{ from: FUNDED_WALLET.address }] });
+      expect(countSent()).toBe(0);
+    });
+  });
+
+  describe('the question before signing', () => {
+    let payment: Awaited<ReturnType<typeof newPayment>>;
+    const ask = (answer: string) =>
+      runCli(['sweep', payment.text, '--rpc', rpc.url, ...KEY], { ...WITH_KEY, answer });
+
+    beforeEach(async () => {
+      payment = await newPayment();
+      await chain.transact({ to: payment.deposit, value: 1_000n });
+    });
+
+    it('comes after the amounts, and sends when the person confirms', async () => {
+      const { exitCode, err, out, questions } = await ask(' Sweep\n');
+      expect(questions).toEqual(['Type "sweep" to sign and send: ']);
+      expect(err).toContain(`  ${COIN.caip19}: total=1000 merchant=995 fee=5`);
+      expect(out).toMatch(/^Transaction: 0x[0-9a-f]{64}$/m);
+      expect(exitCode).toBe(0);
+    });
+
+    it('sends nothing for any other answer', async () => {
+      const { exitCode, out } = await ask('yes');
+      expect(exitCode).toBe(0);
+      expect(out).toBe('Stopped. Nothing was sent.');
+      expect(countSent()).toBe(0);
+    });
+  });
+});
+
+describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain without the contracts', () => {
+  let chain: Anvil;
+  const { factory, implementation, nickProxy } = schemeConstants();
+
+  beforeEach(async () => {
+    chain = await Anvil.start();
+  });
+  afterEach(() => chain.stop());
+
+  async function run(command: string) {
+    const { text } = await newPayment();
+    return await runCli([command, text, '--rpc', chain.url, ...KEY, '--json', ...(command === 'sweep' ? ['--yes'] : [])], WITH_KEY);
+  }
+
+  it('says how to deploy them', async () => {
+    const { exitCode, json } = await run('sweep');
+    expect(exitCode).toBe(3);
+    expect(json).toMatchObject({
+      error: `The zkpay factory ${factory} is not on this chain yet. Deploy it first:\n  zkpay-recover deploy-anchors <id> --rpc <url> --key <source>`,
+    });
+  });
+
+  it('deploys them once', async () => {
+    const addresses = { family: 'eip155', factory, implementation };
+    expect(await run('deploy-anchors')).toMatchObject({
+      exitCode: 0,
+      json: { ...addresses, alreadyDeployed: false, txHashes: [expect.any(String)] },
+    });
+    expect(await run('deploy-anchors')).toMatchObject({
+      exitCode: 0,
+      json: { ...addresses, alreadyDeployed: true, txHashes: [] },
+    });
+  });
+
+  it('cannot deploy them without the deployer that gives them their address', async () => {
+    await chain.request('anvil_setCode', [nickProxy, '0x']);
+    const { exitCode, json } = await run('deploy-anchors');
+    expect(exitCode).toBe(3);
+    expect(json).toMatchObject({ error: expect.stringContaining(nickProxy) as string });
+  });
+});

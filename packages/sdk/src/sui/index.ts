@@ -9,7 +9,7 @@ import { toPaymentRequest } from './payment-request.js';
 import { createSuiGraphqlReader } from './reader.js';
 
 export type { SuiObjectMetadata } from './anchor.js';
-export { SUI_NATIVE_COIN_TYPE } from './coin-type.js';
+export { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType } from './coin-type.js';
 export { pickSuiSweepCoins } from './coins.js';
 export type { SuiGraphqlOptions } from './graphql.js';
 export { patchMoveModuleSelfAddress } from './move-module.js';

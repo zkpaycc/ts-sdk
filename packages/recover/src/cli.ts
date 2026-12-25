@@ -1,12 +1,7 @@
 #!/usr/bin/env node
-import { runRecoverCli } from './index.js';
+import { runRecoverCli } from './run.js';
+import { createTerminal } from './terminal.js';
 
-void runRecoverCli(process.argv.slice(2)).then(
-  (result) => {
-    process.exitCode = result.exitCode;
-  },
-  (err: unknown) => {
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exitCode = 1;
-  },
-);
+void runRecoverCli(process.argv.slice(2), createTerminal(process)).then((exitCode) => {
+  process.exitCode = exitCode;
+});
