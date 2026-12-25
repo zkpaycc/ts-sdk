@@ -1,6 +1,6 @@
 const ADDRESS = /0x[0-9a-f]{64}/y;
 const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*/y;
-const PRIMITIVE = /(?:bool|u8|u16|u32|u64|u128|u256|address|signer)(?![a-z0-9])/y;
+const PRIMITIVE = /bool|u8|u16|u32|u64|u128|u256|address|signer/y;
 
 class MoveTypeReader {
   readonly #text: string;

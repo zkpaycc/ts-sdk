@@ -35,10 +35,9 @@ function toPrefixedHex(bytes: Uint8Array): string {
   return `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** One key for every way to write an asset: ERC-20 addresses in any case, Sui coin types encoded or not. */
+/** One key for every way to write an asset: ERC-20 addresses in any case, other ids encoded or not. */
 function assetKey(assetId: string): string {
   if (/^eip155:\d+\/erc20:0x[0-9a-fA-F]{40}$/.test(assetId)) return assetId.toLowerCase();
-  if (!/^sui:[^/]+\/coin:/.test(assetId)) return assetId;
   return assetId.replaceAll(/%([0-7][0-9a-f])/gi, (_, hex: string) =>
     String.fromCharCode(Number.parseInt(hex, 16)),
   );
