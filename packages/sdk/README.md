@@ -20,7 +20,7 @@ const zkpay = createZkpay({
 const { payment, checkoutUrl } = await zkpay.createPayment({
   network: 'base-sepolia',
   asset: 'USDC',
-  amount: '25000000', // 25 USDC
+  amount: '10000000', // 10 USDC
 });
 ```
 
@@ -42,8 +42,8 @@ Every amount is in the asset's smallest unit, as a string of digits or a `bigint
 
 | You want | `amount` | Decimals |
 | --- | --- | --- |
-| 25 USDC on Base, Ethereum, Solana or Sui | `'25000000'` | 6 |
-| 25 USDC on BNB Chain | `'25000000000000000000'` | 18 |
+| 10 USDC on Base, Ethereum, Solana or Sui | `'10000000'` | 6 |
+| 10 USDC on BNB Smart Chain | `'10000000000000000000'` | 18 |
 | 0.01 ETH | `'10000000000000000'` | 18 |
 
 The same token can have different decimals on another network, so check them for each network you use.
@@ -128,7 +128,7 @@ app.post('/webhooks/zkpay', express.raw({ type: 'application/json' }), async (re
 });
 ```
 
-To compare the payment with your own record as well, add `expected: { network: 'base-sepolia', asset: 'USDC', amount: '25000000' }`. A term you leave out is not checked, and a name the SDK does not know throws `SdkConfigError`.
+To compare the payment with your own record as well, add `expected: { network: 'base-sepolia', asset: 'USDC', amount: '10000000' }`. A term you leave out is not checked, and a name the SDK does not know throws `SdkConfigError`.
 
 A failed check throws `WebhookVerificationError` with a `code`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
 
