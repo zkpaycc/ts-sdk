@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expectIdError } from '../../test/id-error.js';
 import { EXAMPLE } from '../../test/spec-example.js';
 import { bech32mChecksum, bytesToWords, wordsToText } from './bech32m.js';
-import { decodeId, encodeId } from './text.js';
+import { MAX_ID_TEXT_LENGTH, decodeId, encodeId } from './text.js';
 
 const { fields: FIELDS, payload: PAYLOAD, id: ID } = EXAMPLE;
 /** The worked example of the spec with the checksum of bech32 instead of bech32m. */
@@ -36,7 +36,8 @@ describe('decodeId', () => {
   it('reads the longest id', () => {
     const value = new Uint8Array(512 - PAYLOAD.length - 4);
     const id = encodeId({ ...FIELDS, terms: [...FIELDS.terms, { tag: 0x7f, value }] });
-    expect(id.length).toBe(832);
+    expect(id).toHaveLength(832);
+    expect(MAX_ID_TEXT_LENGTH).toBe(832);
     expect(decodeId(id).payload.length).toBe(512);
   });
 

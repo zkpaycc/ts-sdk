@@ -14,7 +14,10 @@ const KEY_TYPE = hexToBytes(
   '0700000000000000000000000000000000000000000000000000000000000000020e646572697665645f6f626a65637410446572697665644f626a6563744b6579010601',
 );
 
-/** The object id that `derived_object::derive_address` gives on chain. */
+/**
+ * The object id that `derived_object::derive_address` gives on chain, for a caller that knows the parts
+ * of a payment and not its id.
+ */
 export function deriveSuiDepositRaw(
   registryId: Uint8Array,
   destination: Uint8Array,

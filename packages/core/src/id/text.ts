@@ -14,7 +14,8 @@ import type { DecodedId, IdFields } from './types.js';
 const PREFIX = 'zkpay';
 const SEPARATOR = '1';
 const MIN_LENGTH = 52;
-const MAX_LENGTH = 832;
+/** No payment id has more characters. */
+export const MAX_ID_TEXT_LENGTH = 832;
 
 /** Writes a payment id, `zkpay1...`, from its fields or its payload. */
 export function encodeId(input: IdFields | Uint8Array): string {
@@ -24,10 +25,10 @@ export function encodeId(input: IdFields | Uint8Array): string {
 }
 
 function checkLength(text: string): void {
-  if (text.length >= MIN_LENGTH && text.length <= MAX_LENGTH) return;
+  if (text.length >= MIN_LENGTH && text.length <= MAX_ID_TEXT_LENGTH) return;
   throw new IdError(
     'ID_TEXT_LENGTH',
-    `A payment id has ${String(MIN_LENGTH)} to ${String(MAX_LENGTH)} characters, not ${String(text.length)}`,
+    `A payment id has ${String(MIN_LENGTH)} to ${String(MAX_ID_TEXT_LENGTH)} characters, not ${String(text.length)}`,
     'T1',
   );
 }

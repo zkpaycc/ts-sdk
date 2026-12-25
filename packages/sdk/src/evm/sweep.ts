@@ -18,6 +18,7 @@ import { deriveDeposit } from './deposit.js';
 import { schemeConstants } from './scheme.js';
 import { EIP155_1_FACTORY_INITCODE } from './schemes/eip155-1.initcode.gen.js';
 
+export { computeFee as computeEip155Fee } from '../fee.js';
 export type { SweepSimulation } from '../sweep-outcome.js';
 export { readSweepOutcome } from './sweep-outcome.js';
 export { simulateSweep, type EvmSimulationOptions } from './sweep-simulation.js';

@@ -12,6 +12,7 @@ import { createSuiGraphqlReader } from './reader.js';
 export type { SuiObjectMetadata } from './anchor.js';
 export { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType } from './coin-type.js';
 export { pickSuiSweepCoins } from './coins.js';
+export { deriveSuiDepositRaw } from './deposit.js';
 export type { SuiGraphqlOptions } from './graphql.js';
 export { patchMoveModuleSelfAddress } from './move-module.js';
 export { chainIdentifierToNetworkRef } from './network.js';
