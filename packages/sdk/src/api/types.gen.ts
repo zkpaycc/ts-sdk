@@ -1,7 +1,7 @@
 /*
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY.
- * Source: zkpaycc/app@1476d9c59057c073ce13c08c63d7cee9e7404b75:apps/api/openapi.json
- * SHA-256: 876536e25a49fca5f98110cab22c6f3b280d1ff61ea7d30cd1614d0453fb09a4
+ * Source: zkpaycc/app@213a941101cf5a8eb510363c5298f4619b59e60a:apps/api/openapi.json
+ * SHA-256: c70dab29fd79e1eba0cb7eff4383ba8a25e2bd15edb515bbdda91697f8579e02
  * Generator: tools/gen-openapi-types.ts (openapi-typescript)
  */
 export type paths = {
@@ -549,7 +549,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Send a test webhook.ping event */
+        /** Send a test webhook.ping event. A 2xx answer turns a failing or disabled endpoint back on */
         readonly post: operations["WebhooksController_sendTestPing"];
         readonly delete?: never;
         readonly options?: never;
