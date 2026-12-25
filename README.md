@@ -37,8 +37,10 @@ Four files or folders are generated. Change their source and run the command:
 | --- | --- | --- |
 | `pnpm gen:openapi-types` | `packages/sdk/src/api/types.gen.ts` | `packages/sdk/openapi/openapi.json`, a copy from `zkpaycc/app` |
 | `pnpm gen:registry-types` | `packages/registry/src/types.gen.ts` | `spec-vectors/registry-schema` |
-| `pnpm gen:schemes` | `packages/sdk/src/{evm,solana,sui}/schemes` | A checkout of `zkpaycc/contracts` at the commits in `packages/sdk/schemes.lock` |
+| `pnpm gen:schemes` | `packages/sdk/src/{evm,solana,sui}/schemes` | A checkout of `zkpaycc/contracts` at the scheme's commit in `packages/sdk/schemes.lock` |
 | `pnpm gen:solana-client` | `packages/sdk/src/solana/generated` | `packages/sdk/src/solana/idl/zkpay.json` |
+
+The commit of `eip155-1` is older than the file layout that `gen:schemes` reads, so its files can only be generated from the next EVM contract.
 
 ## Releases
 
