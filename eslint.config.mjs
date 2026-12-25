@@ -59,7 +59,7 @@ export default defineConfig(
               name: '@zkpay/core/adapter-internal',
               allowImportNames: ['parseRpcEndpoint', 'RpcEndpoint'],
               message:
-                'Only the family adapters, anchors.ts and assets.ts in packages/sdk/src may import more than the RPC URL check from @zkpay/core/adapter-internal.',
+                'Only the family adapters and anchors.ts in packages/sdk/src may import more than the RPC URL check from @zkpay/core/adapter-internal.',
             },
           ],
         },
@@ -70,7 +70,7 @@ export default defineConfig(
     files: [
       'packages/core/src/**/*.ts',
       'packages/sdk/src/{evm,solana,sui}/**/*.ts',
-      'packages/sdk/src/{anchors,assets}.ts',
+      'packages/sdk/src/anchors.ts',
     ],
     rules: {
       'no-restricted-imports': 'off',

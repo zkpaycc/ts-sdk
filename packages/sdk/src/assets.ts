@@ -1,5 +1,4 @@
 import { AddressError, toCaip19, type AnyFamilyAdapter, type AssetRef } from '@zkpay/core';
-import { isValidAssetTerm } from '@zkpay/core/adapter-internal';
 import { hexToBytes } from '@zkpay/core/bytes';
 import type { Asset, Network, RegistryClient } from '@zkpay/registry';
 import { SdkConfigError } from './errors.js';
@@ -112,13 +111,11 @@ function findTokens(
       standard === (wanted ?? standard) && namespace === (parsed.namespace ?? namespace),
   );
   try {
-    return standards
-      .map(([standard, namespace]) => {
-        const raw = adapter.encodeToken(reference, standard);
-        const id = toAssetId(network, adapter, raw);
-        return { raw, caip19: id ?? `${network.caip2}/${namespace}:${reference}` };
-      })
-      .filter(({ raw }) => isValidAssetTerm(adapter.code, raw));
+    return standards.map(([standard, namespace]) => {
+      const raw = adapter.encodeToken(reference, standard);
+      const id = toAssetId(network, adapter, raw);
+      return { raw, caip19: id ?? `${network.caip2}/${namespace}:${reference}` };
+    });
   } catch (err: unknown) {
     if (err instanceof AddressError) return [];
     throw err;

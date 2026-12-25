@@ -4,9 +4,24 @@ import { defineAdapterConformanceSuite } from '@zkpay/core/testing';
 import * as esbuild from 'esbuild';
 import { afterAll, describe, expect, it } from 'vitest';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
-import { MAINNET_REF, MERCHANT, TESTNET_REF, makeSuiId } from '../../test/sui/payment.js';
+import {
+  MAINNET_REF,
+  MERCHANT,
+  PACKAGE_ID,
+  REGISTRY_ID,
+  SUI,
+  TESTNET_REF,
+  USDC_TYPE,
+  coinAsset,
+  makeSuiId,
+} from '../../test/sui/payment.js';
 import { WrongNetworkError } from '../errors.js';
-import { createSuiGraphqlReader, normalizeSuiAddress, suiAdapter } from './index.js';
+import {
+  createSuiGraphqlReader,
+  normalizeSuiAddress,
+  schemeConstants,
+  suiAdapter,
+} from './index.js';
 
 const node = await FakeSuiNode.start();
 afterAll(() => {
@@ -14,6 +29,13 @@ afterAll(() => {
 });
 
 describe('the Sui adapter', () => {
+  const reader = createSuiGraphqlReader(node.graphqlUrl);
+  const deployment = {
+    anchor: REGISTRY_ID,
+    treasury: schemeConstants().treasury,
+    packageId: PACKAGE_ID,
+  };
+
   defineAdapterConformanceSuite(
     { it },
     {
@@ -21,7 +43,9 @@ describe('the Sui adapter', () => {
       validId: makeSuiId(),
       otherId: makeSuiId({ networkRef: MAINNET_REF }),
       invalidAnchorId: makeSuiId({ networkRef: MAINNET_REF }),
-      reader: createSuiGraphqlReader(node.graphqlUrl),
+      deployment,
+      unknownDeployment: { ...deployment, treasury: MERCHANT },
+      reader,
       validAddresses: ['0xb0b', MERCHANT].map((text) => ({
         text,
         network: TESTNET_REF,
@@ -32,6 +56,8 @@ describe('the Sui adapter', () => {
         { text: `0x${'1'.repeat(65)}`, expectedCode: 'ADDRESS_SHAPE' },
         { text: '0x0', expectedCode: 'ADDRESS_ZERO' },
       ],
+      tokens: [{ reference: USDC_TYPE, standard: 'sui-coin' }],
+      assets: [SUI, coinAsset(USDC_TYPE)],
     },
   );
 

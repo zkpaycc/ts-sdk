@@ -42,7 +42,10 @@ export interface MintParams {
 }
 
 export interface MintContext {
-  /** The wallet that receives the money, on the payment's network. */
+  /**
+   * The wallet that receives the money, on the payment's network. An exchange deposit address works
+   * only if the exchange needs no memo or tag.
+   */
   readonly destination: string | Uint8Array;
   /** The networks and contracts to use. Defaults to the ones in `@zkpay/registry`. */
   readonly snapshot?: Snapshot;

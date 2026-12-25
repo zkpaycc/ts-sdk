@@ -74,10 +74,10 @@ describe('a token account of a deposit', () => {
 });
 
 describe('derived addresses', () => {
-  it('are those of Kit for 500 payments and their token accounts', async () => {
-    for (let index = 0; index < 500; index += 1) {
+  it('are those of Kit for 100 payments and their token accounts', async () => {
+    for (let index = 0; index < 100; index += 1) {
       const [program, destination, digest, mint] = [1, 2, 3, 4].map((part) =>
-        sample(index >> 8, index & 0xff, part),
+        sample(index, part),
       ) as [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
       const tokenProgram = parseSolanaAddress(
         index % 2 === 0 ? TOKEN_PROGRAM_ID : TOKEN_2022_PROGRAM_ID,

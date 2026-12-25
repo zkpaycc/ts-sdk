@@ -1,3 +1,4 @@
+import { parse } from '@zkpay/core';
 import { describe, expect, it } from 'vitest';
 import { makeEvmPayment, type EvmIdOptions } from '../../test/evm/payment.js';
 import { parseEip55Address } from './address.js';
@@ -22,6 +23,18 @@ describe('toPaymentRequest', () => {
       kind: 'uri',
       uri: uri.replace('DEPOSIT', deposit.address),
       address: deposit.address,
+    });
+  });
+
+  it.each<[string, EvmIdOptions]>([
+    ['the coin', {}],
+    ['a token', { asset }],
+  ])('writes a link for %s that pays the deposit address', async (_name, options) => {
+    const { id, deposit } = await makeEvmPayment({ chainId: 8453n, ...options });
+    const { address } = deposit;
+    const request = toPaymentRequest(id, deposit);
+    expect(parse(request.kind === 'uri' ? request.uri : '')).toMatchObject({
+      items: [{ kind: 'chainRequest', family: 'eip155', network: 'eip155:8453', address }],
     });
   });
 });

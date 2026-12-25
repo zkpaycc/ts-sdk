@@ -3,8 +3,15 @@ import { createAdapterSet } from '@zkpay/core';
 import { defineAdapterConformanceSuite } from '@zkpay/core/testing';
 import * as esbuild from 'esbuild';
 import { afterAll, describe, expect, it } from 'vitest';
-import { GENESIS_HASH, PROGRAM_ELF, SolanaCluster } from '../../test/solana/cluster.js';
-import { MERCHANT, PYUSD_MINT, USDC_MINT, makeSolanaId } from '../../test/solana/payment.js';
+import { GENESIS_HASH, PROGRAM_ELF, PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
+import {
+  MERCHANT,
+  PYUSD_MINT,
+  SOL,
+  USDC_MINT,
+  makeSolanaId,
+  tokenAsset,
+} from '../../test/solana/payment.js';
 import {
   SYSTEM_PROGRAM_ID,
   computeFreshDestinationMinimum,
@@ -24,6 +31,7 @@ afterAll(() => {
 
 describe('the Solana adapter', () => {
   const network = decodeSolanaPubkeyRaw(GENESIS_HASH);
+  const reader = createSolanaRpcReader(cluster.url);
 
   defineAdapterConformanceSuite(
     { it },
@@ -32,7 +40,9 @@ describe('the Solana adapter', () => {
       validId: makeSolanaId(),
       otherId: makeSolanaId({ genesisHash: MAINNET }),
       invalidAnchorId: makeSolanaId({ program: MERCHANT }),
-      reader: createSolanaRpcReader(cluster.url),
+      deployment: { anchor: PROGRAM_ID, treasury: schemeConstants().treasury },
+      unknownDeployment: { anchor: PROGRAM_ID, treasury: MERCHANT },
+      reader,
       validAddresses: [MERCHANT, USDC_MINT, PYUSD_MINT].map((text) => ({
         text,
         network,
@@ -44,6 +54,11 @@ describe('the Solana adapter', () => {
         { text: '1'.repeat(31), expectedCode: 'ADDRESS_SHAPE' },
         { text: SYSTEM_PROGRAM_ID, expectedCode: 'ADDRESS_ZERO' },
       ],
+      tokens: [
+        { reference: USDC_MINT, standard: 'spl' },
+        { reference: PYUSD_MINT, standard: 'token-2022' },
+      ],
+      assets: [SOL, tokenAsset(USDC_MINT), tokenAsset(PYUSD_MINT, 'token-2022')],
     },
   );
 

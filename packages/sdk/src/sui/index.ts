@@ -1,8 +1,9 @@
 import { FAMILY_CODES, type FamilyAdapter, type SuiReader } from '@zkpay/core';
-import { bytesToHex, utf8ToBytes } from '@zkpay/core/bytes';
+import { bytesToHex } from '@zkpay/core/bytes';
 import { formatSuiAddress, normalizeSuiAddress, parseSuiAddress } from './address.js';
 import { checkAnchor, deploymentConstants } from './anchor.js';
 import { readBalances } from './balances.js';
+import { encodeSuiCoinType } from './coin-type.js';
 import { deriveDeposit } from './deposit.js';
 import { checkDestination } from './destination.js';
 import { toPaymentRequest } from './payment-request.js';
@@ -24,7 +25,7 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
   tokenStandards: { 'sui-coin': 'coin' },
   parseAddress: parseSuiAddress,
   formatAddress: (bytes) => formatSuiAddress(bytes),
-  encodeToken: (coinType) => utf8ToBytes(coinType),
+  encodeToken: (coinType) => encodeSuiCoinType(coinType),
   deploymentConstants,
   /** Each network has a package and a Registry of its own, so only a reader can confirm them. */
   checkAnchor: (id, { reader } = {}) => checkAnchor(id, reader),

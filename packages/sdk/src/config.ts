@@ -46,8 +46,9 @@ export interface ZkpayOptions {
 interface DestinationsConfig {
   /**
    * The wallets that receive your money. Best is a cold wallet or a multisig, never the wallet you
-   * sign in to the dashboard with. To change one, give a list with the new one first, so that
-   * payments to the old one still count as yours.
+   * sign in to the dashboard with. An exchange deposit address works only if the exchange needs no
+   * memo or tag. To change a wallet, give a list with the new one first, so that payments to the old
+   * one still count as yours.
    */
   readonly destinations: Destinations;
   readonly adapters?: never;

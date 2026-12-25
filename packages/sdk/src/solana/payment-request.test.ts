@@ -1,4 +1,4 @@
-import { digest } from '@zkpay/core';
+import { digest, parse } from '@zkpay/core';
 import { describe, expect, it } from 'vitest';
 import { USDC_MINT, makeSolanaId, tokenAsset } from '../../test/solana/payment.js';
 import { formatSolanaAddress } from './address.js';
@@ -44,6 +44,13 @@ describe('buildSolanaPaymentRequest', () => {
       kind: 'uri',
       address,
       uri: `solana:${address}?amount=12.5&spl-token=${USDC_MINT}&reference=${reference}`,
+    });
+  });
+
+  it('writes a link that pays the deposit address', () => {
+    const request = buildSolanaPaymentRequest(tokenId, DEPOSIT, PAY_BY_LINK);
+    expect(parse(request.kind === 'uri' ? request.uri : '')).toMatchObject({
+      items: [{ kind: 'chainRequest', family: 'solana', address }],
     });
   });
 });

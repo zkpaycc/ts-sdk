@@ -4,11 +4,12 @@ import { encodeMinimalUint } from '@zkpay/core/bytes';
 import { defineAdapterConformanceSuite } from '@zkpay/core/testing';
 import * as esbuild from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { makeEvmId } from '../../test/evm/payment.js';
+import { makeEvmId, nativeAsset, tokenAsset } from '../../test/evm/payment.js';
 import { startJsonRpcServer } from '../../test/json-rpc-server.js';
 import { eip155Adapter, schemeConstants } from './index.js';
 
 const CHECKSUMMED = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const BASE = encodeMinimalUint(8453n);
 
 function flipLastBit(bytes: Uint8Array): Uint8Array {
@@ -16,7 +17,8 @@ function flipLastBit(bytes: Uint8Array): Uint8Array {
 }
 
 describe('eip155Adapter', () => {
-  const anchor = flipLastBit(schemeConstants().factoryBytes);
+  const { factory, factoryBytes, treasury } = schemeConstants();
+  const anchor = flipLastBit(factoryBytes);
 
   defineAdapterConformanceSuite(
     { it },
@@ -25,6 +27,8 @@ describe('eip155Adapter', () => {
       validId: makeEvmId({ chainId: 8453n }),
       otherId: makeEvmId({ chainId: 1n }),
       invalidAnchorId: makeEvmId({ anchor }),
+      deployment: { anchor: factory, treasury },
+      unknownDeployment: { anchor: CHECKSUMMED, treasury },
       validAddresses: [
         { text: CHECKSUMMED, network: BASE, canonicalText: CHECKSUMMED },
         { text: CHECKSUMMED.toLowerCase(), network: BASE, canonicalText: CHECKSUMMED },
@@ -34,6 +38,8 @@ describe('eip155Adapter', () => {
         { text: CHECKSUMMED.replace('C51', 'c51'), expectedCode: 'ADDRESS_CHECKSUM' },
         { text: `0x${'0'.repeat(40)}`, expectedCode: 'ADDRESS_ZERO' },
       ],
+      tokens: [{ reference: USDC, standard: 'erc20' }],
+      assets: [nativeAsset(8453n), tokenAsset(USDC, 8453n)],
     },
   );
 
