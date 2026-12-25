@@ -20,18 +20,3 @@ export function toAtomicAmount(amount: AmountInput): bigint {
   }
   return atomic;
 }
-
-/** Encodes a positive `bigint` as minimal big-endian unsigned bytes for ID term `0x02` (`amount`). */
-export function encodeMinimalBigUint(value: bigint): Uint8Array {
-  if (value <= 0n) {
-    throw new AmountError('Term uint must be positive');
-  }
-  const bytes: number[] = [];
-  let v = value;
-  while (v > 0n) {
-    bytes.push(Number(v & 0xffn));
-    v >>= 8n;
-  }
-  bytes.reverse();
-  return new Uint8Array(bytes);
-}

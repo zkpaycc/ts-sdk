@@ -1,34 +1,40 @@
-import { NETWORKS, createRegistryClient, getSnapshot } from '@zkpay/registry';
+import { createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { SdkConfigError } from './errors.js';
-import { resolveNetwork } from './mint.js';
+import { resolveNetwork, toNetworkInput } from './networks.js';
 
-describe('network names', () => {
-  const registry = createRegistryClient(getSnapshot());
+const registry = createRegistryClient(getSnapshot());
 
+describe('resolveNetwork', () => {
   it.each([
-    ['ethereum', 'Ethereum', NETWORKS.ETHEREUM],
-    ['base', 'Base', NETWORKS.BASE],
-    ['bnb', 'BNB Smart Chain', NETWORKS.BSC],
-    ['solana', 'Solana', NETWORKS.SOLANA_MAINNET],
-    ['sui', 'Sui', NETWORKS.SUI_MAINNET],
-    ['sepolia', 'Ethereum Sepolia', NETWORKS.SEPOLIA],
-    ['base-sepolia', 'Base Sepolia', NETWORKS.BASE_SEPOLIA],
-    ['bnb-testnet', 'BNB Smart Chain Testnet', NETWORKS.BSC_TESTNET],
-    ['solana-devnet', 'Solana Devnet', NETWORKS.SOLANA_DEVNET],
-    ['sui-testnet', 'Sui Testnet', NETWORKS.SUI_TESTNET],
-  ])('%s is %s', (name, registryName, id) => {
-    expect(resolveNetwork(registry, name)).toMatchObject({ name: registryName, caip2: id });
-    expect(resolveNetwork(registry, id).name).toBe(registryName);
+    ['ethereum', 'eip155:1'],
+    ['base', 'eip155:8453'],
+    ['bnb', 'eip155:56'],
+    ['solana', 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'],
+    ['sui', 'sui:mainnet'],
+    ['sepolia', 'eip155:11155111'],
+    ['base-sepolia', 'eip155:84532'],
+    ['bnb-testnet', 'eip155:97'],
+    ['solana-devnet', 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'],
+    ['sui-testnet', 'sui:testnet'],
+  ])('finds %s by its name and by its CAIP-2 id', (name, caip2) => {
+    expect(resolveNetwork(registry, name).caip2).toBe(caip2);
+    expect(resolveNetwork(registry, caip2).caip2).toBe(caip2);
   });
 
-  it('names every network in the registry', () => {
-    const named = new Set<string>(Object.values(NETWORKS));
-    expect(registry.listNetworks().filter((net) => !named.has(net.caip2))).toEqual([]);
+  it.each(['bsae', 'Base', '', 'eip155:1337', 'toString'])('names the choices for "%s"', (network) => {
+    expect(() => resolveNetwork(registry, network)).toThrow(
+      new SdkConfigError(
+        `Unknown network "${network}". Use one of: ethereum, sepolia, bnb, base, base-sepolia, bnb-testnet, solana, solana-devnet, sui, sui-testnet`,
+      ),
+    );
   });
+});
 
-  it.each(['bsae', 'Base', 'toString', ''])('refuses "%s" and lists the names', (name) => {
-    expect(() => resolveNetwork(registry, name)).toThrow(SdkConfigError);
-    expect(() => resolveNetwork(registry, name)).toThrow('Use one of: ethereum, base, bnb,');
+describe('toNetworkInput', () => {
+  it('returns the id of a network that has no name', () => {
+    const local = { ...resolveNetwork(registry, 'base'), caip2: 'eip155:31337' };
+
+    expect(toNetworkInput(local)).toBe('eip155:31337');
   });
 });

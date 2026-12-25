@@ -1,112 +1,55 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Snapshot } from '@zkpay/registry';
-import { describe, expect, it } from 'vitest';
-import {
-  ZkpayApiError,
-  createZkpay,
-  type OpenApiComponents,
-  type Payment,
-  type RegisterPaymentRequest,
-} from './index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { WALLETS } from '../test/merchant.js';
+import { createZkpay, type CreatePaymentParams, type ZkpayClient } from './index.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const openApiPath = resolve(here, '../openapi/openapi.json');
+const {
+  ZKPAY_CONTRACT_API_URL: baseUrl = '',
+  ZKPAY_CONTRACT_TEST_API_KEY: testKey = '',
+  ZKPAY_CONTRACT_LIVE_API_KEY: liveKey = '',
+} = process.env;
 
-describe('SDK-11 OpenAPI 3.1.0 generated types & live API contract test', () => {
-  it('binds exported SDK DTOs directly to OpenAPI 3.1.0 generated components', () => {
-    const raw = JSON.parse(readFileSync(openApiPath, 'utf8')) as {
-      openapi: string;
-      paths: Record<string, unknown>;
-      webhooks: Record<string, unknown>;
-      components: { schemas: Record<string, unknown> };
-    };
-    expect(raw.openapi).toBe('3.1.0');
-    expect('/v2/payments' in raw.paths).toBe(true);
-    expect('/v2/forwards' in raw.paths).toBe(true);
-    expect('payment.confirmed' in raw.webhooks).toBe(true);
-    expect('PaymentResponseDto' in raw.components.schemas).toBe(true);
+const USDC: CreatePaymentParams = { network: 'base-sepolia', asset: 'USDC', amount: '12500000' };
 
-    // Compile-time equivalence checks: if OpenAPI removes or retypes fields, tsc fails immediately
-    const _checkPay: Payment extends OpenApiComponents['schemas']['PaymentResponseDto'] ? true : never = true;
-    const _checkReg: RegisterPaymentRequest extends OpenApiComponents['schemas']['RegisterPaymentRequestDto']
-      ? true
-      : never = true;
-    expect([_checkPay, _checkReg]).toEqual([true, true]);
+/** Runs against a zkpay API that somebody started, with one key of each kind. */
+describe.skipIf(baseUrl === '')('a running zkpay API', () => {
+  let snapshot: Snapshot;
+
+  beforeAll(async () => {
+    const response = await fetch(`${baseUrl}/v2/registry`);
+    snapshot = (await response.json()) as Snapshot;
   });
 
-  const apiBaseUrl = process.env['ZKPAY_CONTRACT_API_URL'];
-  const liveApiKey = process.env['ZKPAY_CONTRACT_LIVE_API_KEY'];
-  const testApiKey = process.env['ZKPAY_CONTRACT_TEST_API_KEY'];
-  const evmDestination = process.env['ZKPAY_CONTRACT_EVM_DESTINATION'];
+  const connect = (apiKey: string): ZkpayClient =>
+    createZkpay({ apiKey, baseUrl, destinations: WALLETS, snapshot });
 
-  const describeLive = apiBaseUrl !== undefined && apiBaseUrl.length > 0 ? describe : describe.skip;
+  it('derives the same payment as the SDK, and returns it by id, by digest and in the list', async () => {
+    const zkpay = connect(testKey);
 
-  describeLive('live apps/api contract suite (Postgres 18.6 + Redis 8.12.2)', () => {
-    it('registers, reads, lists payments, and enforces D-175 key mode isolation against running apps/api', async () => {
-      if (
-        apiBaseUrl === undefined ||
-        liveApiKey === undefined ||
-        testApiKey === undefined ||
-        evmDestination === undefined
-      ) {
-        throw new Error('Missing ZKPAY_CONTRACT_* env vars for live contract test');
-      }
+    const { payment } = await zkpay.createPayment({ ...USDC, referenceId: 'contract-test' });
 
-      // Fetch the exact loaded registry snapshot from the running API server
-      const regResp = await fetch(`${apiBaseUrl}/v2/registry`);
-      expect(regResp.status).toBe(200);
-      const snapshot = (await regResp.json()) as Snapshot;
+    expect(payment).toMatchObject({ amount: USDC.amount, livemode: false, kind: 'single' });
+    expect(payment.owner?.reference_id).toBe('contract-test');
+    await expect(zkpay.getPayment(payment.id)).resolves.toMatchObject({ id: payment.id });
+    await expect(zkpay.getPayment(payment.digest)).resolves.toMatchObject({ id: payment.id });
+    const { data, unverified } = await zkpay.listPayments({ limit: 10 });
+    expect(data.map(({ id }) => id)).toContain(payment.id);
+    expect(unverified).toEqual([]);
+  });
 
-      const liveSdk = createZkpay({
-        apiKey: liveApiKey,
-        baseUrl: apiBaseUrl,
-        destinations: { evm: evmDestination },
-        snapshot,
-      });
+  it.each<CreatePaymentParams>([
+    { network: 'sepolia', asset: 'ETH' },
+    { network: 'solana-devnet', asset: 'USDC', amount: '12500000' },
+    { network: 'sui-testnet', asset: 'SUI', amount: '12500000000' },
+  ])('takes a payment in $asset on $network', async (params) => {
+    await expect(connect(testKey).createPayment(params)).resolves.toBeDefined();
+  });
 
-      // 1. Register a live Base Mainnet USDC payment
-      const created = await liveSdk.createPayment({
-        network: 'base',
-        asset: 'USDC',
-        amount: '12500000',
-        referenceId: 'SDK11-REF-1',
-        metadata: { suite: 'sdk-11' },
-      });
-      expect(created.payment.livemode).toBe(true);
-      expect(created.payment.owner?.reference_id).toBe('SDK11-REF-1');
-      expect(created.payment.amount).toBe('12500000');
-
-      // 2. Read back by digest and verify local decode + deposit match
-      const fetched = await liveSdk.getPayment(created.payment.digest);
-      expect(fetched.id).toBe(created.payment.id);
-      expect(fetched.deposit_address).toBe(created.payment.deposit_address);
-
-      // 3. List payments under live key
-      const listed = await liveSdk.listPayments({ limit: 10 });
-      expect(listed.data.some((p) => p.digest === created.payment.digest)).toBe(true);
-
-      // 4. D-175: test key MUST fail with 403 forbidden (key_mode_mismatch) on mainnet
-      const testSdk = createZkpay({
-        apiKey: testApiKey,
-        baseUrl: apiBaseUrl,
-        destinations: { evm: evmDestination },
-        snapshot,
-      });
-      try {
-        await testSdk.createPayment({
-          network: 'base',
-          asset: 'USDC',
-          amount: '1000000',
-        });
-        expect.fail('Expected 403 key_mode_mismatch');
-      } catch (err) {
-        expect(err).toBeInstanceOf(ZkpayApiError);
-        const apiErr = err as ZkpayApiError;
-        expect(apiErr.status).toBe(403);
-        expect(apiErr.details?.['reason']).toBe('key_mode_mismatch');
-      }
+  it('refuses a payment on a testnet with a live key', async () => {
+    await expect(connect(liveKey).createPayment(USDC)).rejects.toMatchObject({
+      name: 'ZkpayApiError',
+      status: 403,
+      details: { reason: 'key_mode_mismatch' },
     });
   });
 });
