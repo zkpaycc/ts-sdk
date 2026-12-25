@@ -48,7 +48,7 @@ Every amount is in the asset's smallest unit, as a string of digits or a `bigint
 
 The same token can have different decimals on another network, so check them for each network you use.
 
-`asset` is required. Use a symbol, such as `'USDC'`, or `'ETH'`, `'BNB'`, `'SOL'` and `'SUI'` for a network's own coin. A symbol the network does not have throws and lists the ones it has. Leave `amount` out to accept any amount, any number of times. Each arrival then sends a `payment.confirmed` webhook.
+`asset` is required. Use a symbol, such as `'USDC'`, or `'ETH'`, `'BNB'`, `'SOL'` and `'SUI'` for a network's own coin. On `bnb-testnet` that coin is `'tBNB'`, not `'BNB'`. A symbol the network does not have throws and lists the ones it has. Leave `amount` out to accept any amount, any number of times. Each arrival then sends a `payment.confirmed` webhook.
 
 Only the testnets are open for payments today. `createPayment` on a mainnet throws and lists the networks that are open.
 
@@ -62,7 +62,9 @@ if (isPaid(await zkpay.getPayment(payment.id))) {
 }
 ```
 
-`isPaid` is true once the full amount is confirmed on chain, also when it came late or was too much. It is always false for a payment without an amount: use the webhook there.
+`isPaid` is true once the payment is confirmed on chain, also when it came late or was too much. It is also true when the payment is a little short but within the tolerance of your account (`amount_status` is then `paid_within_tolerance`).
+
+It is always false for a payment that can be paid many times: one without an amount, or one of kind `reusable` or `per_customer`, even with an amount. Use the webhook there.
 
 ## Options
 
@@ -83,14 +85,35 @@ An exchange deposit address works as a destination only if the exchange needs no
 
 ## Handle a webhook
 
+Decide what an event means in one place:
+
+```ts
+import type { WebhookEvent } from '@zkpay/sdk';
+
+const checks = {
+  isMyPayment: (id: string) => payments.has(id),
+  expectedMerchantId: process.env.ZKPAY_MERCHANT_ID,
+};
+
+async function handleEvent({ type, data }: WebhookEvent): Promise<void> {
+  if (type === 'payment.confirmed' && data.payment && isPaid(data.payment)) {
+    await shipOnce(data.payment.id);
+  }
+}
+```
+
+`payment.seen` and `payment.partial` are signed too, so a verified webhook alone does not mean that you were paid. The same webhook can arrive more than once, so ship once for each payment id. For a payment that can be paid many times, `isPaid` is always false: count each `payment.confirmed` once by its `webhookId`.
+
+`isMyPayment` gets a payment id and returns `true` only if you saved it when you created the payment. It can be async. Anything but `true` is refused, so return `rows.length > 0` and not `rows`. It is required, because anyone can create a payment to your wallet, and zkpay signs the webhooks for that one too.
+
+`expectedMerchantId` is the `id` of your account. `GET /v2/merchants/me` returns it to a signed-in dashboard session, not to an API key. Events without a payment need it. One of them is `webhook.ping`, which zkpay sends when you add the endpoint in the dashboard. Without a 2xx answer to the ping, the endpoint is not saved. Leave the option out if you only use `webhookUrl` without an account.
+
 Pass the exact bytes you received, before anything parses them, and the request headers. This works in Next.js, Hono, Cloudflare Workers and anything else with a standard `Request`:
 
 ```ts
 async function handleWebhook(request: Request): Promise<Response> {
-  const { event, webhookId } = await zkpay.verifyWebhook(await request.text(), request.headers, {
-    isMyPayment: (id) => payments.has(id),
-  });
-  await saveOnce(webhookId, event);
+  const { event } = await zkpay.verifyWebhook(await request.text(), request.headers, checks);
+  await handleEvent(event);
   return new Response(null, { status: 204 });
 }
 ```
@@ -99,19 +122,15 @@ In Express, use `express.raw`, because `express.json` changes the body:
 
 ```ts
 app.post('/webhooks/zkpay', express.raw({ type: 'application/json' }), async (req, res) => {
-  const { event, webhookId } = await zkpay.verifyWebhook(req.body, req.headers, {
-    isMyPayment: (id) => payments.has(id),
-  });
-  await saveOnce(webhookId, event);
+  const { event } = await zkpay.verifyWebhook(req.body, req.headers, checks);
+  await handleEvent(event);
   res.sendStatus(204);
 });
 ```
 
-`isMyPayment` gets a payment id and answers whether you saved it when you created the payment. It can be async. It is required, because anyone can create a payment to your wallet, and zkpay signs the webhooks for that one too.
+To compare the payment with your own record as well, add `expected: { network: 'base-sepolia', asset: 'USDC', amount: '25000000' }`. A term you leave out is not checked, and a name the SDK does not know throws `SdkConfigError`.
 
-To compare the payment with your own record as well, add `expected: { network: 'base-sepolia', asset: 'USDC', amount: '25000000' }`. A term you leave out is not checked.
-
-The same webhook can arrive more than once, so handle each `webhookId` once. A failed check throws `WebhookVerificationError` with a `code`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
+A failed check throws `WebhookVerificationError` with a `code`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
 
 ## Check things yourself
 
@@ -120,7 +139,7 @@ The same webhook can arrive more than once, so handle each `webhookId` once. A f
 - `readDeposit(id)` reads what a deposit address holds, from the chain and not from zkpay.
 - `createPaymentId(params)` creates a payment id without telling zkpay. It makes no network call.
 
-The SDK checks every id the API returns the same way and throws `DestinationMismatchError` when one does not match. If you call the HTTP API without the SDK, decode each id and check its destination yourself.
+The SDK checks every payment the API returns the same way. It must be the one you asked for, and its network, asset, amount, destination and deposit address must match its id. Otherwise the call throws `DestinationMismatchError`, which names the `field`. If you call the HTTP API without the SDK, decode each id and check its destination yourself.
 
 ## Any token
 

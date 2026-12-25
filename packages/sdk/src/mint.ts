@@ -1,4 +1,5 @@
 import {
+  AddressError,
   CORE_TERM_TAGS,
   UnsupportedAnchorError,
   UnsupportedFamilyError,
@@ -17,7 +18,7 @@ import {
   type Term,
   type VerifiedAnchor,
 } from '@zkpay/core';
-import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
+import { isValidAssetTerm, issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import {
   eip155Adapter,
   schemeConstants as evmSchemeConstants,
@@ -47,7 +48,8 @@ import {
 } from './amounts.js';
 import { bytesEqual, hexToBytes } from './bytes.js';
 import { SdkConfigError } from './errors.js';
-import { resolveNetwork, type NetworkInput } from './networks.js';
+import { assertAnchorOverrideFits, resolveNetwork, type NetworkInput } from './networks.js';
+import { unknownAssetError } from './terms.js';
 
 export { resolveNetwork, type NetworkInput, type NetworkName } from './networks.js';
 
@@ -335,65 +337,79 @@ function encodeAssetFromRegistry(
   return TEXT_ENCODER.encode(asset.contract);
 }
 
-function parseCustomAssetBytes(
+/** The token namespaces of CAIP-19 ids. The first is the default for `{ address }`. */
+const TOKEN_NAMESPACES: Readonly<Record<string, readonly [string, ...string[]]>> = Object.freeze({
+  eip155: ['erc20'],
+  solana: ['token', 'token-2022'],
+  sui: ['coin'],
+});
+const NAMESPACE_BY_STANDARD: Readonly<Record<string, string>> = Object.freeze({
+  spl: 'token',
+  'sui-coin': 'coin',
+});
+
+interface TokenId {
+  readonly namespace: string;
+  readonly reference: string;
+}
+
+function toTokenId(network: Network, input: CustomAssetInput): TokenId | undefined {
+  if ('address' in input) {
+    const standard = input.standard?.toLowerCase() ?? TOKEN_NAMESPACES[network.family]?.[0] ?? '';
+    return { namespace: NAMESPACE_BY_STANDARD[standard] ?? standard, reference: input.address };
+  }
+  const prefix = `${network.caip2}/`;
+  if (!input.caip19.startsWith(prefix)) return undefined;
+  const match = /^([^:]+):(.+)$/.exec(input.caip19.slice(prefix.length));
+  if (match?.[1] === undefined || match[2] === undefined) return undefined;
+  return { namespace: match[1], reference: match[2] };
+}
+
+function encodeTokenId(
+  network: Network,
+  { namespace, reference }: TokenId,
+  adapter: AnyFamilyAdapter,
+): Uint8Array | undefined {
+  const allowed = TOKEN_NAMESPACES[network.family];
+  if (namespace === 'slip44' || (allowed !== undefined && !allowed.includes(namespace))) {
+    return undefined;
+  }
+  try {
+    if (network.family === 'eip155') return adapter.parseAddress(reference);
+    if (network.family === 'solana') {
+      return encodeSolanaAssetTerm(namespace === 'token-2022' ? 'token-2022' : 'token', reference);
+    }
+    if (network.family === 'sui') return TEXT_ENCODER.encode(decodeURIComponent(reference));
+  } catch (err) {
+    if (err instanceof AddressError || err instanceof URIError) return undefined;
+    throw err;
+  }
+  return TEXT_ENCODER.encode(reference);
+}
+
+/** Encodes a token that is not in the registry, or gives `undefined` for one that cannot exist. */
+function encodeCustomToken(
   network: Network,
   input: CustomAssetInput,
   adapter: AnyFamilyAdapter,
-): { readonly raw: Uint8Array | undefined; readonly decimals: number | undefined } {
-  const decimals = input.decimals;
-  if ('caip19' in input) {
-    const slashIdx = input.caip19.indexOf('/');
-    if (slashIdx === -1) {
-      throw new SdkConfigError(`Invalid custom CAIP-19 asset: "${input.caip19}"`);
-    }
-    const netPart = input.caip19.slice(0, slashIdx);
-    const assetPart = input.caip19.slice(slashIdx + 1);
-    if (netPart !== network.caip2) {
-      throw new SdkConfigError(
-        `Custom CAIP-19 network "${netPart}" does not match target network "${network.caip2}"`,
-      );
-    }
-    const colonIdx = assetPart.indexOf(':');
-    if (colonIdx === -1) {
-      throw new SdkConfigError(`Invalid custom CAIP-19 asset part: "${assetPart}"`);
-    }
-    const namespace = assetPart.slice(0, colonIdx);
-    const reference = assetPart.slice(colonIdx + 1);
-    if (namespace === 'slip44') {
-      return { raw: undefined, decimals };
-    }
-    if (network.family === 'eip155') {
-      return { raw: adapter.parseAddress(reference), decimals };
-    }
-    if (network.family === 'solana') {
-      const kind = namespace === 'token-2022' ? 'token-2022' : 'token';
-      return { raw: encodeSolanaAssetTerm(kind, reference), decimals };
-    }
-    if (network.family === 'sui') {
-      let decodedRef: string;
-      try {
-        decodedRef = decodeURIComponent(reference);
-      } catch {
-        throw new SdkConfigError(`Malformed percent-encoding in custom Sui CAIP-19 asset: "${input.caip19}"`);
-      }
-      return { raw: TEXT_ENCODER.encode(decodedRef), decimals };
-    }
-    return { raw: TEXT_ENCODER.encode(reference), decimals };
-  }
+): Uint8Array | undefined {
+  const tokenId = toTokenId(network, input);
+  if (tokenId === undefined) return undefined;
+  const raw = encodeTokenId(network, tokenId, adapter);
+  return raw !== undefined && isValidAssetTerm(adapter.code, raw) ? raw : undefined;
+}
 
-  // `{ address, decimals?, standard? }`
-  const std = input.standard?.toLowerCase();
-  if (network.family === 'eip155') {
-    return { raw: adapter.parseAddress(input.address), decimals };
-  }
-  if (network.family === 'solana') {
-    const kind = std === 'token-2022' ? 'token-2022' : 'token';
-    return { raw: encodeSolanaAssetTerm(kind, input.address), decimals };
-  }
-  if (network.family === 'sui') {
-    return { raw: TEXT_ENCODER.encode(input.address), decimals };
-  }
-  return { raw: TEXT_ENCODER.encode(input.address), decimals };
+/** Finds an asset by its CAIP-19 id, or by its symbol when the merchant wrote a plain string. */
+function findListedAsset(
+  networkAssets: readonly Asset[],
+  registry: RegistryClient,
+  assetInput: AssetInput,
+  id: string,
+): Asset | undefined {
+  const byId = registry.getAsset(id);
+  if (byId !== undefined) return networkAssets.find((a) => a.id === byId.id);
+  if (typeof assetInput !== 'string') return undefined;
+  return networkAssets.find((a) => a.symbol.toUpperCase() === assetInput.toUpperCase());
 }
 
 /**
@@ -414,57 +430,22 @@ export function resolveAssetInput(
     throw new SdkConfigError(`asset is required. On ${network.name}, use one of: ${symbols}`);
   }
 
-  if (typeof assetInput === 'string') {
-    // 1. Exact CAIP-19 match in registry
-    const byId = registry.getAsset(assetInput);
-    if (byId !== undefined) {
-      if (byId.network !== network.caip2) {
-        throw new SdkConfigError(
-          `Asset "${assetInput}" belongs to "${byId.network}", not "${network.caip2}"`,
-        );
-      }
-      return {
-        raw: encodeAssetFromRegistry(network.family, byId, adapter),
-        decimals: byId.decimals,
-        registryAsset: byId,
-      };
-    }
-
-    // 2. If it looks like a CAIP-19 string for a permissionless custom token (`<caip2>/<ns>:<ref>`)
-    if (assetInput.includes('/')) {
-      const custom = parseCustomAssetBytes(network, { caip19: assetInput }, adapter);
-      return { raw: custom.raw, decimals: custom.decimals, registryAsset: undefined };
-    }
-
-    // 3. Symbol match on this network (case-insensitive)
-    const upper = assetInput.toUpperCase();
-    const bySymbol = networkAssets.find((a) => a.symbol.toUpperCase() === upper);
-    if (bySymbol !== undefined) {
-      return {
-        raw: encodeAssetFromRegistry(network.family, bySymbol, adapter),
-        decimals: bySymbol.decimals,
-        registryAsset: bySymbol,
-      };
-    }
-
-    throw new SdkConfigError(
-      `Unknown asset symbol "${assetInput}" on "${network.caip2}". For unlisted custom tokens, pass { address, decimals? } or { caip19, decimals? } (D-174).`,
-    );
+  const input = typeof assetInput === 'string' ? { caip19: assetInput } : assetInput;
+  const listed =
+    'caip19' in input ? findListedAsset(networkAssets, registry, assetInput, input.caip19) : undefined;
+  if (listed !== undefined) {
+    return {
+      raw: encodeAssetFromRegistry(network.family, listed, adapter),
+      decimals: input.decimals ?? listed.decimals,
+      registryAsset: listed,
+    };
   }
 
-  // CustomAssetInput object — check if it happens to match a registry asset for default decimals
-  if ('caip19' in assetInput) {
-    const matched = registry.getAsset(assetInput.caip19);
-    if (matched !== undefined && matched.network === network.caip2) {
-      return {
-        raw: encodeAssetFromRegistry(network.family, matched, adapter),
-        decimals: assetInput.decimals ?? matched.decimals,
-        registryAsset: matched,
-      };
-    }
+  const raw = encodeCustomToken(network, input, adapter);
+  if (raw === undefined) {
+    throw unknownAssetError('caip19' in input ? input.caip19 : input.address, snapshot, network);
   }
-  const custom = parseCustomAssetBytes(network, assetInput, adapter);
-  return { raw: custom.raw, decimals: custom.decimals, registryAsset: undefined };
+  return { raw, decimals: input.decimals, registryAsset: undefined };
 }
 
 function encodeQuoteExpirySeconds(expiry: Date | number): Uint8Array {
@@ -494,6 +475,7 @@ export async function mintId(params: MintParams, context: MintContext): Promise<
 
   let verifiedAnchor: VerifiedAnchor;
   if (context.anchorOverride !== undefined) {
+    assertAnchorOverrideFits(net, context.anchorOverride);
     verifiedAnchor = context.anchorOverride;
   } else {
     const dep = resolveNewestActiveScheme(snapshot, net.caip2, net.family, context.scheme);

@@ -2,6 +2,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { describe, expect, it } from 'vitest';
 import {
   assertVerifiedAnchorForId,
+  isValidAssetTerm,
   isVerifiedAnchor,
   issueVerifiedAnchor,
 } from './adapter-internal.js';
@@ -29,7 +30,7 @@ import {
 import { digest } from './id/digest.js';
 import { decodePayload, encodePayload } from './id/payload.js';
 import { encodeId } from './id/text.js';
-import type { DecodedId } from './id/types.js';
+import { FAMILY_CODES, type DecodedId } from './id/types.js';
 import { defineAdapterConformanceSuite, runAdapterConformanceChecks } from './testing.js';
 
 /**
@@ -304,6 +305,15 @@ describe('FamilyAdapter, VerifiedAnchor, AdapterSet, and conformance kit (SDK-02
 
     // Duplicate registration rejected
     expect(() => createAdapterSet([validAdapter, validAdapter])).toThrow(RangeError);
+  });
+
+  it.each([
+    ['a token address', FAMILY_CODES.eip155, new Uint8Array(20).fill(1), true],
+    ['the zero address', FAMILY_CODES.eip155, new Uint8Array(20), false],
+    ['text that is not a coin type', FAMILY_CODES.sui, new TextEncoder().encode('abc'), false],
+    ['anything for a family core does not know', EXAMPLE_FAMILY_CODE, new Uint8Array(3), true],
+  ])('isValidAssetTerm judges %s', (_label, family, asset, valid) => {
+    expect(isValidAssetTerm(family, asset)).toBe(valid);
   });
 
   it('exports stable error codes and canonical destination refusal codes', () => {

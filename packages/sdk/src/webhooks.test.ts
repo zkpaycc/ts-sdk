@@ -8,7 +8,7 @@ import {
   FAMILY_CODES,
   encodeId,
 } from '@zkpay/core';
-import { AmountError } from './errors.js';
+import { AmountError, SdkConfigError } from './errors.js';
 import {
   WEBHOOK_DOMAIN_SEPARATOR,
   WEBHOOK_TYPEHASH,
@@ -563,6 +563,29 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     );
   });
 
+  it.each([[[]], [{}], ['yes'], [1], [Promise.resolve([])]])(
+    'refuses a payment when isMyPayment answers %j instead of true',
+    async (answer) => {
+      await expectWebhookError(
+        verifyWebhook(
+          GOLDEN_BODY,
+          {
+            'webhook-id': GOLDEN_EVENT_ID,
+            'webhook-timestamp': String(GOLDEN_TIMESTAMP),
+            'webhook-signature': GOLDEN_SIG_HEADER,
+          },
+          {
+            isMyPayment: () => answer as unknown as boolean,
+            pinnedDestinations: { eip155: PINNED_DEST_11 },
+            signers: [ANVIL0_ADDR],
+            nowSeconds: GOLDEN_TIMESTAMP,
+          },
+        ),
+        'payment_id_mismatch',
+      );
+    },
+  );
+
   describe('expected terms', () => {
     const verifyWith = (expected: VerifyWebhookExpectedTerms): Promise<VerifiedWebhook> =>
       verifyWebhook(
@@ -593,11 +616,23 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     it.each<[string, VerifyWebhookExpectedTerms]>([
       ['network', { network: 'base-sepolia' }],
       ['asset', { asset: 'USDT' }],
+      ['asset id', { asset: 'eip155:8453/slip44:60' }],
       ['native coin', { asset: 'ETH' }],
       ['amount', { asset: 'USDC', amount: '100000001' }],
       ['amount without an asset', { amount: '100' }],
     ])('refuses another %s', async (_label, expected) => {
       await expect(verifyWith(expected)).rejects.toMatchObject({ code: 'terms_mismatch' });
+    });
+
+    it.each<[VerifyWebhookExpectedTerms, string]>([
+      [{ network: 'bsae' }, 'Unknown network "bsae"'],
+      [{ asset: 'USDX' }, 'Unknown asset "USDX"'],
+      [{ network: 'base', asset: 'USDT' }, 'Unknown asset "USDT" on Base. Use one of: USDC, ETH'],
+    ])('treats the unknown name in %j as a config mistake', async (expected, message) => {
+      const verified = verifyWith(expected);
+
+      await expect(verified).rejects.toBeInstanceOf(SdkConfigError);
+      await expect(verified).rejects.toThrow(message);
     });
   });
 

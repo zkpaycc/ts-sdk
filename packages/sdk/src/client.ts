@@ -1,7 +1,10 @@
 import {
+  AddressError,
+  IdError,
   ZkpayError,
   createAdapterSet,
   decodeId,
+  digestHex,
   familyNameByCode,
   toCaip19,
   toCaip2,
@@ -42,7 +45,13 @@ import {
   type MintParams,
   type MintedId,
 } from './mint.js';
-import { resolveNetwork, type NetworkInput, type NetworkName } from './networks.js';
+import {
+  assertAnchorOverrideFits,
+  resolveNetwork,
+  type NetworkInput,
+  type NetworkName,
+} from './networks.js';
+import { isSameAssetId, termsOf } from './terms.js';
 import { verifyWebhook, type VerifiedWebhook, type VerifyWebhookOptions } from './webhooks.js';
 
 /** One RPC URL, several to try in order, or a reader from one of the chain adapters. */
@@ -170,6 +179,16 @@ function mergeAdapters(extra: readonly AnyFamilyAdapter[]): readonly AnyFamilyAd
   return [...byCode.values()];
 }
 
+/** The digest of the payment a caller asks for, by its id or by the digest itself. */
+function requestedDigest(key: string): string {
+  try {
+    return digestHex(decodeId(key).payload);
+  } catch (err) {
+    if (err instanceof IdError) return key.toLowerCase();
+    throw err;
+  }
+}
+
 function isRpcUrl(source: RpcSource): source is string | readonly string[] {
   return typeof source === 'string' || Array.isArray(source);
 }
@@ -185,8 +204,8 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     adapterSet,
     new Set(config.adapters?.map((adapter) => adapter.family)),
   );
-  const rpcs = byNetworkId(config.rpcs);
-  const anchorOverrides = byNetworkId(config.anchorOverrides);
+  const rpcs = byNetworkId('rpcs', config.rpcs);
+  const anchorOverrides = byNetworkId('anchorOverrides', config.anchorOverrides, assertAnchorOverrideFits);
 
   const transport = new ApiTransport({
     ...(config.baseUrl !== undefined ? { baseUrl: config.baseUrl } : {}),
@@ -196,13 +215,21 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     ...(config.logger !== undefined ? { logger: config.logger } : {}),
   });
 
-  function byNetworkId<T>(values: ByNetwork<T> | undefined): ReadonlyMap<string, T> {
-    return new Map(
-      Object.entries<T>(values ?? {}).map(([network, value]) => [
-        resolveNetwork(registry, network).caip2,
-        value,
-      ]),
-    );
+  function byNetworkId<T>(
+    option: string,
+    values: ByNetwork<T> | undefined,
+    assertFits?: (network: Network, value: T) => void,
+  ): ReadonlyMap<string, T> {
+    const byId = new Map<string, T>();
+    for (const [key, value] of Object.entries<T>(values ?? {})) {
+      const network = resolveNetwork(registry, key);
+      if (byId.has(network.caip2)) {
+        throw new SdkConfigError(`${option} has two entries for ${network.name}. Keep one`);
+      }
+      assertFits?.(network, value);
+      byId.set(network.caip2, value);
+    }
+    return byId;
   }
 
   function adapterFor(net: Network): AnyFamilyAdapter {
@@ -303,53 +330,58 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     return decoded;
   }
 
-  function assertRegisteredPaymentMatchesMinted(payment: Payment, minted: MintedId): void {
-    const returned = assertOwnId(payment.id);
-    const expected = decodeId(minted.id);
-
-    if (payment.id !== minted.id) {
-      if (!bytesEqual(returned.fields.destination, expected.fields.destination)) {
-        throw new DestinationMismatchError('destination', 'API returned a payment id with a foreign destination');
-      }
-      if (!bytesEqual(returned.fields.anchor, expected.fields.anchor)) {
-        throw new DestinationMismatchError('anchor', 'API returned a payment id with a foreign anchor');
-      }
-      if (returned.terms.amount !== expected.terms.amount) {
-        throw new DestinationMismatchError('amount', 'API returned a payment id with a modified amount term');
-      }
-      throw new DestinationMismatchError('id', 'API returned a payment id that is not byte-equal to the minted id');
-    }
-
-    if (payment.deposit_address !== minted.deposit.address) {
-      throw new DestinationMismatchError(
-        'deposit_address',
-        `API deposit_address ("${payment.deposit_address}") disagrees with local derivation ("${minted.deposit.address}")`,
-      );
+  function isDestination(payment: Payment, decoded: DecodedId): boolean {
+    const prefix = `${payment.network}:`;
+    if (!payment.destination.startsWith(prefix)) return false;
+    try {
+      const address = adapterSet
+        .forId(decoded)
+        .parseAddress(payment.destination.slice(prefix.length));
+      return bytesEqual(address, decoded.fields.destination);
+    } catch (err) {
+      if (err instanceof AddressError) return false;
+      throw err;
     }
   }
 
-  async function assertFetchedPayment(payment: Payment): Promise<void> {
-    const decoded = assertOwnId(payment.id);
-    const familyName = familyNameByCode(decoded.fields.family);
-    if (familyName === undefined) return;
-    const caip2 = toCaip2(
-      decoded.fields.family,
-      decoded.fields.networkRef,
-      SUI_NETWORK_REF_MAP,
-    );
-    if (caip2 === undefined) return;
-
+  async function deriveDepositAddress(decoded: DecodedId, network: string): Promise<string> {
     const adapter = adapterSet.forId(decoded);
     const anchor =
-      anchorOverrides.get(caip2) ??
-      anchorFromRegistry(snapshot, familyName, decoded.fields.scheme, caip2, adapters);
-    const localDeposit = await adapter.deriveDeposit(decoded, anchor);
-    if (payment.deposit_address !== localDeposit.address) {
-      throw new DestinationMismatchError(
-        'deposit_address',
-        `API deposit_address ("${payment.deposit_address}") disagrees with local derivation ("${localDeposit.address}")`,
-      );
+      anchorOverrides.get(network) ??
+      anchorFromRegistry(snapshot, adapter.family, decoded.fields.scheme, network, adapters);
+    return (await adapter.deriveDeposit(decoded, anchor)).address;
+  }
+
+  /** The id fixes these fields, so an answer that disagrees with its own id is wrong or forged. */
+  async function assertMatchesOwnId(payment: Payment): Promise<void> {
+    const decoded = assertOwnId(payment.id);
+    const terms = termsOf(decoded);
+    const matches: Readonly<Record<string, boolean>> = {
+      network: payment.network === terms.network,
+      asset: terms.asset !== undefined && isSameAssetId(payment.asset, terms.asset),
+      amount: payment.amount === terms.amount,
+      destination: isDestination(payment, decoded),
+      deposit_address:
+        payment.deposit_address === (await deriveDepositAddress(decoded, String(terms.network))),
+      digest: payment.digest === terms.digest,
+      ref: payment.ref === terms.ref,
+    };
+    for (const [field, isMatch] of Object.entries(matches)) {
+      if (!isMatch) {
+        throw new DestinationMismatchError(field, `The API's ${field} disagrees with the payment id`);
+      }
     }
+  }
+
+  async function assertRegisteredAsMinted(payment: Payment, minted: MintedId): Promise<void> {
+    const returned = assertOwnId(payment.id);
+    if (returned.terms.amount !== decodeId(minted.id).terms.amount) {
+      throw new DestinationMismatchError('amount', 'API returned a payment id with a modified amount term');
+    }
+    if (payment.id !== minted.id) {
+      throw new DestinationMismatchError('id', 'API returned a payment id that is not byte-equal to the minted id');
+    }
+    await assertMatchesOwnId(payment);
   }
 
   async function mint(params: MintParams): Promise<MintedId> {
@@ -407,7 +439,7 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
       idempotencyKey: minted.digest,
     });
 
-    assertRegisteredPaymentMatchesMinted(payment, minted);
+    await assertRegisteredAsMinted(payment, minted);
     return { payment, checkoutUrl: minted.checkoutUrl };
   }
 
@@ -416,7 +448,10 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
       method: 'GET',
       path: `/v2/payments/${encodeURIComponent(id)}`,
     });
-    await assertFetchedPayment(payment);
+    await assertMatchesOwnId(payment);
+    if (payment.digest !== requestedDigest(id)) {
+      throw new DestinationMismatchError('id', 'API returned another payment than the one asked for');
+    }
     return payment;
   }
 
@@ -435,7 +470,7 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
       },
     });
     for (const payment of page.data) {
-      await assertFetchedPayment(payment);
+      await assertMatchesOwnId(payment);
     }
     return { data: page.data, nextCursor: page.next_cursor };
   }

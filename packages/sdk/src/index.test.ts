@@ -8,10 +8,18 @@ import {
   FAMILY_CODES,
   UnsupportedAnchorError,
   decodeId,
+  digest,
+  digestHex,
   encodeId,
+  paymentRef,
+  toCaip19,
+  toCaip2,
+  type AnyFamilyAdapter,
   type Eip155Reader,
+  type VerifiedAnchor,
 } from '@zkpay/core';
 import {
+  eip155Adapter,
   formatEip55Address,
   schemeConstants as evmSchemeConstants,
 } from './evm/index.js';
@@ -23,7 +31,14 @@ import {
   formatSuiAddress,
   schemeConstants as suiSchemeConstants,
 } from './sui/index.js';
-import { NETWORKS, getSnapshot, type Snapshot } from '@zkpay/registry';
+import {
+  NETWORKS,
+  SUI_NETWORK_REF_MAP,
+  createRegistryClient,
+  getNetwork,
+  getSnapshot,
+  type Snapshot,
+} from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import {
   API_ERROR_CODES,
@@ -34,11 +49,14 @@ import {
   ZkpayApiError,
   createZkpay,
   isPaid,
+  type AssetInput,
+  type MintParams,
   type NetworkName,
   type Payment,
+  type ZkpayClient,
 } from './index.js';
 import { ApiTransport } from './api/client.js';
-import { anchorFromRegistry, mintId } from './mint.js';
+import { anchorFromRegistry, mintId, resolveAssetInput } from './mint.js';
 
 const EVM_DEST = formatEip55Address(new Uint8Array(20).fill(0x11));
 const EVM_FOREIGN_DEST = formatEip55Address(new Uint8Array(20).fill(0x99));
@@ -105,31 +123,33 @@ function withSuiMainnetTreasury(treasury: string): Snapshot {
   };
 }
 
-function stubPaymentResponse(params: {
-  readonly id: string;
-  readonly digest: string;
-  readonly ref: string;
-  readonly depositAddress: string;
-  readonly network?: string;
-  readonly asset?: string;
-  readonly amount?: string | null;
-}): Payment {
+const FORMAT_DESTINATION: Readonly<Record<string, (bytes: Uint8Array) => string>> = {
+  eip155: formatEip55Address,
+  solana: formatSolanaAddress,
+  sui: formatSuiAddress,
+};
+
+function stubPayment(id: string, depositAddress: string, overrides: Partial<Payment> = {}): Payment {
+  const { familyName, fields, terms, payload } = decodeId(id);
+  const network = toCaip2(fields.family, fields.networkRef, SUI_NETWORK_REF_MAP) ?? '';
+  const asset = toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP) ?? '';
+  const destination = FORMAT_DESTINATION[familyName ?? '']?.(fields.destination) ?? '';
   return {
-    id: params.id,
-    digest: params.digest,
-    ref: params.ref,
-    scheme: 'eip155/1',
-    network: params.network ?? NETWORKS.BASE,
-    anchor: `${NETWORKS.BASE}:${evmSchemeConstants().factory}`,
-    destination: `${NETWORKS.BASE}:${EVM_DEST}`,
-    deposit_address: params.depositAddress,
-    asset: params.asset ?? `${NETWORKS.BASE}/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`,
-    amount: params.amount ?? '25000000',
+    id,
+    digest: digestHex(payload),
+    ref: paymentRef(digest(payload)),
+    scheme: `${String(familyName)}/${String(fields.scheme)}`,
+    network,
+    anchor: `${network}:anchor`,
+    destination: `${network}:${destination}`,
+    deposit_address: depositAddress,
+    asset,
+    amount: terms.amount?.toString() ?? null,
     quote_expiry: null,
     kind: 'single',
     livemode: true,
-    status: 'pending',
-    amount_status: 'unpaid',
+    status: 'waiting',
+    amount_status: 'waiting',
     settlement_status: 'none',
     destination_retired_at: null,
     tolerance_bps: 100,
@@ -139,8 +159,9 @@ function stubPaymentResponse(params: {
     exceptions: [],
     metadata: {},
     redirect_url: null,
-    checkout_url: `https://pay.zkpay.cc/p/${params.id}`,
+    checkout_url: `https://pay.zkpay.cc/p/${id}`,
     created_at: '2026-12-20T00:00:00Z',
+    ...overrides,
   };
 }
 
@@ -160,6 +181,253 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       // @ts-expect-error bsae is not a network name
       createZkpay({ destinations: { evm: EVM_DEST }, rpcs: { bsae: 'https://rpc.example' } }),
     ).toThrow('Unknown network "bsae"');
+    expect(() =>
+      createZkpay({
+        destinations: { evm: EVM_DEST },
+        rpcs: { base: 'https://a.example', 'eip155:8453': 'https://b.example' },
+      }),
+    ).toThrow('rpcs has two entries for Base');
+  });
+
+  it('refuses two destinations for the same chains', () => {
+    const adapters = [eip155Adapter as unknown as AnyFamilyAdapter];
+
+    expect(() =>
+      createZkpay({ destinations: { evm: EVM_DEST, eip155: EVM_FOREIGN_DEST }, adapters }),
+    ).toThrow('destinations.evm and destinations.eip155 are for the same chains');
+  });
+
+  describe('an anchor override', () => {
+    const snapshot = makeActiveLaunchSnapshot();
+    const anchorOn = (family: string, network: string): VerifiedAnchor =>
+      anchorFromRegistry(snapshot, family, 1, network);
+
+    it('is used on its own network', async () => {
+      const anchorOverrides = { base: anchorOn('eip155', NETWORKS.BASE) };
+      const zkpay = createZkpay({ destinations: { evm: EVM_DEST }, anchorOverrides });
+
+      const { id } = await zkpay.createPaymentId({ network: 'base', asset: 'USDC' });
+
+      expect(zkpay.assertOwnId(id).fields.networkRef).toEqual(anchorOverrides.base.network);
+    });
+
+    it.each([
+      ['network', anchorOn('eip155', NETWORKS.SEPOLIA)],
+      ['family', anchorOn('sui', NETWORKS.SUI_MAINNET)],
+    ])('is refused for another %s', async (_label, anchor) => {
+      const message = 'The anchor override for Base belongs to another network';
+
+      expect(() =>
+        createZkpay({ destinations: { evm: EVM_DEST }, anchorOverrides: { base: anchor } }),
+      ).toThrow(message);
+      await expect(
+        mintId(
+          { network: 'base', asset: 'USDC' },
+          { destination: EVM_DEST, snapshot, anchorOverride: anchor },
+        ),
+      ).rejects.toThrow(message);
+    });
+  });
+
+  describe('assets', () => {
+    const zkpay = createZkpay({
+      destinations: { evm: EVM_DEST, solana: SOL_DEST, sui: SUI_DEST },
+      snapshot: getSnapshot(),
+    });
+    const TOKEN = '0x4200000000000000000000000000000000000006';
+    const MINT = formatSolanaAddress(new Uint8Array(32).fill(0x55));
+    const COIN = `0x${'ab'.repeat(32)}::meme::MEME`;
+
+    it.each<[NetworkName, string, string]>([
+      ['base-sepolia', 'USDX', 'Unknown asset "USDX" on Base Sepolia. Use one of: USDC, ETH'],
+      ['bnb-testnet', 'BNB', 'Unknown asset "BNB" on BNB Smart Chain Testnet. Use one of: tBNB'],
+    ])('on %s, %s is unknown and the error lists the symbols', async (network, asset, message) => {
+      const created = zkpay.createPaymentId({ network, asset });
+
+      await expect(created).rejects.toBeInstanceOf(SdkConfigError);
+      await expect(created).rejects.toThrow(message);
+      await expect(created).rejects.not.toThrow(/D-174|eip155:/);
+    });
+
+    const REFUSED: readonly [NetworkName, string][] = [
+      ['base-sepolia', 'eip155:84532/slip44:501'],
+      ['base-sepolia', 'eip155:84532/slip44:usdc'],
+      ['base-sepolia', 'eip155:84532/slip44:'],
+      ['base-sepolia', `eip155:84532/erc721:${TOKEN}`],
+      ['base-sepolia', `eip155:84532/token:${TOKEN}`],
+      ['base-sepolia', 'eip155:84532/erc20:0x1234'],
+      ['base-sepolia', `eip155:84532/erc20:0x${'00'.repeat(20)}`],
+      ['base-sepolia', 'eip155:84532/erc20'],
+      ['base-sepolia', '/'],
+      ['base-sepolia', `eip155:8453/erc20:${TOKEN}`],
+      ['base-sepolia', 'eip155:8453/slip44:60'],
+      ['solana-devnet', `${NETWORKS.SOLANA_DEVNET}/slip44:60`],
+      ['solana-devnet', `${NETWORKS.SOLANA_DEVNET}/erc20:${MINT}`],
+      ['solana-devnet', `${NETWORKS.SOLANA_DEVNET}/token:abc`],
+      ['sui-testnet', 'sui:testnet/slip44:60'],
+      ['sui-testnet', 'sui:testnet/coin:abc'],
+      ['sui-testnet', 'sui:testnet/coin:%ZZ'],
+      ['sui-testnet', `sui:testnet/token:${encodeURIComponent(COIN)}`],
+    ];
+
+    it.each(REFUSED)('on %s, refuses the id %s', async (network, caip19) => {
+      for (const asset of [caip19, { caip19 }]) {
+        const created = zkpay.createPaymentId({ network, asset, amount: '1000' });
+
+        await expect(created).rejects.toBeInstanceOf(SdkConfigError);
+        await expect(created).rejects.toThrow(`Unknown asset "${caip19}" on `);
+      }
+    });
+
+    it.each<[NetworkName, { address: string; standard?: string }]>([
+      ['base-sepolia', { address: '0x1234' }],
+      ['base-sepolia', { address: TOKEN, standard: 'erc721' }],
+      ['base-sepolia', { address: TOKEN, standard: 'slip44' }],
+      ['solana-devnet', { address: 'abc' }],
+      ['solana-devnet', { address: MINT, standard: 'token-2023' }],
+      ['sui-testnet', { address: 'abc' }],
+    ])('on %s, refuses the token %j', async (network, asset) => {
+      const created = zkpay.createPaymentId({ network, asset });
+
+      await expect(created).rejects.toBeInstanceOf(SdkConfigError);
+      await expect(created).rejects.toThrow(`Unknown asset "${asset.address}" on `);
+    });
+
+    it('refuses a slip44 id on a chain from a custom adapter too', () => {
+      const base = getNetwork(NETWORKS.BASE);
+      if (base === undefined) throw new Error('Base is not in the registry');
+      const network = { ...base, family: 'near', caip2: 'near:testnet', name: 'NEAR Testnet' };
+      const adapter = { code: FAMILY_CODES.near } as AnyFamilyAdapter;
+      const registry = createRegistryClient(getSnapshot());
+
+      expect(() =>
+        resolveAssetInput(network, 'near:testnet/slip44:397', registry, adapter),
+      ).toThrow('Unknown asset "near:testnet/slip44:397" on NEAR Testnet');
+    });
+
+    it.each<[NetworkName, string, AssetInput]>([
+      ['base-sepolia', `eip155:84532/erc20:${TOKEN}`, { address: TOKEN, standard: 'ERC20' }],
+      ['solana-devnet', `${NETWORKS.SOLANA_DEVNET}/token:${MINT}`, { address: MINT, standard: 'spl' }],
+      ['sui-testnet', `sui:testnet/coin:${encodeURIComponent(COIN)}`, { address: COIN, standard: 'sui-coin' }],
+    ])('on %s, takes %s in every form', async (network, caip19, address) => {
+      for (const asset of [caip19, { caip19 }, address]) {
+        const { fields, terms } = decodeId((await zkpay.createPaymentId({ network, asset })).id);
+
+        expect(toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP)).toBe(
+          caip19,
+        );
+      }
+    });
+
+    it.each<[NetworkName, string]>([
+      ['base-sepolia', 'eip155:84532/slip44:60'],
+      ['solana-devnet', `${NETWORKS.SOLANA_DEVNET}/slip44:501`],
+      ['sui-testnet', 'sui:testnet/slip44:784'],
+    ])("on %s, takes the network's own coin as %s", async (network, caip19) => {
+      for (const asset of [caip19, { caip19 }]) {
+        const { id } = await zkpay.createPaymentId({ network, asset });
+
+        expect(decodeId(id).terms.asset).toBeUndefined();
+      }
+    });
+  });
+
+  describe('what the API answers about a payment', () => {
+    const snapshot = makeActiveLaunchSnapshot();
+    const PARAMS = { network: 'base', asset: 'USDC', amount: '25000000' } as const;
+
+    function clientAnswering(answer: (sent: Payment | undefined) => unknown): ZkpayClient {
+      return createZkpay({
+        apiKey: 'zk_live_testkey',
+        destinations: { evm: EVM_DEST, solana: SOL_DEST, sui: SUI_DEST },
+        snapshot,
+        fetch: (_url, init) => {
+          const sent =
+            typeof init?.body === 'string'
+              ? (JSON.parse(init.body) as { id: string; deposit_address: string })
+              : undefined;
+          return Promise.resolve(
+            Response.json(answer(sent && stubPayment(sent.id, sent.deposit_address))),
+          );
+        },
+      });
+    }
+
+    const mintOwn = async (params: MintParams = PARAMS): Promise<Payment> => {
+      const { id, deposit } = await clientAnswering(() => null).createPaymentId(params);
+      return stubPayment(id, deposit.address);
+    };
+
+    const TAMPERED: readonly [string, Partial<Payment>][] = [
+      ['network', { network: NETWORKS.ETHEREUM }],
+      ['asset', { asset: `${NETWORKS.BASE}/slip44:60` }],
+      ['amount', { amount: '1' }],
+      ['amount', { amount: null }],
+      ['destination', { destination: `${NETWORKS.BASE}:${EVM_FOREIGN_DEST}` }],
+      ['destination', { destination: `${NETWORKS.ETHEREUM}:${EVM_DEST}` }],
+      ['destination', { destination: `${NETWORKS.BASE}:nonsense` }],
+      ['deposit_address', { deposit_address: EVM_FOREIGN_DEST }],
+      ['digest', { digest: '00'.repeat(32) }],
+      ['ref', { ref: 'AAAAA-BBBBB' }],
+    ];
+
+    it.each(TAMPERED)('getPayment, createPayment and listPayments refuse another %s: %j', async (field, change) => {
+      const payment = await mintOwn();
+      const mismatch = { name: 'DestinationMismatchError', field };
+
+      await expect(
+        clientAnswering(() => ({ ...payment, ...change })).getPayment(payment.id),
+      ).rejects.toMatchObject(mismatch);
+      await expect(
+        clientAnswering((sent) => ({ ...sent, ...change })).createPayment(PARAMS),
+      ).rejects.toMatchObject(mismatch);
+      await expect(
+        clientAnswering(() => ({
+          data: [payment, { ...payment, ...change }],
+          next_cursor: null,
+        })).listPayments(),
+      ).rejects.toMatchObject(mismatch);
+    });
+
+    it('getPayment refuses another payment to the same wallet, by id and by digest', async () => {
+      const asked = await mintOwn();
+      const other = { ...(await mintOwn()), amount_status: 'paid' };
+      const zkpay = clientAnswering(() => other);
+
+      for (const key of [asked.id, asked.digest, 'nonsense']) {
+        await expect(zkpay.getPayment(key)).rejects.toMatchObject({
+          name: 'DestinationMismatchError',
+          field: 'id',
+        });
+      }
+    });
+
+    it('getPayment finds the payment by id in either case and by digest', async () => {
+      const payment = await mintOwn();
+      const zkpay = clientAnswering(() => payment);
+
+      for (const key of [payment.id, payment.id.toUpperCase(), payment.digest]) {
+        expect((await zkpay.getPayment(key)).id).toBe(payment.id);
+      }
+    });
+
+    const openNetworks = new Set(
+      snapshot.schemeDeployments.filter((d) => d.status === 'active').map((d) => d.caip2),
+    );
+    it.each(snapshot.assets.filter((a) => openNetworks.has(a.network)).map((a) => [a.id, a] as const))(
+      'accepts %s as the registry spells it',
+      async (_id, { network, id: asset }) => {
+        const payment = { ...(await mintOwn({ network, asset, amount: '5' })), asset };
+
+        expect((await clientAnswering(() => payment).getPayment(payment.id)).asset).toBe(asset);
+      },
+    );
+
+    it('accepts a payment without an amount', async () => {
+      const payment = await mintOwn({ network: 'base', asset: 'ETH' });
+
+      expect((await clientAnswering(() => payment).getPayment(payment.id)).amount).toBeNull();
+    });
   });
 
   it('names the open networks when a network is not open for payments', async () => {
@@ -373,12 +641,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         nonce: d.fields.nonce,
         terms: d.fields.terms,
       });
-      return stubPaymentResponse({
-        id: evilId,
-        digest: '00'.repeat(32),
-        ref: 'AAAAA-BBBBB',
-        depositAddress: sent.deposit_address,
-      });
+      return stubPayment(evilId, sent.deposit_address);
     }, 'destination');
 
     // 2. Foreign anchor
@@ -394,12 +657,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         nonce: d.fields.nonce,
         terms: d.fields.terms,
       });
-      return stubPaymentResponse({
-        id: evilId,
-        digest: '00'.repeat(32),
-        ref: 'AAAAA-BBBBB',
-        depositAddress: sent.deposit_address,
-      });
+      return stubPayment(evilId, sent.deposit_address);
     }, 'anchor');
 
     // 3. Changed amount term (destination & anchor still valid!)
@@ -416,23 +674,12 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         nonce: d.fields.nonce,
         terms: evilTerms,
       });
-      return stubPaymentResponse({
-        id: evilId,
-        digest: '00'.repeat(32),
-        ref: 'AAAAA-BBBBB',
-        depositAddress: sent.deposit_address,
-      });
+      return stubPayment(evilId, sent.deposit_address);
     }, 'amount');
 
     // 4. Different deposit_address
     await runWithMutatedResponse(
-      (sent) =>
-        stubPaymentResponse({
-          id: sent.id,
-          digest: '00'.repeat(32),
-          ref: 'AAAAA-BBBBB',
-          depositAddress: EVM_FOREIGN_DEST,
-        }),
+      (sent) => stubPayment(sent.id, EVM_FOREIGN_DEST),
       'deposit_address',
     );
   });
@@ -519,8 +766,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       if (method === 'POST' && urlStr.endsWith('/v2/payments')) {
         const id = String(parsedBody?.['id']);
         const depositAddress = String(parsedBody?.['deposit_address']);
-        const digest = headers['idempotency-key'] ?? '00'.repeat(32);
-        const p = stubPaymentResponse({ id, digest, ref: 'REF-1', depositAddress });
+        const p = stubPayment(id, depositAddress);
         registeredPayments.set(id, p);
         return Promise.resolve(
           new Response(JSON.stringify(p), {

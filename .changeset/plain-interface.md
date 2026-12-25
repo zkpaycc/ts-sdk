@@ -12,8 +12,11 @@ This release also makes the merchant interface simpler. Names are plain words, a
 - `createOrder`, `orderId` and `orderSecret` are gone, and so is `orderNonce` in `@zkpay/core`. Every call creates a new payment, so save `payment.id` before you show the address. Ids you already have stay valid.
 - `merchantReference` is now `referenceId`. It is only a label.
 - `zkpay.mintId` is now `zkpay.createPaymentId`.
-- `verifyWebhook` takes `isMyPayment: (id) => boolean` instead of `expectedPaymentId`. Its `expected` takes a network name and a symbol. Set `webhookSigners` and `webhookEnvironment` in `createZkpay`, not on each call.
-- `isPaid(payment)` is new. It says whether the full amount arrived and is confirmed.
+- `verifyWebhook` takes `isMyPayment: (id) => boolean` instead of `expectedPaymentId`, and accepts only `true` from it. Its `expected` takes a network name and a symbol, and an unknown one throws `SdkConfigError`. Set `webhookSigners` and `webhookEnvironment` in `createZkpay`, not on each call.
+- `isPaid(payment)` is new. It says whether the payment is confirmed, in full or short by no more than your tolerance. It is always false for a payment that can be paid many times: one without an amount, or of kind `reusable` or `per_customer`.
+- `getPayment`, `createPayment` and `listPayments` now check that each payment's network, asset, amount, destination, digest and ref match its id, and `getPayment` that it is the payment you asked for. A mismatch throws `DestinationMismatchError` with the `field`.
+- An asset id is taken only when it fits the network. Before, any `slip44` id meant the network's own coin and any EVM namespace meant ERC-20. Unknown and malformed assets now all throw the same `SdkConfigError`, which lists the symbols of the network. `zkpay-recover --asset` follows the same rule.
+- `createZkpay` throws when two keys of `destinations`, `rpcs` or `anchorOverrides` mean the same chain, and when an anchor override belongs to another network.
 - `parseAmount` and `formatAmount` are gone.
 - `destinations` takes `evm` instead of `eip155`. `solana` and `sui` stay the same.
 - `network` takes a name such as `'base'`, `'sepolia'` or `'solana-devnet'`. CAIP-2 ids still work. `NETWORKS` is no longer exported here; it is in `@zkpay/registry`.

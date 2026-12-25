@@ -37,6 +37,7 @@ export function parseDestinations(
   extraFamilies: ReadonlySet<string>,
 ): ReadonlyMap<string, Uint8Array> {
   const byFamily = new Map<string, Uint8Array>();
+  const keyByFamily = new Map<string, string>();
   for (const [key, address] of Object.entries<string | undefined>({ ...destinations })) {
     const family = resolveFamily(key, extraFamilies);
     if (address === undefined || address.length === 0) {
@@ -46,6 +47,13 @@ export function parseDestinations(
     if (adapter === undefined) {
       throw new SdkConfigError(`No adapter for destination "${key}"`);
     }
+    const otherKey = keyByFamily.get(family);
+    if (otherKey !== undefined) {
+      throw new SdkConfigError(
+        `destinations.${otherKey} and destinations.${key} are for the same chains. Keep one`,
+      );
+    }
+    keyByFamily.set(family, key);
     byFamily.set(family, adapter.parseAddress(address));
   }
   return byFamily;

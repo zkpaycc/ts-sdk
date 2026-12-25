@@ -2,7 +2,6 @@ import { NETWORKS, createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { SdkConfigError } from './errors.js';
 import { resolveNetwork } from './mint.js';
-import { toNetworkId } from './networks.js';
 
 describe('network names', () => {
   const registry = createRegistryClient(getSnapshot());
@@ -31,9 +30,5 @@ describe('network names', () => {
   it.each(['bsae', 'Base', 'toString', ''])('refuses "%s" and lists the names', (name) => {
     expect(() => resolveNetwork(registry, name)).toThrow(SdkConfigError);
     expect(() => resolveNetwork(registry, name)).toThrow('Use one of: ethereum, base, bnb,');
-  });
-
-  it('leaves an id it does not know as it is', () => {
-    expect(toNetworkId('eip155:999')).toBe('eip155:999');
   });
 });
