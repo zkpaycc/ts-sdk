@@ -1,5 +1,5 @@
 import type { UnsignedSweep } from '@zkpay/core';
-import { schemeConstants, type FetchEip155Reader } from '@zkpay/sdk/evm';
+import type { FetchEip155Reader } from '@zkpay/sdk/evm';
 import {
   simulateSweep,
   type EvmUnsignedSweepPayload,
@@ -24,12 +24,6 @@ export async function estimateGas(
   return capGas((BigInt(estimate as string) * 5n) / 4n);
 }
 
-/** The contract keeps this back for the fee, and a call gets 63 of 64 parts of the gas that is left. */
-function reservedGas(): bigint {
-  const { feeGas, feeOverhead } = schemeConstants();
-  return BigInt(Math.ceil((feeGas * 64) / 63) + feeOverhead);
-}
-
 function countSwept(simulation: SweepSimulation): number {
   return simulation.ok ? (simulation.outcome?.swept.length ?? 0) : -1;
 }
@@ -42,9 +36,8 @@ export async function findGasLimit(
   unsigned: UnsignedSweep,
   reader: FetchEip155Reader,
 ): Promise<bigint> {
-  const estimate = await estimateGas(unsigned.payload as EvmUnsignedSweepPayload, reader);
   const wanted = countSwept(await simulateSweep(unsigned, reader));
-  let gas = capGas(estimate + reservedGas());
+  let gas = await estimateGas(unsigned.payload as EvmUnsignedSweepPayload, reader);
   while (gas < MOST_GAS && countSwept(await simulateSweep(unsigned, reader, { gas })) < wanted) {
     gas = capGas(gas * 2n);
   }
