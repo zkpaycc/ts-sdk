@@ -88,11 +88,11 @@ describe('readBalances', () => {
     await expect(read([TOKEN])).rejects.toThrow('header not found');
   });
 
-  it('throws when one of the calls in Multicall3 failed', async () => {
-    const results = [
-      { success: true, returnData: word(500n) },
-      { success: false, returnData: '0x' as const },
-    ];
+  it.each([
+    ['failed with an error as long as a balance', { success: false, returnData: word(7n) }],
+    ['answered nothing', { success: true, returnData: '0x' as const }],
+  ])('throws when one of the calls in Multicall3 %s', async (_case, token) => {
+    const results = [{ success: true, returnData: word(500n) }, token];
     answers['eth_call'] = { result: aggregate3Answer(results) };
     await expect(read()).rejects.toThrow(`${TOKEN.caip19} did not answer with a balance`);
   });

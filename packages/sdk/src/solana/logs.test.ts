@@ -73,6 +73,8 @@ describe('parseSolanaLogLine', () => {
     ['data that is no base64', 'Program data: not-base64!!!'],
     ['data of another program', `Program data: ${base64.encode(DIGEST)}`],
     ['a tag that is no text', `Program data: ${base64.encode(Uint8Array.of(0xff, 0xfe))}`],
+    ['a record of another kind', record('zkpay.other', NATIVE, u64(995n), u64(5n), Uint8Array.of(0))],
+    ['a record with a field that is too short', SWEPT.replace(base64.encode(DIGEST), 'AA==')],
     ['a record with a field missing', SWEPT.split(' ').slice(0, -1).join(' ')],
     ['a record with a field too many', `${SWEPT} AA==`],
     ['an unknown fee receiver', record('zkpay.swept', NATIVE, u64(1n), u64(1n), Uint8Array.of(2))],

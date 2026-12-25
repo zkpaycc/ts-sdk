@@ -112,18 +112,24 @@ describe('buildSweep on Solana', () => {
     expect(accountsOf({ assetDetails })).toEqual(expected);
   });
 
-  it('adds each account of a transfer hook once, writable when one payout writes to it', () => {
-    const hookExtras = [
-      { address: OTHER, isWritable: false },
-      { address: MERCHANT, isWritable: false },
-      { address: OTHER, isWritable: true },
-    ];
-    const assetDetails = [{ asset: PYUSD, amount: 1n, hookExtras }];
-    expect(accountsOf({ assetDetails }, PYUSD).slice(accountsOf({}, PYUSD).length)).toEqual([
-      { address: OTHER, role: AccountRole.WRITABLE },
-      { address: MERCHANT, role: AccountRole.READONLY },
-    ]);
-  });
+  it.each([
+    ['merchant', true, false],
+    ['treasury', false, true],
+  ])(
+    'names a hook account once, writable when only the payout to the %s writes to it',
+    (_payee, merchantWrites, treasuryWrites) => {
+      const hookExtras = [
+        { address: OTHER, isWritable: merchantWrites },
+        { address: MERCHANT, isWritable: false },
+        { address: OTHER, isWritable: treasuryWrites },
+      ];
+      const assetDetails = [{ asset: PYUSD, amount: 1n, hookExtras }];
+      expect(accountsOf({ assetDetails }, PYUSD).slice(accountsOf({}, PYUSD).length)).toEqual([
+        { address: OTHER, role: AccountRole.WRITABLE },
+        { address: MERCHANT, role: AccountRole.READONLY },
+      ]);
+    },
+  );
 
   it('takes the signer of the sender', () => {
     const sweeperSigner = createNoopSigner(address(SENDER));

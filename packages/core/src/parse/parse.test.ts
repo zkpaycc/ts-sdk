@@ -31,6 +31,7 @@ describe('parse', () => {
     `https://pay.zkpay.cc/x/${ID}/`,
     `http://mirror.example/#/x/${ID}`,
     `https://pay.zkpay.cc/p/${ID}?lang=en`,
+    `https://pay.zkpay.cc/p/${ID}%20`,
   ])('reads the payment id of the link %s', (link) => {
     readId(link, 'url');
   });

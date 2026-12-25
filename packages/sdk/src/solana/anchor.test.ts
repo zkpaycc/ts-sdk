@@ -10,7 +10,7 @@ import {
 import { writeAccount } from '../../test/solana/litesvm-accounts.js';
 import { MERCHANT, makeSolanaId } from '../../test/solana/payment.js';
 import { checkAnchor } from './anchor.js';
-import { BPF_LOADER_UPGRADEABLE_ID, SYSTEM_PROGRAM_ID } from './programs.js';
+import { BPF_LOADER_UPGRADEABLE_ID, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 import { createSolanaRpcReader, type FetchSolanaReader } from './reader.js';
 import { schemeConstants } from './scheme.js';
 
@@ -77,10 +77,24 @@ describe('the anchor check on a cluster', () => {
       },
     ],
     [
+      'code that lacks only its last zero byte, which the hash leaves out',
+      'code-mismatch',
+      (local: SolanaCluster) => {
+        local.writeProgramData(PROGRAM_ELF.slice(0, -1));
+      },
+    ],
+    [
       'an account of another program',
       'anchor-mismatch',
       ({ svm }: SolanaCluster) => {
         writeAccount(svm, PROGRAM_ID, SYSTEM_PROGRAM_ID, new Uint8Array());
+      },
+    ],
+    [
+      'an account that only looks like the program',
+      'anchor-mismatch',
+      ({ svm }: SolanaCluster) => {
+        writeAccount(svm, PROGRAM_ID, TOKEN_PROGRAM_ID, encodeProgram(PROGRAM_DATA_ID));
       },
     ],
     [

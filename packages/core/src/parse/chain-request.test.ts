@@ -65,9 +65,12 @@ describe('the payment link of another chain', () => {
   it.each([
     ['a Solana transaction request', 'solana:https%3A%2F%2Fshop.example%2Fpay'],
     ['a TON address that is too short', `ton://transfer/${TON_RECIPIENT.slice(1)}`],
+    ['a TON address without a transfer', `ton:${TON_RECIPIENT}`],
     ['a Sui payment without a recipient', 'sui:pay?amount=1000'],
     ['a Sui payment to two recipients', `sui:pay?receiver=${SUI_RECIPIENT}&receiver=0x${'1'.repeat(64)}`],
     ['a Sui address next to another one', `sui:${SUI_RECIPIENT}?address=0x${'1'.repeat(64)}`],
+    ['a Sui address next to a receiver', `sui:${SUI_RECIPIENT}?receiver=0x${'1'.repeat(64)}`],
+    ['a Sui link that is no payment', `sui:stake?receiver=${SUI_RECIPIENT}`],
     ['a NEAR account in capitals', 'near:Merchant.near'],
     ['a chain nobody knows', 'bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'],
   ])('names nobody for %s', (_case, link) => {

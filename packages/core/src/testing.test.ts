@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { exampleAdapter, exampleFixture, type ExampleAdapter } from '../test/example-adapter.js';
 import { issueVerifiedAnchor } from './adapter-internal.js';
 import type { VerifiedAnchor, VerifiedAnchorFields } from './adapter.js';
+import { concatBytes } from './bytes.js';
 import { encodeId } from './id/text.js';
 import type { DecodedId } from './id/types.js';
 import { buildAdapterConformanceChecks, defineAdapterConformanceSuite } from './testing.js';
@@ -43,6 +44,14 @@ describe('the conformance checks', () => {
       ],
     ],
     [
+      'writes a token that no payment id can hold',
+      {
+        encodeToken: (reference, standard) =>
+          concatBytes([exampleAdapter.encodeToken(reference, standard), new Uint8Array(512)]),
+      },
+      ['writes the example token 22222222222222222222222222222222 as an asset term'],
+    ],
+    [
       'verifies any contract',
       {
         checkAnchor: (id) =>
@@ -61,6 +70,32 @@ describe('the conformance checks', () => {
         },
       },
       ['verifies no contract through a node that is down'],
+    ],
+    [
+      'makes up the proof that a contract is verified',
+      {
+        checkAnchor: async (id) => {
+          const result = await exampleAdapter.checkAnchor(id);
+          return result.status === 'verified' ? { ...result, anchor: { ...result.anchor } } : result;
+        },
+      },
+      [
+        'verifies the contract of a payment id',
+        'derives the same deposit address from the contract that the registry lists',
+        'writes the deposit address like every other address',
+        'asks the payer for the deposit address and never shows the payment id',
+        'reports no balance of example:1/slip44:1 through a node that is down',
+      ],
+    ],
+    [
+      'derives another deposit from a listed contract',
+      {
+        deriveDeposit: async (id, anchor) => {
+          const deposit = await exampleAdapter.deriveDeposit(id, anchor);
+          return anchor.source === 'registry' ? { ...deposit, address: 'ex:0' } : deposit;
+        },
+      },
+      ['derives the same deposit address from the contract that the registry lists'],
     ],
     [
       'takes any listed contract',
