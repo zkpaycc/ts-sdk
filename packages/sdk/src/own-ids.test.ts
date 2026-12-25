@@ -116,17 +116,26 @@ describe('assertOwnId', () => {
     );
   });
 
-  it('goes by the anchor override of the network and not by the registry', async () => {
-    const id = await mintOwn();
-    const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');
+  describe('with an anchor override', () => {
     const anchor = anchorFromRegistry(
       withStatus(NETWORKS.BASE_SEPOLIA, 'active'),
       'eip155',
       1,
       NETWORKS.BASE_SEPOLIA,
     );
+    const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');
     const config = { ...DESTINATIONS, snapshot, anchorOverrides: { 'base-sepolia': anchor } };
 
-    expect(assertOwnId(id, config).fields.anchor).toEqual(anchor.anchor);
+    it('goes by the override and not by the registry', async () => {
+      expect(assertOwnId(await mintOwn(), config).fields.anchor).toEqual(anchor.anchor);
+    });
+
+    it('refuses a payment that names another scheme at the same contract', async () => {
+      const id = await changeOwn({ scheme: 2 });
+
+      expect(() => assertOwnId(id, config)).toThrow(
+        'The payment does not go through the zkpay contract on Base Sepolia',
+      );
+    });
   });
 });

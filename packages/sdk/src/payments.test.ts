@@ -7,6 +7,7 @@ import { renderPayment } from '../test/api/render-payment.js';
 import { startEvmNode } from '../test/evm/fake-node.js';
 import type { JsonRpcServer } from '../test/json-rpc-server.js';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
+import { eip155Adapter } from './evm/index.js';
 import {
   createZkpay,
   type CreatePaymentParams,
@@ -431,6 +432,12 @@ describe('payments', () => {
 
       expect(data).toEqual([]);
       expect(unverified).toMatchObject([{ id: undefined, error: { name: 'TransportError' } }]);
+    });
+
+    it('sets no payment aside for a bug in the SDK', async () => {
+      vi.spyOn(eip155Adapter, 'deriveDeposit').mockRejectedValueOnce(new TypeError('a bug'));
+
+      await expect(zkpay.listPayments()).rejects.toThrow(new TypeError('a bug'));
     });
 
     it.each([0, -1, 1.5, Number.NaN])('refuses a limit of %s', async (limit) => {
