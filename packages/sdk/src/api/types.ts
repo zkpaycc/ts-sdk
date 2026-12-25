@@ -9,7 +9,9 @@ export type PaymentTransfer = Schemas['PayerTransferDto'];
 export type PaymentSettlement = Schemas['PayerSettlementDto'];
 export type PaymentOwner = Schemas['PaymentOwnerBlockDto'];
 export type RegisterPaymentRequest = Schemas['RegisterPaymentRequestDto'];
-export type ListPaymentsResponse = Schemas['PaymentListResponseDto'];
+export type ListPaymentsResponse = Omit<Schemas['PaymentListResponseDto'], 'data'> & {
+  readonly data: readonly Payment[];
+};
 export type ForwardLedgerItem = Schemas['ForwardLedgerItemDto'];
 export type ForwardListResponse = Schemas['ForwardListResponseDto'];
 export type ApiErrorBody = Schemas['ApiErrorBodyDto'];
