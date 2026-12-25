@@ -43,7 +43,7 @@ export function parseEip55Address(text: string): Uint8Array {
     );
   }
   if (isAllZero(bytes)) {
-    throw new AddressError('ADDRESS_ZERO', 'The zero address (0x0000...0000) is forbidden');
+    throw new AddressError('ADDRESS_ZERO', 'Zero EVM address (0x0000...0000) is forbidden');
   }
   return bytes;
 }
