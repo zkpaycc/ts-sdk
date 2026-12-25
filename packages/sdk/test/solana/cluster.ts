@@ -1,0 +1,203 @@
+import { readFileSync } from 'node:fs';
+import {
+  address,
+  getBase64Encoder,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  lamports,
+  type Signature,
+  type Transaction,
+} from '@solana/kit';
+import { FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from 'litesvm';
+import {
+  BPF_LOADER_UPGRADEABLE_ID,
+  formatSolanaAddress,
+  parseSolanaAddress,
+} from '../../src/solana/index.js';
+import {
+  startJsonRpcServer,
+  type JsonRpcCall,
+  type JsonRpcReply,
+  type JsonRpcServer,
+} from '../json-rpc-server.js';
+import { writeAccount } from './litesvm-accounts.js';
+
+/** Those of devnet, so that the registry knows them. */
+export const GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+export const PROGRAM_ID = '4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41';
+export const PROGRAM_DATA_ID = formatSolanaAddress(new Uint8Array(32).fill(0x98));
+export const DEPLOY_SLOT = 300_000_000n;
+
+const FIXTURES = new URL('fixtures/', import.meta.url);
+export const PROGRAM_ELF = Uint8Array.from(readFileSync(new URL('zkpay.so', FIXTURES)));
+
+const PREFLIGHT_FAILED = -32_002;
+const BLOCKHASH_LIFETIME = 150;
+
+type RpcMethod = (...params: readonly never[]) => unknown;
+
+export function encodeProgram(programData: string): Uint8Array {
+  const data = new Uint8Array(36);
+  new DataView(data.buffer).setUint32(0, 2, true);
+  data.set(parseSolanaAddress(programData), 4);
+  return data;
+}
+
+function encodeProgramData(elf: Uint8Array, upgradeAuthority?: string): Uint8Array {
+  const data = new Uint8Array(45 + elf.length);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, 3, true);
+  view.setBigUint64(4, DEPLOY_SLOT, true);
+  if (upgradeAuthority !== undefined) {
+    data[12] = 1;
+    data.set(parseSolanaAddress(upgradeAuthority), 13);
+  }
+  data.set(elf, 45);
+  return data;
+}
+
+function decodeTransaction(wire: string): Transaction {
+  return getTransactionDecoder().decode(getBase64Encoder().encode(wire));
+}
+
+function metaOf(result: TransactionMetadata | FailedTransactionMetadata): TransactionMetadata {
+  return result instanceof FailedTransactionMetadata ? result.meta() : result;
+}
+
+/** LiteSVM prints an error like `InstructionError(0, Custom(7))`, and a node answers with JSON. */
+function errorOf(result: unknown): unknown {
+  if (!(result instanceof FailedTransactionMetadata)) return null;
+  const [, name, index, inner, code] =
+    /err: (\w+)(?:\((\d+), (\w+)(?:\((\d+)\))?\))?/.exec(result.toString()) ?? [];
+  if (index === undefined) return name;
+  const reason = code === undefined ? inner : { [inner ?? '']: Number(code) };
+  return { InstructionError: [Number(index), reason] };
+}
+
+/** A cluster in memory with the zkpay program on it. It answers JSON-RPC over HTTP like a node. */
+export class SolanaCluster {
+  readonly svm = new LiteSVM();
+  blockHeight = 1_000;
+  /** Runs after the node checked a transaction and before the transaction lands. */
+  beforeLanding: (() => void) | undefined;
+  /** Answers in place of the node. `undefined` leaves the call to it. */
+  intercept: ((call: JsonRpcCall) => JsonRpcReply | undefined) | undefined;
+  /** What the node keeps of the log lines of a landed transaction. */
+  keepLogs: (logs: readonly string[]) => readonly string[] | null = (logs) => logs;
+  private server!: JsonRpcServer;
+
+  static async start(): Promise<SolanaCluster> {
+    const cluster = new SolanaCluster();
+    cluster.writeProgram(PROGRAM_ELF);
+    cluster.server = await startJsonRpcServer((call) => cluster.answer(call));
+    return cluster;
+  }
+
+  get url(): string {
+    return this.server.url;
+  }
+
+  get calls(): readonly JsonRpcCall[] {
+    return this.server.calls;
+  }
+
+  /** The transactions that a client sent, as it sent them. */
+  get sent(): readonly unknown[] {
+    return this.calls
+      .filter(({ method }) => method === 'sendTransaction')
+      .map(({ params: [wire] }) => wire);
+  }
+
+  close(): void {
+    this.server.close();
+  }
+
+  writeProgramData(elf: Uint8Array, upgradeAuthority?: string): void {
+    const data = encodeProgramData(elf, upgradeAuthority);
+    writeAccount(this.svm, PROGRAM_DATA_ID, BPF_LOADER_UPGRADEABLE_ID, data);
+  }
+
+  writeProgram(elf: Uint8Array, upgradeAuthority?: string): void {
+    this.writeProgramData(elf, upgradeAuthority);
+    const data = encodeProgram(PROGRAM_DATA_ID);
+    writeAccount(this.svm, PROGRAM_ID, BPF_LOADER_UPGRADEABLE_ID, data, true);
+  }
+
+  give(account: string, amount: bigint): void {
+    this.svm.airdrop(address(account), lamports(amount));
+  }
+
+  coinBalance(account: string): bigint {
+    return this.svm.getBalance(address(account)) ?? 0n;
+  }
+
+  private answer(call: JsonRpcCall): JsonRpcReply {
+    const intercepted = this.intercept?.(call);
+    if (intercepted !== undefined) return intercepted;
+    const method = this.methods[call.method];
+    if (method === undefined) return { error: { code: -32_601, message: 'Method not found' } };
+    try {
+      return { result: method(...(call.params as readonly never[])) };
+    } catch (err: unknown) {
+      return { error: err as { readonly code: number; readonly message: string } };
+    }
+  }
+
+  private readonly methods: Readonly<Record<string, RpcMethod>> = {
+    getGenesisHash: () => GENESIS_HASH,
+    getBlockHeight: () => this.blockHeight,
+    getBalance: (account: string) => ({ value: Number(this.coinBalance(account)) }),
+    getAccountInfo: (account: string) => ({ value: this.readAccount(account) }),
+    getLatestBlockhash: () => ({
+      value: {
+        blockhash: this.svm.latestBlockhash(),
+        lastValidBlockHeight: this.blockHeight + BLOCKHASH_LIFETIME,
+      },
+    }),
+    simulateTransaction: (wire: string) => {
+      this.svm.withSigverify(false).withBlockhashCheck(false);
+      const result = this.svm.simulateTransaction(decodeTransaction(wire));
+      this.svm.withSigverify(true).withBlockhashCheck(true);
+      return { value: { err: errorOf(result), logs: result.meta().logs() } };
+    },
+    sendTransaction: (wire: string) => this.send(decodeTransaction(wire)),
+    getSignatureStatuses: (signatures: readonly Signature[]) => ({
+      value: signatures.map((signature) => {
+        const result = this.svm.getTransaction(signature);
+        return result && { err: errorOf(result), confirmationStatus: 'confirmed' };
+      }),
+    }),
+    getTransaction: (signature: Signature) => {
+      const result = this.svm.getTransaction(signature);
+      return (
+        result && {
+          meta: { err: errorOf(result), logMessages: this.keepLogs(metaOf(result).logs()) },
+        }
+      );
+    },
+  };
+
+  private readAccount(account: string): unknown {
+    const info = this.svm.getAccount(address(account));
+    if (!info.exists) return null;
+    return {
+      lamports: Number(info.lamports),
+      owner: info.programAddress,
+      executable: info.executable,
+      data: [Buffer.from(info.data).toString('base64'), 'base64'],
+    };
+  }
+
+  private send(transaction: Transaction): string {
+    const preflight = this.svm.simulateTransaction(transaction);
+    if (preflight instanceof FailedTransactionMetadata) {
+      const err = errorOf(preflight);
+      const message = `Transaction simulation failed: ${JSON.stringify(err)}`;
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the JSON-RPC error itself
+      throw { code: PREFLIGHT_FAILED, message, data: { err, logs: preflight.meta().logs() } };
+    }
+    this.beforeLanding?.();
+    this.svm.sendTransaction(transaction);
+    return getSignatureFromTransaction(transaction);
+  }
+}

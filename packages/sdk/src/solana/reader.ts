@@ -1,93 +1,88 @@
+import { base64 } from '@scure/base';
 import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
-import { createJsonRpcClient, type RpcClientOptions } from '../rpc-client.js';
+import { createJsonRpcClient, type JsonRpcClient, type RpcClientOptions } from '../rpc-client.js';
 import { decodeSolanaTokenAccount } from './token-account.js';
 
 export interface SolanaRpcReaderOptions extends RpcClientOptions {
-  readonly commitment?: 'processed' | 'confirmed' | 'finalized';
+  /** The newest block that counts. The network can still drop a `confirmed` one. */
+  readonly commitment?: 'confirmed' | 'finalized';
+  /** The reader refuses every endpoint that serves another cluster. */
+  readonly genesisHash?: string;
 }
 
-interface RpcAccountValue {
-  readonly lamports: number | string;
+export type FetchSolanaReader = SolanaReader & JsonRpcClient;
+
+interface RpcAccount {
+  readonly lamports: number;
   readonly owner: string;
   readonly executable: boolean;
-  readonly data: readonly [string, string];
+  readonly data: readonly [data: string, encoding: string];
 }
 
-interface RpcSignatureEntry {
-  readonly signature: string;
+/** CAIP-2 names a cluster by the first 32 characters of its genesis hash. */
+function toNetworkId(genesisHash: string): string {
+  return `solana:${genesisHash.slice(0, 32)}`;
 }
 
-function decodeBase64(encoded: string): Uint8Array {
-  const binary = atob(encoded);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
+function toAccountInfo({ lamports, owner, executable, data }: RpcAccount): SolanaAccountInfo {
+  return { lamports: BigInt(lamports), owner, executable, data: base64.decode(data[0]) };
 }
 
-function parseAccountInfo(value: RpcAccountValue | null): SolanaAccountInfo | null {
-  if (value === null) {
-    return null;
-  }
-  const [b64] = value.data;
-  return {
-    lamports: BigInt(value.lamports),
-    owner: value.owner,
-    executable: value.executable,
-    data: decodeBase64(b64),
-  };
-}
-
-/**
- * Pure-JS failover Solana JSON-RPC reader over built-in `fetch` (`SDK-05`, `D-89`, `D-174`).
- * Never calls deprecated account-scan RPC methods.
- */
+/** Reads over `fetch`, without a chain library. Several URLs are asked in turn until one answers. */
 export function createSolanaRpcReader(
-  urls: string | readonly string[],
-  options: SolanaRpcReaderOptions = {},
-): SolanaReader {
-  const rpc = createJsonRpcClient(urls, { timeoutMs: 10_000, ...options });
-  const commitment = options.commitment ?? 'confirmed';
+  endpoint: string | readonly string[],
+  { genesisHash, commitment = 'confirmed', ...options }: SolanaRpcReaderOptions = {},
+): FetchSolanaReader {
+  const { request } = createJsonRpcClient(endpoint, {
+    ...options,
+    network:
+      genesisHash === undefined
+        ? undefined
+        : {
+            expected: toNetworkId(genesisHash),
+            method: 'getGenesisHash',
+            toNetwork: (hash) => toNetworkId(String(hash)),
+          },
+  });
+
+  async function readValue<T>(
+    method: string,
+    address: string,
+    config: Readonly<Record<string, unknown>> = {},
+  ): Promise<T> {
+    const answer = await request({ method, params: [address, { commitment, ...config }] });
+    return (answer as { readonly value: T }).value;
+  }
+
+  async function getAccountInfo(address: string): Promise<SolanaAccountInfo | null> {
+    const account = await readValue<RpcAccount | null>('getAccountInfo', address, {
+      encoding: 'base64',
+    });
+    return account === null ? null : toAccountInfo(account);
+  }
 
   return {
-    async getGenesisHash(): Promise<string> {
-      return (await rpc.call('getGenesisHash', [])) as string;
+    request,
+    getAccountInfo,
+
+    async getGenesisHash() {
+      return (await request({ method: 'getGenesisHash' })) as string;
     },
 
-    async getAccountInfo(address: string): Promise<SolanaAccountInfo | null> {
-      const result = (await rpc.call('getAccountInfo', [
-        address,
-        { encoding: 'base64', commitment },
-      ])) as { readonly value: RpcAccountValue | null };
-      return parseAccountInfo(result.value);
+    async getBalance(address) {
+      return BigInt(await readValue<number>('getBalance', address));
     },
 
-    async getBalance(address: string): Promise<bigint> {
-      const result = (await rpc.call('getBalance', [address, { commitment }])) as {
-        readonly value: number | string;
-      };
-      return BigInt(result.value);
+    /** `null` when there is no such token account. */
+    async getTokenAccountBalance(address) {
+      const account = await getAccountInfo(address);
+      return account && (decodeSolanaTokenAccount(account)?.amount ?? null);
     },
 
-    async getTokenAccountBalance(ata: string): Promise<bigint | null> {
-      const info = await this.getAccountInfo(ata);
-      return info === null ? null : (decodeSolanaTokenAccount(info)?.amount ?? null);
-    },
-
-    async getSignaturesForAddress(
-      address: string,
-      opts?: { readonly limit?: number },
-    ): Promise<readonly string[]> {
-      const cfg: Record<string, unknown> = { commitment };
-      if (opts?.limit !== undefined) {
-        cfg['limit'] = opts.limit;
-      }
-      const entries = (await rpc.call('getSignaturesForAddress', [
-        address,
-        cfg,
-      ])) as readonly RpcSignatureEntry[];
-      return entries.map((e) => e.signature);
+    async getSignaturesForAddress(address, { limit } = {}) {
+      const config = { commitment, ...(limit === undefined ? {} : { limit }) };
+      const entries = await request({ method: 'getSignaturesForAddress', params: [address, config] });
+      return (entries as readonly { readonly signature: string }[]).map((entry) => entry.signature);
     },
   };
 }

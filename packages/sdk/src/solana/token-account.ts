@@ -1,6 +1,7 @@
 import type { SolanaAccountInfo } from '@zkpay/core';
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './constants.js';
-import { formatSolanaAddress } from './pda.js';
+import { formatSolanaAddress } from './address.js';
+import { readUint64 } from '../little-endian.js';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 
 const TOKEN_ACCOUNT_LENGTH = 165;
 const MULTISIG_LENGTH = 355;
@@ -20,28 +21,22 @@ export interface SolanaTokenAccount {
   readonly amount: bigint;
 }
 
-/**
- * Decodes an initialized or frozen token account held by the Token or Token-2022 program.
- * Returns `null` for anything else those programs hold (mint, multisig, uninitialized account).
- */
-export function decodeSolanaTokenAccount(info: SolanaAccountInfo): SolanaTokenAccount | null {
-  const { data, owner: holder } = info;
-  if (holder !== TOKEN_PROGRAM_ID && holder !== TOKEN_2022_PROGRAM_ID) {
-    return null;
-  }
-  if (data.length < TOKEN_ACCOUNT_LENGTH || data.length === MULTISIG_LENGTH) {
-    return null;
-  }
-  if (data.length > TOKEN_ACCOUNT_LENGTH && data[ACCOUNT_TYPE_OFFSET] !== ACCOUNT_TYPE_ACCOUNT) {
-    return null;
-  }
+function isTokenAccount({ data, owner: program }: SolanaAccountInfo): boolean {
+  if (program !== TOKEN_PROGRAM_ID && program !== TOKEN_2022_PROGRAM_ID) return false;
+  if (data.length < TOKEN_ACCOUNT_LENGTH || data.length === MULTISIG_LENGTH) return false;
+  const hasExtensions = data.length > TOKEN_ACCOUNT_LENGTH;
+  if (hasExtensions && data[ACCOUNT_TYPE_OFFSET] !== ACCOUNT_TYPE_ACCOUNT) return false;
   const state = data[STATE_OFFSET];
-  if (state !== STATE_INITIALIZED && state !== STATE_FROZEN) {
-    return null;
-  }
+  return state === STATE_INITIALIZED || state === STATE_FROZEN;
+}
+
+/** `null` for anything else that a token program holds: a mint, a multisig or an unused account. */
+export function decodeSolanaTokenAccount(info: SolanaAccountInfo): SolanaTokenAccount | null {
+  if (!isTokenAccount(info)) return null;
+  const { data } = info;
   return {
-    mint: formatSolanaAddress(data.subarray(MINT_OFFSET, MINT_OFFSET + 32)),
-    owner: formatSolanaAddress(data.subarray(OWNER_OFFSET, OWNER_OFFSET + 32)),
-    amount: new DataView(data.buffer, data.byteOffset + AMOUNT_OFFSET, 8).getBigUint64(0, true),
+    mint: formatSolanaAddress(data.slice(MINT_OFFSET, OWNER_OFFSET)),
+    owner: formatSolanaAddress(data.slice(OWNER_OFFSET, AMOUNT_OFFSET)),
+    amount: readUint64(data, AMOUNT_OFFSET),
   };
 }
