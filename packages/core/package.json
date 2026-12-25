@@ -29,6 +29,10 @@
       "types": "./dist/adapter-internal.d.ts",
       "default": "./dist/adapter-internal.js"
     },
+    "./bytes": {
+      "types": "./dist/bytes.d.ts",
+      "default": "./dist/bytes.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"

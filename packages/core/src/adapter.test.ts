@@ -75,6 +75,13 @@ function createFakeExampleAdapter(opts?: {
     family: 'example',
     code: EXAMPLE_FAMILY_CODE,
     schemes: [1],
+    tokenStandards: {},
+
+    encodeToken(reference: string): Uint8Array {
+      throw new AddressError('ADDRESS_SHAPE', `There are no tokens on example: "${reference}"`);
+    },
+
+    deploymentConstants: () => ({ prefix: 'ex' }),
 
     parseAddress(text: string): Uint8Array {
       if (!/^ex:[0-9a-fA-F]{32}$/.test(text)) {

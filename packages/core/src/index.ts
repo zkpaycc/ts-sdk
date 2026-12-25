@@ -1,6 +1,3 @@
-export const CORE_PACKAGE_NAME = '@zkpay/core' as const;
-export const CORE_PROTOCOL_FORMAT = 0x02 as const;
-
 export {
   AddressError,
   IdError,
@@ -84,13 +81,16 @@ export {
   type Deposit,
   type DepositExtras,
   type DestinationCheck,
+  type Eip155Call,
   type Eip155Reader,
   type Eip155StateOverrideEntry,
   type FamilyAdapter,
   type FamilyReader,
   type FamilyReaderMap,
   type KnownDestinationRefusalCode,
+  type ListedDeployment,
   type PaymentRequest,
+  type ReaderOptions,
   type SchemeConstants,
   type SolanaAccountInfo,
   type SolanaReader,
@@ -99,10 +99,15 @@ export {
   type SuiObjectInfo,
   type SuiPackageInfo,
   type SuiReader,
-  type SweepAssetSummary,
-  type SweepBatchItem,
-  type SweepOptions,
-  type UnsignedSweep,
   type VerifiedAnchor,
   type VerifiedAnchorFields,
 } from './adapter.js';
+
+export type {
+  SweepAssetSummary,
+  SweepOptions,
+  SweepOutcome,
+  UnconfirmedAsset,
+  UnconfirmedReason,
+  UnsignedSweep,
+} from './sweep.js';
