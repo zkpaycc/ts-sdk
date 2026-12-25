@@ -295,8 +295,25 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       };
       const { exitCode, json } = await sweep(payment.text);
       expect(exitCode).toBe(6);
-      expect(json).toMatchObject({ assets: [], txHashes: [expect.any(String)] });
+      expect(json).toMatchObject({
+        assets: [],
+        unconfirmed: [{ reason: 'transaction-failed' }],
+        txHashes: [expect.any(String)],
+        error: expect.stringContaining('another transaction of the same wallet took its place') as string,
+      });
       expect(await chain.coinBalance(payment.deposit)).toBe(1_000n);
+    });
+
+    it('says that nothing was sent when it cannot be prepared', async () => {
+      intercept = ({ method }) => (method === 'eth_getTransactionCount' ? { status: 503 } : undefined);
+      const { exitCode, json } = await sweep(payment.text);
+      expect(exitCode).toBe(7);
+      expect(json).toMatchObject({
+        assets: [],
+        unconfirmed: [{ asset: COIN.caip19, reason: 'not-sent' }],
+        txHashes: [],
+        error: expect.stringMatching(/could not be prepared: [^]*\nNothing was sent\.$/) as string,
+      });
     });
 
     it('says that it reverted', async () => {

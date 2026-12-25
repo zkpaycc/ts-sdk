@@ -100,6 +100,18 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     );
   });
 
+  it('makes no transaction for a last coin that the contract leaves alone', async () => {
+    const coins = [...Array.from({ length: 500 }, () => 1_000n), 1n];
+    await network.pay({ to: deposit, coins });
+
+    const { exitCode, json } = await sweep();
+
+    expect(exitCode).toBe(0);
+    expect(json).toMatchObject({ assets: [{ amount: '500000' }], unconfirmed: [] });
+    expect(json.txHashes).toHaveLength(1);
+    await expect(network.readBalance(deposit)).resolves.toBe(1n);
+  });
+
   it('prints one unsigned transaction and says how many have to wait for it', async () => {
     const coins = Array.from({ length: 501 }, () => 1_000n);
     await network.pay({ to: deposit, coins });

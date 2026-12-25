@@ -96,6 +96,15 @@ describe('deliver', () => {
     });
   });
 
+  it.each<[string, readonly (Error | undefined)[], TransactionStatus<string>]>([
+    ['the transaction can no longer land', [undefined], LOST],
+    ['the node refuses it', [REFUSAL], UNKNOWN],
+  ])('counts only answers in a row that %s', async (_what, sends, verdict) => {
+    const answers = [verdict, verdict, NO_ANSWER, verdict, verdict, LANDED];
+
+    expect(await run(sends, answers)).toMatchObject({ delivery: SUCCESS });
+  });
+
   it('stops waiting when the time is up', async () => {
     expect(await run([undefined], [PENDING])).toMatchObject({
       delivery: { kind: 'unknown', reason: 'no block has it yet' },

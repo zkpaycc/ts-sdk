@@ -211,6 +211,12 @@ describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', 
     expect(cluster.sent).toEqual([]);
   });
 
+  it('refuses a --token-account that does not exist', async () => {
+    const { exitCode, json } = await sweep(id, fromAccount);
+    expect(exitCode).toBe(1);
+    expect(json).toMatchObject({ error: '--token-account does not exist' });
+  });
+
   it('sweeps SOL and the token, each in its own transaction', async () => {
     cluster.give(deposit, 5_000_000n);
     fund(depositAccount());
@@ -315,6 +321,43 @@ describe('zkpay-recover with SOL', () => {
         exitCode: 0,
         json: { assets: [{ merchant: '5000000' }] },
       });
+    });
+
+    it('waits for a node that knows the transaction but cannot show it yet', async () => {
+      let asked = 0;
+      cluster.intercept = ({ method }) => {
+        if (method !== 'getTransaction') return undefined;
+        asked += 1;
+        return asked < 3 ? { result: null } : undefined;
+      };
+      expect(await sweep(id)).toMatchObject({ exitCode: 0, json: { unconfirmed: [] } });
+      expect(asked).toBe(3);
+    });
+
+    it('does not believe an error before the network confirmed it', async () => {
+      const failed = { err: 'AccountNotFound', confirmationStatus: 'processed' };
+      let asked = 0;
+      cluster.intercept = ({ method }) => {
+        if (method !== 'getSignatureStatuses') return undefined;
+        asked += 1;
+        return asked === 1 ? { result: { value: [failed] } } : undefined;
+      };
+      expect(await sweep(id)).toMatchObject({ exitCode: 0, json: { unconfirmed: [] } });
+    });
+
+    it('says that the transaction failed on the chain, and why', async () => {
+      cluster.beforeLanding = () => {
+        writeAccount(cluster.svm, deposit, STRANGER, new Uint8Array());
+      };
+      const { exitCode, json } = await sweep(id);
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({
+        assets: [],
+        unconfirmed: [{ asset: SOL.caip19, reason: 'transaction-failed' }],
+        txHashes: [expect.any(String)],
+        error: expect.stringMatching(/^The transaction \w+ failed: ./) as string,
+      });
+      expect(cluster.coinBalance(MERCHANT)).toBe(0n);
     });
 
     it('does not report a payout for a transaction without logs', async () => {
