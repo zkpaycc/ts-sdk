@@ -1,6 +1,6 @@
-import { normalizeSuiAddress } from './crypto.js';
+import { normalizeSuiAddress } from './address.js';
 
-const MAKE_IMMUTABLE_TARGET = `${normalizeSuiAddress('0x2')}::package::make_immutable`;
+const MAKE_IMMUTABLE = `${normalizeSuiAddress('0x2')}::package::make_immutable`;
 
 export type TransactionCommand =
   | { readonly kind: 'publish' }
@@ -14,9 +14,9 @@ export type TransactionCommand =
   | { readonly kind: 'other' };
 
 /**
- * A package is immutable when its publish transaction is exactly `Publish` followed by
- * `0x2::package::make_immutable` on the `UpgradeCap` that `Publish` returned. Any other transaction
- * is no proof. Throws when the commands could not be read.
+ * A package is immutable when the transaction that published it has exactly two commands: `Publish`,
+ * and `0x2::package::make_immutable` on the `UpgradeCap` that `Publish` returned. Any other
+ * transaction is no proof. Throws when the commands could not be read.
  */
 export function isImmutablePublish(commands: readonly TransactionCommand[] | undefined): boolean {
   if (commands === undefined) {
@@ -27,7 +27,7 @@ export function isImmutablePublish(commands: readonly TransactionCommand[] | und
     commands.length === 2 &&
     publish?.kind === 'publish' &&
     call?.kind === 'move-call' &&
-    call.target === MAKE_IMMUTABLE_TARGET &&
+    call.target === MAKE_IMMUTABLE &&
     call.argumentCommands[0] === 0
   );
 }

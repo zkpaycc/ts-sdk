@@ -236,6 +236,9 @@ importers:
       eslint:
         specifier: 10.17.0
         version: 10.17.0(supports-color@10.2.2)
+      graphql:
+        specifier: 17.1.0
+        version: 17.1.0
       json-schema-to-typescript:
         specifier: 16.0.0
         version: 16.0.0

@@ -46,6 +46,7 @@
     "codama": "1.11.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
+    "graphql": "17.1.0",
     "json-schema-to-typescript": "16.0.0",
     "litesvm": "1.6.4",
     "openapi-typescript": "7.13.0",
