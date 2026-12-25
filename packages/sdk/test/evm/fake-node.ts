@@ -9,6 +9,8 @@ export interface FakeEvmNodeOptions {
   readonly balances?: Readonly<Record<string, bigint>>;
   /** Whether an account takes the chain's own coin. */
   readonly takesNative?: boolean;
+  /** The accounts that are contracts. */
+  readonly contracts?: readonly string[];
 }
 
 function toWord(value: bigint): string {
@@ -20,13 +22,14 @@ export function startEvmNode({
   chainId = 84_532,
   balances = {},
   takesNative = true,
+  contracts = [],
 }: FakeEvmNodeOptions = {}): Promise<JsonRpcServer> {
   return startJsonRpcServer(({ method, params }) => {
     switch (method) {
       case 'eth_chainId':
         return { result: `0x${chainId.toString(16)}` };
       case 'eth_getCode':
-        return { result: '0x' };
+        return { result: contracts.includes(params[0] as string) ? '0x00' : '0x' };
       case 'eth_getBalance':
         return { result: `0x${(balances['native'] ?? 0n).toString(16)}` };
       case 'eth_call': {
