@@ -1,10 +1,10 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import { encodeFunctionData, numberToHex, parseAbi, type Address, type Hex } from 'viem';
 import { MULTICALL3_ADDRESS } from '../../src/evm/multicall.js';
 import { buildDeployFactoryTx } from '../../src/evm/sweep.js';
-import { stopProcess } from '../child-process.js';
+import { startNode, stopNode, type NodeProcess } from '../child-process.js';
 import { MULTICALL3_RUNTIME, TOKEN_INITCODE } from './contract-code.js';
 
 /** The first two accounts that every Anvil starts with. Their keys are public. */
@@ -62,25 +62,25 @@ async function readListeningUrl(output: Readable): Promise<string> {
 
 export class Anvil {
   readonly url: string;
-  private readonly process: ChildProcess;
+  private readonly node: NodeProcess;
 
-  private constructor(url: string, process: ChildProcess) {
+  private constructor(url: string, node: NodeProcess) {
     this.url = url;
-    this.process = process;
+    this.node = node;
   }
 
   static async start(chainId = 31_337): Promise<Anvil> {
     if (ANVIL === undefined) throw new Error('Anvil is not installed');
     const options = ['--port', '0', '--chain-id', String(chainId)];
     const rules = ['--hardfork', 'osaka', '--enable-tx-gas-limit'];
-    const child = spawn(ANVIL, [...options, ...rules], { stdio: ['ignore', 'pipe', 'inherit'] });
-    const url = await readListeningUrl(child.stdout);
-    child.stdout.resume();
-    return new Anvil(url, child);
+    const node = startNode(ANVIL, [...options, ...rules]);
+    const url = await readListeningUrl(node.stdout);
+    node.stdout.resume();
+    return new Anvil(url, node);
   }
 
   async stop(): Promise<void> {
-    await stopProcess(this.process);
+    await stopNode(this.node);
   }
 
   async request<T>(method: string, params: readonly unknown[] = []): Promise<T> {

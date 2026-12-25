@@ -1,4 +1,4 @@
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
@@ -11,7 +11,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { SUI_NATIVE_COIN_TYPE, chainIdentifierToNetworkRef } from '../../src/sui/index.js';
 import { buildCreateRegistryTx, buildImmutablePublishTx } from '../../src/sui/sweep.js';
-import { stopProcess } from '../child-process.js';
+import { startNode, stopNode } from '../child-process.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const GENESIS_WITHIN_MS = 30_000;
@@ -86,12 +86,9 @@ export class SuiNetwork {
     ];
     await promisify(execFile)(SUI_CLI, genesis, { timeout: GENESIS_WITHIN_MS });
     const port = String(await findFreePort());
-    const node = spawn(
-      SUI_CLI,
-      ['start', '--network.config', directory, '--fullnode-rpc-port', port],
-      { stdio: 'ignore' },
-    );
-    resources.adopt(node, stopProcess);
+    const start = ['start', '--network.config', directory, '--fullnode-rpc-port', port];
+    const node = resources.adopt(startNode(SUI_CLI, start, 'ignore'), stopNode);
+    node.stdout.resume();
     const network = new SuiNetwork(`http://127.0.0.1:${port}`, await readFirstKey(directory));
     await network.waitUntilReady();
     await network.deployContract();
