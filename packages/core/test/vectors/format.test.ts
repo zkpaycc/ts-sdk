@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bytesEqual, bytesToHex, hexToBytes } from '../../src/bytes.js';
+import { bytesEqual, hexToBytes } from '../../src/bytes.js';
 import {
   IdError,
   decodeId,
@@ -9,7 +9,6 @@ import {
   encodeId,
   encodePayload,
   markedGroup,
-  orderNonce,
   parsePaymentRef,
   paymentRef,
 } from '../../src/index.js';
@@ -116,7 +115,7 @@ describe('spec format golden vectors — Node runner (ID-06)', () => {
     expect(total).toBe(42_501);
   });
 
-  it('verifies payment-ref.json, marked-group.json, and hmac-nonce.json', () => {
+  it('verifies payment-ref.json and marked-group.json', () => {
     for (const c of vectors.paymentRef.cases) {
       if (c.digest !== undefined) {
         expect(paymentRef(hexToBytes(c.digest)), c.name).toBe(c.paymentRef);
@@ -130,11 +129,6 @@ describe('spec format golden vectors — Node runner (ID-06)', () => {
       const res = markedGroup(c.address);
       expect(res.groups, `${c.name}: groups`).toEqual(c.groups);
       expect(res.index, `${c.name}: index`).toBe(c.index);
-    }
-
-    for (const c of vectors.hmacNonce.cases) {
-      const nonce = orderNonce(hexToBytes(c.secretHex), c.orderId);
-      expect(bytesToHex(nonce), c.name).toBe(c.nonce);
     }
   });
 });

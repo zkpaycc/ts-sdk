@@ -59,7 +59,6 @@ export {
   digest,
   digestHex,
   markedGroup,
-  orderNonce,
   parsePaymentRef,
   paymentRef,
   randomNonce,

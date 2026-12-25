@@ -39,10 +39,17 @@ function encodeRegistryAssetRaw(
   return TEXT_ENCODER.encode(asset.contract);
 }
 
+const TOKEN_NAMESPACES: Readonly<Record<string, readonly string[]>> = {
+  eip155: ['erc20'],
+  solana: ['token', 'token-2022'],
+  sui: ['coin'],
+};
+
 function parseAssetFlag(
   spec: string,
   family: string,
   caip2: string | undefined,
+  nativeCaip19: string,
   adapter: AnyFamilyAdapter,
 ): AssetRef {
   const snapshot = getSnapshot();
@@ -89,8 +96,14 @@ function parseAssetFlag(
     }
     const ns = assetPart.slice(0, colonIdx);
     const ref = assetPart.slice(colonIdx + 1);
-    if (ns === 'slip44') {
+    if (spec === nativeCaip19) {
       return { caip19: spec, raw: null, decimals: family === 'eip155' ? 18 : 9 };
+    }
+    if (TOKEN_NAMESPACES[family]?.includes(ns) !== true) {
+      throw new RecoverCliError(
+        RECOVER_EXIT_CODES.USAGE,
+        `Invalid --asset "${spec}". The network's own coin is "${nativeCaip19}"`,
+      );
     }
     try {
       if (family === 'eip155') {
@@ -101,7 +114,9 @@ function parseAssetFlag(
         return { caip19: spec, raw: encodeSolanaAssetTerm(kind, ref), decimals: 0 };
       }
       if (family === 'sui') {
-        return { caip19: spec, raw: TEXT_ENCODER.encode(decodeURIComponent(ref)), decimals: 0 };
+        const coinType = decodeURIComponent(ref);
+        if (!coinType.includes('::')) throw new Error('a coin type looks like 0x...::module::NAME');
+        return { caip19: spec, raw: TEXT_ENCODER.encode(coinType), decimals: 0 };
       }
     } catch (err) {
       throw new RecoverCliError(
@@ -180,8 +195,12 @@ export function resolveRecoverAssets(
   const family = familyNameByCode(decoded.fields.family) ?? adapter.family;
   const caip2 = toCaip2(decoded.fields.family, decoded.fields.networkRef, SUI_NETWORK_REF_MAP);
 
+  const nativeCaip19 =
+    toCaip19(decoded.fields.family, decoded.fields.networkRef, undefined, SUI_NETWORK_REF_MAP) ??
+    `${family}:custom/slip44:0`;
+
   if (assetFlags.length > 0) {
-    return assetFlags.map((spec) => parseAssetFlag(spec, family, caip2, adapter));
+    return assetFlags.map((spec) => parseAssetFlag(spec, family, caip2, nativeCaip19, adapter));
   }
 
   const out: AssetRef[] = [];
@@ -195,9 +214,6 @@ export function resolveRecoverAssets(
   };
 
   // Always include native coin for this chain (works even on localnet/anvil chain IDs not in registry)
-  const nativeCaip19 =
-    toCaip19(decoded.fields.family, decoded.fields.networkRef, undefined, SUI_NETWORK_REF_MAP) ??
-    `${family}:custom/slip44:0`;
   const regNative = getAsset(nativeCaip19);
   addUnique({
     caip19: nativeCaip19,

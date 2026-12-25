@@ -1,76 +1,24 @@
 import { AmountError } from './errors.js';
 
+/** A whole number of the asset's smallest unit, as digits or a `bigint`: `'25000000'` is 25 USDC on Base. */
 export type AmountInput = string | bigint;
 
-const DECIMAL_RE = /^[0-9]+(?:\.[0-9]+)?$/;
+const WHOLE_NUMBER_RE = /^[1-9][0-9]*$/;
+const MAX_AMOUNT = 2n ** 256n - 1n;
+const UNIT_HELP =
+  "a whole number in the asset's smallest unit, as a string or bigint. 25 USDC on Base is '25000000', because USDC has 6 decimals there";
 
-/**
- * Parses an amount into atomic `bigint` units with zero floating-point conversion (`SDK-09`).
- * - `bigint`: must be strictly positive (`>= 1n`).
- * - `string`: exact decimal in asset units; requires `decimals`; rejects whitespace, signs,
- *   commas, exponents, leading/trailing dots, and excess fractional digits.
- * - `number` (or anything else): rejected at runtime and at the type level.
- */
-export function parseAmount(amount: AmountInput, decimals?: number): bigint {
-  if (typeof amount === 'bigint') {
-    if (amount <= 0n) {
-      throw new AmountError('Amount must be greater than zero');
-    }
-    return amount;
+/** Reads an amount without converting it. A JavaScript number is refused, because it can lose digits. */
+export function toAtomicAmount(amount: AmountInput): bigint {
+  const isDigits = typeof amount === 'string' && WHOLE_NUMBER_RE.test(amount);
+  if (typeof amount !== 'bigint' && !isDigits) {
+    throw new AmountError(`Invalid amount ${JSON.stringify(amount)}. Use ${UNIT_HELP}`);
   }
-
-  if (typeof amount !== 'string') {
-    throw new AmountError(
-      'Amount must be a decimal string or bigint of atomic units (JS number is never accepted)',
-    );
-  }
-
-  if (decimals === undefined || !Number.isInteger(decimals) || decimals < 0 || decimals > 38) {
-    throw new AmountError(
-      'Decimal string amount requires integer decimals (pass bigint atomic units or provide asset decimals)',
-    );
-  }
-
-  if (!DECIMAL_RE.test(amount)) {
-    throw new AmountError(
-      `Invalid decimal amount "${amount}" (signs, commas, whitespace, and exponents are disallowed)`,
-    );
-  }
-
-  const dotIdx = amount.indexOf('.');
-  const intPart = dotIdx === -1 ? amount : amount.slice(0, dotIdx);
-  const fracPart = dotIdx === -1 ? '' : amount.slice(dotIdx + 1);
-
-  if (fracPart.length > decimals) {
-    throw new AmountError(
-      `Amount "${amount}" has ${String(fracPart.length)} fractional digits, exceeding asset precision (${String(decimals)})`,
-    );
-  }
-
-  const paddedFrac = fracPart.padEnd(decimals, '0');
-  const atomic = BigInt(`${intPart}${paddedFrac}`);
-  if (atomic <= 0n) {
-    throw new AmountError('Amount must be greater than zero');
+  const atomic = BigInt(amount);
+  if (atomic <= 0n || atomic > MAX_AMOUNT) {
+    throw new AmountError(`Amount ${String(atomic)} is out of range. Use ${UNIT_HELP}`);
   }
   return atomic;
-}
-
-/** Formats atomic `bigint` units as an exact decimal string without floats. */
-export function formatAmount(atomic: bigint, decimals: number): string {
-  if (atomic < 0n) {
-    throw new AmountError('Cannot format negative atomic amount');
-  }
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 38) {
-    throw new AmountError(`Invalid decimals: ${String(decimals)}`);
-  }
-  const s = atomic.toString(10);
-  if (decimals === 0) {
-    return s;
-  }
-  const padded = s.padStart(decimals + 1, '0');
-  const whole = padded.slice(0, padded.length - decimals);
-  const frac = padded.slice(padded.length - decimals).replace(/0+$/, '');
-  return frac.length > 0 ? `${whole}.${frac}` : whole;
 }
 
 /** Encodes a positive `bigint` as minimal big-endian unsigned bytes for ID term `0x02` (`amount`). */

@@ -8,6 +8,7 @@ import {
   FAMILY_CODES,
   encodeId,
 } from '@zkpay/core';
+import { AmountError, SdkConfigError } from './errors.js';
 import {
   WEBHOOK_DOMAIN_SEPARATOR,
   WEBHOOK_TYPEHASH,
@@ -15,6 +16,8 @@ import {
   computeWebhookDigest,
   recoverWebhookSigner,
   verifyWebhook,
+  type VerifiedWebhook,
+  type VerifyWebhookExpectedTerms,
 } from './webhooks.js';
 
 const SECP256K1_N =
@@ -31,15 +34,16 @@ const ANVIL1_PRIV = hexToBytes(
   '59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
 );
 
-// Exact 1,957-byte example body from docs/05-backend/webhooks.md line 157
+// Exact 1,944-byte example body from docs/05-backend/webhooks.md line 157
 const GOLDEN_BODY =
-  '{"object":"event","id":"evt_01KDSYWEJRNZNVM0JSY01JJQXD","type":"payment.confirmed","version":2,"created_at":"2025-12-31T10:22:31Z","data":{"payment":{"id":"zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c","digest":"3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437","ref":"7W301-Z651K","scheme":"eip155/1","network":"eip155:8453","anchor":"eip155:8453:0xA1A1a1a1A1A1A1A1A1a1a1a1a1a1A1A1a1A1a1a1","destination":"eip155:8453:0x1111111111111111111111111111111111111111","deposit_address":"0x3333333333333333333333333333333333333333","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","quote_expiry":"2026-01-01T00:00:00Z","kind":"single","livemode":true,"status":"paid","amount_status":"paid","settlement_status":"none","destination_retired_at":null,"tolerance_bps":100,"received":{"confirmed":"100000000","pending":"0"},"transfers":[{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}],"settlements":[],"exceptions":[],"metadata":{"cart":"4411"},"redirect_url":"https://shop.example/thanks/4411","order":null,"created_at":"2025-12-31T10:00:00Z","sequence":3},"transfer":{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}}}';
+  '{"object":"event","id":"evt_01KDSYWEJRNZNVM0JSY01JJQXD","type":"payment.confirmed","version":2,"created_at":"2025-12-31T10:22:31Z","data":{"payment":{"id":"zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c","digest":"3f0600fcc50ceefd8f341971433bba95c028b157c678c103e8af2fc4e8466437","ref":"7W301-Z651K","scheme":"eip155/1","network":"eip155:8453","anchor":"eip155:8453:0xA1A1a1a1A1A1A1A1A1a1a1a1a1a1A1A1a1A1a1a1","destination":"eip155:8453:0x1111111111111111111111111111111111111111","deposit_address":"0x3333333333333333333333333333333333333333","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","quote_expiry":"2026-01-01T00:00:00Z","kind":"single","livemode":true,"status":"paid","amount_status":"paid","settlement_status":"none","destination_retired_at":null,"tolerance_bps":100,"received":{"confirmed":"100000000","pending":"0"},"transfers":[{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}],"settlements":[],"exceptions":[],"metadata":{"cart":"4411"},"redirect_url":"https://shop.example/thanks/4411","created_at":"2025-12-31T10:00:00Z","sequence":3},"transfer":{"network":"eip155:8453","tx_hash":"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c","source":"log:12","asset":"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"100000000","from":"eip155:8453:0x2222222222222222222222222222222222222222","status":"confirmed","block_number":"40211455","block_time":"2025-12-31T10:22:07Z","match":"expected"}}}';
 const GOLDEN_EVENT_ID = 'evt_01KDSYWEJRNZNVM0JSY01JJQXD';
 const GOLDEN_TIMESTAMP = 1767176551;
 const GOLDEN_SIG_HEADER =
-  'eip712v1,0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x6104830023aa35510ebfb12f266ee5b3c820d3482166f5d7d8e74cf9ae5ee19f542d78dbe01f8fb0c63407e69033c6287596fc57974867629f0b09a9ce2da5dc1b';
+  'eip712v1,0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x3f41d4a0996897e0acb16c52c23a39492b884876ecf27f45150d941fbfbb9fa27518dcc152d630dd696a995f1cbd9d2e832e3c84502489d005ee541c8514da361b';
 const GOLDEN_PAYMENT_ID =
   'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c';
+const isGoldenPayment = (id: string): boolean => id === GOLDEN_PAYMENT_ID;
 const PINNED_DEST_11 = new Uint8Array(20).fill(0x11);
 const FOREIGN_DEST_99 = new Uint8Array(20).fill(0x99);
 
@@ -106,9 +110,9 @@ async function expectWebhookError(
 }
 
 describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
-  it('matches the exact 1,957-byte Anvil #0 golden vector from docs/05-backend/webhooks.md', async () => {
+  it('matches the exact 1,944-byte Anvil #0 golden vector from docs/05-backend/webhooks.md', async () => {
     const rawBytes = new TextEncoder().encode(GOLDEN_BODY);
-    expect(rawBytes.length).toBe(1957);
+    expect(rawBytes.length).toBe(1944);
 
     expect(bytesToHex(WEBHOOK_DOMAIN_SEPARATOR)).toBe(
       '0xbf227c9881f9d52bc197962a733e1795629da224771d47d03ff76c1dda29bd98',
@@ -123,13 +127,13 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       rawBytes,
     );
     expect(bytesToHex(bodyHash)).toBe(
-      '0x5b33cf06f164e2e840beeed2543ac3890d0980fdb551d2dbccde1add3132eab2',
+      '0xd8e041a018d84df241c382f83d958b02cadc5695c824b65f4af37ec22a23a08c',
     );
     expect(bytesToHex(structHash)).toBe(
-      '0x992e08c1ac134e359cf74bd47e0b38c03a78c1d3b44760ddc9b9365b12397158',
+      '0x69fb0140839ebff209e675d6d6bc84a6a0d6b3539ceb16eef28ea40b20822495',
     );
     expect(bytesToHex(digest)).toBe(
-      '0x5758d27183be54d8f5fb2031ca535beb0e2a277a097b030c0001a6e4cd5bf856',
+      '0x47a5b43153196ac5511401c61079eb24c9e9d167309af9dccfa25e7d0265a863',
     );
 
     const sigOnly = GOLDEN_SIG_HEADER.split(',')[2] ?? '';
@@ -142,7 +146,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       'Webhook-Signature': GOLDEN_SIG_HEADER,
     });
     const res = await verifyWebhook(GOLDEN_BODY, headers, {
-      expectedPaymentId: GOLDEN_PAYMENT_ID,
+      isMyPayment: isGoldenPayment,
       pinnedDestinations: { eip155: PINNED_DEST_11 },
       signers: [ANVIL0_ADDR],
       nowSeconds: GOLDEN_TIMESTAMP + 10,
@@ -157,7 +161,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     expect(res.timestamp).toBe(GOLDEN_TIMESTAMP);
     expect(res.event.data.payment?.sequence).toBe(3);
 
-    // Also verify with Uint8Array rawBody + async expectedPaymentId lookup
+    // Also verify with Uint8Array rawBody + an async isMyPayment lookup
     const resBytes = await verifyWebhook(
       rawBytes,
       {
@@ -166,7 +170,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
         'webhook-signature': GOLDEN_SIG_HEADER,
       },
       {
-        expectedPaymentId: (pid) => Promise.resolve(pid === GOLDEN_PAYMENT_ID),
+        isMyPayment: (pid) => Promise.resolve(pid === GOLDEN_PAYMENT_ID),
         pinnedDestinations: { eip155: [PINNED_DEST_11] },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP,
@@ -184,7 +188,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -202,7 +206,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -220,7 +224,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     };
     await expectWebhookError(
       verifyWebhook(GOLDEN_BODY, baseHeaders, {
-        expectedPaymentId: GOLDEN_PAYMENT_ID,
+        isMyPayment: isGoldenPayment,
         pinnedDestinations: { eip155: PINNED_DEST_11 },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP + 301,
@@ -229,7 +233,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     );
     await expectWebhookError(
       verifyWebhook(GOLDEN_BODY, baseHeaders, {
-        expectedPaymentId: GOLDEN_PAYMENT_ID,
+        isMyPayment: isGoldenPayment,
         pinnedDestinations: { eip155: PINNED_DEST_11 },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP - 301,
@@ -249,7 +253,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
     const tampered = GOLDEN_BODY.replace('"cart":"4411"', '"cart":"4412"');
     await expectWebhookError(
       verifyWebhook(tampered, baseHeaders, {
-        expectedPaymentId: GOLDEN_PAYMENT_ID,
+        isMyPayment: isGoldenPayment,
         pinnedDestinations: { eip155: PINNED_DEST_11 },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP,
@@ -280,7 +284,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': signed.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -307,7 +311,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': highS.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -334,7 +338,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': spoofed.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -354,7 +358,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': `eip712v2,${ANVIL0_ADDR},0x${'11'.repeat(65)}`,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -371,7 +375,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
         'webhook-signature': `eip712v2,${ANVIL0_ADDR},0x${'11'.repeat(65)} ${GOLDEN_SIG_HEADER}`,
       },
       {
-        expectedPaymentId: GOLDEN_PAYMENT_ID,
+        isMyPayment: isGoldenPayment,
         pinnedDestinations: { eip155: PINNED_DEST_11 },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP,
@@ -398,7 +402,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': sigWrongId.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -407,7 +411,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       'id_mismatch',
     );
 
-    // 2. payment_id_mismatch (different order id, string and async lookup)
+    // 2. payment_id_mismatch (another payment id, sync and async lookup)
     await expectWebhookError(
       verifyWebhook(
         GOLDEN_BODY,
@@ -417,7 +421,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: 'zkpay1_other_order',
+          isMyPayment: (id) => id === 'zkpay1_another_payment',
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -434,7 +438,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: () => Promise.resolve(false),
+          isMyPayment: () => Promise.resolve(false),
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -474,7 +478,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': sigForeign.header,
         },
         {
-          expectedPaymentId: foreignId,
+          isMyPayment: (id) => id === foreignId,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -500,7 +504,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': sigWrongNet.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -529,7 +533,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': sigWrongAsset.header,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -548,7 +552,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -557,6 +561,79 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
       ),
       'terms_mismatch',
     );
+  });
+
+  it.each([[[]], [{}], ['yes'], [1], [Promise.resolve([])]])(
+    'refuses a payment when isMyPayment answers %j instead of true',
+    async (answer) => {
+      await expectWebhookError(
+        verifyWebhook(
+          GOLDEN_BODY,
+          {
+            'webhook-id': GOLDEN_EVENT_ID,
+            'webhook-timestamp': String(GOLDEN_TIMESTAMP),
+            'webhook-signature': GOLDEN_SIG_HEADER,
+          },
+          {
+            isMyPayment: () => answer as unknown as boolean,
+            pinnedDestinations: { eip155: PINNED_DEST_11 },
+            signers: [ANVIL0_ADDR],
+            nowSeconds: GOLDEN_TIMESTAMP,
+          },
+        ),
+        'payment_id_mismatch',
+      );
+    },
+  );
+
+  describe('expected terms', () => {
+    const verifyWith = (expected: VerifyWebhookExpectedTerms): Promise<VerifiedWebhook> =>
+      verifyWebhook(
+        GOLDEN_BODY,
+        {
+          'webhook-id': GOLDEN_EVENT_ID,
+          'webhook-timestamp': String(GOLDEN_TIMESTAMP),
+          'webhook-signature': GOLDEN_SIG_HEADER,
+        },
+        {
+          isMyPayment: isGoldenPayment,
+          pinnedDestinations: { eip155: PINNED_DEST_11 },
+          signers: [ANVIL0_ADDR],
+          nowSeconds: GOLDEN_TIMESTAMP,
+          expected,
+        },
+      );
+
+    it.each(['100.00', '1e8', '0'])('refuses the amount %s, which is not in the smallest unit', async (amount) => {
+      await expect(verifyWith({ asset: 'USDC', amount })).rejects.toBeInstanceOf(AmountError);
+    });
+
+    it.each(['100000000', 100_000_000n])('takes the same words as createPayment', async (amount) => {
+      const { webhookId } = await verifyWith({ network: 'base', asset: 'USDC', amount });
+      expect(webhookId).toBe(GOLDEN_EVENT_ID);
+    });
+
+    it.each<[string, VerifyWebhookExpectedTerms]>([
+      ['network', { network: 'base-sepolia' }],
+      ['asset', { asset: 'USDT' }],
+      ['asset id', { asset: 'eip155:8453/slip44:60' }],
+      ['native coin', { asset: 'ETH' }],
+      ['amount', { asset: 'USDC', amount: '100000001' }],
+      ['amount without an asset', { amount: '100' }],
+    ])('refuses another %s', async (_label, expected) => {
+      await expect(verifyWith(expected)).rejects.toMatchObject({ code: 'terms_mismatch' });
+    });
+
+    it.each<[VerifyWebhookExpectedTerms, string]>([
+      [{ network: 'bsae' }, 'Unknown network "bsae"'],
+      [{ asset: 'USDX' }, 'Unknown asset "USDX"'],
+      [{ network: 'base', asset: 'USDT' }, 'Unknown asset "USDT" on Base. Use one of: USDC, ETH'],
+    ])('treats the unknown name in %j as a config mistake', async (expected, message) => {
+      const verified = verifyWith(expected);
+
+      await expect(verified).rejects.toBeInstanceOf(SdkConfigError);
+      await expect(verified).rejects.toThrow(message);
+    });
   });
 
   it('verifies non-payment events (webhook.ping) via expectedMerchantId and rejects mismatch', async () => {
@@ -633,7 +710,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
         'webhook-signature': signed.header,
       },
       {
-        expectedPaymentId: suiId,
+        isMyPayment: (id) => id === suiId,
         pinnedDestinations: { sui: suiDest },
         signers: [ANVIL0_ADDR],
         nowSeconds: GOLDEN_TIMESTAMP,
@@ -653,7 +730,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
           'webhook-signature': GOLDEN_SIG_HEADER,
         },
         {
-          expectedPaymentId: GOLDEN_PAYMENT_ID,
+          isMyPayment: isGoldenPayment,
           pinnedDestinations: { eip155: PINNED_DEST_11 },
           signers: [ANVIL0_ADDR],
           nowSeconds: GOLDEN_TIMESTAMP,
@@ -707,7 +784,7 @@ describe('SDK-10 @zkpay/sdk/webhooks (zero-viem EIP-712 verifier)', () => {
             'webhook-signature': signed.header,
           },
           {
-            expectedPaymentId: GOLDEN_PAYMENT_ID,
+            isMyPayment: isGoldenPayment,
             pinnedDestinations: { eip155: PINNED_DEST_11 },
             signers: [ANVIL0_ADDR],
             nowSeconds: GOLDEN_TIMESTAMP,

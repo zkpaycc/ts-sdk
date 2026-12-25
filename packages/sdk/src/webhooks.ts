@@ -1,17 +1,19 @@
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { Signature, recoverPublicKey } from '@noble/secp256k1';
+import { decodeId, familyNameByCode, type DecodedId } from '@zkpay/core';
 import {
-  decodeId,
-  digest as computeIdDigest,
-  digestHex as computeIdDigestHex,
-  familyNameByCode,
-  paymentRef as computeIdPaymentRef,
-  toCaip19,
-  toCaip2,
-  type DecodedId,
-} from '@zkpay/core';
-import { SUI_NETWORK_REF_MAP, listWebhookSigners } from '@zkpay/registry';
+  createRegistryClient,
+  getSnapshot,
+  listWebhookSigners,
+  type Asset,
+  type Network,
+  type Snapshot,
+} from '@zkpay/registry';
+import { toAtomicAmount, type AmountInput } from './amounts.js';
+import { bytesEqual, bytesToHex, hexToBytes } from './bytes.js';
 import { WebhookVerificationError, type WebhookVerificationErrorCode } from './errors.js';
+import { resolveNetwork, type NetworkInput } from './networks.js';
+import { isSameAssetId, termsOf, unknownAssetError } from './terms.js';
 
 export { WebhookVerificationError, type WebhookVerificationErrorCode };
 
@@ -60,23 +62,6 @@ function concatBytes(...parts: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  let out = '';
-  for (const b of bytes) {
-    out += b.toString(16).padStart(2, '0');
-  }
-  return out;
-}
-
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
 function encodeUint256Be(value: bigint): Uint8Array {
   const out = new Uint8Array(32);
   let v = value;
@@ -85,15 +70,6 @@ function encodeUint256Be(value: bigint): Uint8Array {
     v >>= 8n;
   }
   return out;
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
 }
 
 function normalizeEvmAddressLower(addr: string): string {
@@ -209,19 +185,26 @@ export interface WebhookEvent {
   };
 }
 
+/** What your own record says about the payment. A term you leave out is not checked. */
 export interface VerifyWebhookExpectedTerms {
-  readonly amount?: bigint;
-  readonly network?: string;
+  /** In the asset's smallest unit, as you passed it to `createPayment`. */
+  readonly amount?: AmountInput;
+  readonly network?: NetworkInput;
+  /** A symbol such as `'USDC'`, or a CAIP-19 id. */
   readonly asset?: string;
 }
 
 export interface VerifyWebhookOptions {
   /**
-   * Required for `payment.*` events: either the exact payment ID string returned by your own
-   * create/mint call, or a lookup callback returning `true` only for IDs present in your order DB.
+   * Required for `payment.*` events. Return exactly `true`, and only for a payment id that you saved
+   * when you created the payment. Anyone can create a payment to your wallet, so the signature is not
+   * enough.
    */
-  readonly expectedPaymentId?: string | ((paymentId: string) => boolean | Promise<boolean>);
-  /** Required for non-payment events (`destination.*`, `webhook.ping`). */
+  readonly isMyPayment?: (paymentId: string) => boolean | Promise<boolean>;
+  /**
+   * Your account id. Required for events without a payment: `webhook.ping`, which zkpay sends when you
+   * add the endpoint, and `destination.changed`.
+   */
   readonly expectedMerchantId?: string;
   /**
    * Map of family name (e.g. `'eip155'`, `'solana'`, `'sui'`) to pinned raw destination bytes.
@@ -232,11 +215,13 @@ export interface VerifyWebhookOptions {
   readonly signers?: readonly string[];
   /** Optional environment filter when reading signers from `@zkpay/registry` (defaults to `'production'`). */
   readonly environment?: string;
+  /** The registry snapshot that names assets, for local chains. Defaults to the bundled one. */
+  readonly snapshot?: Snapshot;
   /** Maximum clock skew in seconds (default `300`). */
   readonly maxAgeSeconds?: number;
   /** Override current Unix epoch seconds (for deterministic tests). */
   readonly nowSeconds?: number;
-  /** Optional additional order-level term checks (`amount`, `network`, `asset`). */
+  /** Optional checks against your own record (`amount`, `network`, `asset`). */
   readonly expected?: VerifyWebhookExpectedTerms;
 }
 
@@ -266,14 +251,6 @@ function getHeaderCaseInsensitive(
     }
   }
   return undefined;
-}
-
-function normalizeCaip19(value: string): string {
-  const m = /^(eip155:[0-9]+\/erc20:)(0x[0-9a-fA-F]{40})$/.exec(value);
-  if (m !== null && m[1] !== undefined && m[2] !== undefined) {
-    return `${m[1]}${m[2].toLowerCase()}`;
-  }
-  return value;
 }
 
 function resolveAllowedSigners(opts: VerifyWebhookOptions): Set<string> {
@@ -307,6 +284,60 @@ function matchesPinnedDestination(
     return bytesEqual(entry, destBytes);
   }
   return entry.some((candidate) => bytesEqual(candidate, destBytes));
+}
+
+function assertExpectedTerms(
+  expected: VerifyWebhookExpectedTerms,
+  payment: WebhookPaymentPayload,
+  snapshot: Snapshot,
+): void {
+  const registry = createRegistryClient(snapshot);
+  const network =
+    expected.network !== undefined ? resolveNetwork(registry, expected.network) : undefined;
+  if (network !== undefined && payment.network !== network.caip2) {
+    throw new WebhookVerificationError(
+      'terms_mismatch',
+      `Expected network "${String(expected.network)}" disagrees with "${payment.network}"`,
+    );
+  }
+  if (expected.asset !== undefined) {
+    assertKnownSymbol(expected.asset, snapshot, network);
+    if (!isAsset(payment, registry.getAsset(payment.asset), expected.asset)) {
+      throw new WebhookVerificationError(
+        'terms_mismatch',
+        `Expected asset "${expected.asset}" disagrees with "${payment.asset}"`,
+      );
+    }
+  }
+  if (expected.amount !== undefined) {
+    if (payment.amount !== toAtomicAmount(expected.amount).toString()) {
+      throw new WebhookVerificationError(
+        'terms_mismatch',
+        `Expected amount ${String(expected.amount)} disagrees with "${String(payment.amount)}"`,
+      );
+    }
+  }
+}
+
+function assertKnownSymbol(asset: string, snapshot: Snapshot, network: Network | undefined): void {
+  if (asset.includes('/')) return;
+  const isListed = snapshot.assets.some(
+    (a) =>
+      a.symbol.toUpperCase() === asset.toUpperCase() &&
+      (network === undefined || a.network === network.caip2),
+  );
+  if (!isListed) throw unknownAssetError(asset, snapshot, network);
+}
+
+function isAsset(
+  payment: WebhookPaymentPayload,
+  listed: Asset | undefined,
+  expected: string,
+): boolean {
+  return (
+    listed?.symbol.toUpperCase() === expected.toUpperCase() ||
+    isSameAssetId(payment.asset, expected)
+  );
 }
 
 /**
@@ -436,22 +467,18 @@ export async function verifyWebhook(
       );
     }
 
-    const expectedPaymentId = opts.expectedPaymentId;
-    if (expectedPaymentId === undefined) {
+    if (opts.isMyPayment === undefined) {
       throw new WebhookVerificationError(
         'payment_id_mismatch',
-        'expectedPaymentId is required to verify payment.* webhook events',
+        'isMyPayment is required to verify payment.* webhook events',
       );
     }
 
-    const paymentIdMatches =
-      typeof expectedPaymentId === 'string'
-        ? payment.id === expectedPaymentId
-        : await expectedPaymentId(payment.id);
-    if (!paymentIdMatches) {
+    const isMine: unknown = await opts.isMyPayment(payment.id);
+    if (isMine !== true) {
       throw new WebhookVerificationError(
         'payment_id_mismatch',
-        'Event data.payment.id does not match expectedPaymentId',
+        'isMyPayment did not return true for data.payment.id',
       );
     }
 
@@ -481,98 +508,53 @@ export async function verifyWebhook(
       );
     }
 
-    const expectedDigestHex = computeIdDigestHex(decoded.payload);
+    const terms = termsOf(decoded);
     if (
       typeof payment.digest === 'string' &&
       payment.digest.length > 0 &&
-      payment.digest.toLowerCase() !== expectedDigestHex
+      payment.digest.toLowerCase() !== terms.digest
     ) {
       throw new WebhookVerificationError(
         'body_mismatch',
-        `Event data.payment.digest ("${payment.digest}") disagrees with decoded id digest ("${expectedDigestHex}")`,
+        `Event data.payment.digest ("${payment.digest}") disagrees with decoded id digest ("${terms.digest}")`,
       );
     }
 
-    const expectedRef = computeIdPaymentRef(computeIdDigest(decoded.payload));
     if (
       typeof payment.ref === 'string' &&
       payment.ref.length > 0 &&
-      payment.ref.toUpperCase() !== expectedRef
+      payment.ref.toUpperCase() !== terms.ref
     ) {
       throw new WebhookVerificationError(
         'body_mismatch',
-        `Event data.payment.ref ("${payment.ref}") disagrees with decoded id payment ref ("${expectedRef}")`,
+        `Event data.payment.ref ("${payment.ref}") disagrees with decoded id payment ref ("${terms.ref}")`,
       );
     }
 
-    const expectedAmountStr =
-      decoded.terms.amount !== undefined ? decoded.terms.amount.toString(10) : null;
-    if (Object.hasOwn(payment, 'amount') && payment.amount !== expectedAmountStr) {
+    if (Object.hasOwn(payment, 'amount') && payment.amount !== terms.amount) {
       throw new WebhookVerificationError(
         'body_mismatch',
-        `Event data.payment.amount ("${String(payment.amount)}") disagrees with decoded id amount ("${String(expectedAmountStr)}")`,
+        `Event data.payment.amount ("${String(payment.amount)}") disagrees with decoded id amount ("${String(terms.amount)}")`,
       );
     }
 
-    const expectedCaip2 = toCaip2(
-      decoded.fields.family,
-      decoded.fields.networkRef,
-      SUI_NETWORK_REF_MAP,
-    );
-    if (expectedCaip2 === undefined || payment.network !== expectedCaip2) {
+    if (payment.network !== terms.network) {
       throw new WebhookVerificationError(
         'body_mismatch',
-        `Event data.payment.network ("${payment.network}") disagrees with decoded id network ("${String(expectedCaip2)}")`,
+        `Event data.payment.network ("${payment.network}") disagrees with decoded id network ("${String(terms.network)}")`,
       );
     }
 
-    const expectedCaip19 = toCaip19(
-      decoded.fields.family,
-      decoded.fields.networkRef,
-      decoded.terms.asset,
-      SUI_NETWORK_REF_MAP,
-    );
-    if (
-      expectedCaip19 === undefined ||
-      normalizeCaip19(payment.asset) !== normalizeCaip19(expectedCaip19)
-    ) {
+    if (terms.asset === undefined || !isSameAssetId(payment.asset, terms.asset)) {
       throw new WebhookVerificationError(
         'body_mismatch',
-        `Event data.payment.asset ("${payment.asset}") disagrees with decoded id asset ("${String(expectedCaip19)}")`,
+        `Event data.payment.asset ("${payment.asset}") disagrees with decoded id asset ("${String(terms.asset)}")`,
       );
     }
 
     // Step 7: Optional expected terms check
     if (opts.expected !== undefined) {
-      if (opts.expected.amount !== undefined) {
-        if (decoded.terms.amount !== opts.expected.amount) {
-          throw new WebhookVerificationError(
-            'terms_mismatch',
-            `Expected amount ${opts.expected.amount.toString(10)} disagrees with payment id amount`,
-          );
-        }
-        if (payment.amount !== opts.expected.amount.toString(10)) {
-          throw new WebhookVerificationError(
-            'terms_mismatch',
-            `Expected amount ${opts.expected.amount.toString(10)} disagrees with body payment.amount`,
-          );
-        }
-      }
-      if (opts.expected.network !== undefined && payment.network !== opts.expected.network) {
-        throw new WebhookVerificationError(
-          'terms_mismatch',
-          `Expected network "${opts.expected.network}" disagrees with "${payment.network}"`,
-        );
-      }
-      if (
-        opts.expected.asset !== undefined &&
-        normalizeCaip19(payment.asset) !== normalizeCaip19(opts.expected.asset)
-      ) {
-        throw new WebhookVerificationError(
-          'terms_mismatch',
-          `Expected asset "${opts.expected.asset}" disagrees with "${payment.asset}"`,
-        );
-      }
+      assertExpectedTerms(opts.expected, payment, opts.snapshot ?? getSnapshot());
     }
 
     return {

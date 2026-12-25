@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bytesEqual, bytesToHex, hexToBytes } from '../bytes.js';
+import { bytesEqual, hexToBytes } from '../bytes.js';
 import {
   digest,
   digestHex,
   markedGroup,
-  orderNonce,
   parsePaymentRef,
   paymentRef,
   randomNonce,
@@ -119,24 +118,11 @@ describe('digest, paymentRef, markedGroup, nonces (ID-05)', () => {
     expect(markedGroup('abcdefghijkl')).toEqual({ groups: ['abcd', 'efgh', 'ijkl'], index: 1 });
   });
 
-  it('generates distinct 16-byte CSPRNG nonces and spec-matching HMAC order nonces', () => {
+  it('generates distinct 16-byte CSPRNG nonces', () => {
     const a = randomNonce();
     const b = randomNonce();
     expect(a.length).toBe(16);
     expect(b.length).toBe(16);
     expect(bytesEqual(a, b)).toBe(false);
-
-    // Reference vector from SPEC.md Appendix A.4 & 03-payment-id.md
-    const secret = hexToBytes('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
-    const nonce = orderNonce(secret, 'order-1001');
-    expect(nonce.length).toBe(16);
-    expect(bytesToHex(nonce)).toBe('83e4cc913a2c0be29d6fe1ef28509887');
-    expect(bytesEqual(orderNonce(secret, 'order-1001'), nonce)).toBe(true);
-    expect(bytesEqual(orderNonce(secret, 'order-1002'), nonce)).toBe(false);
-
-    // Rejects secrets shorter than 32 bytes.
-    expect(() => orderNonce(new Uint8Array(0), 'order-1')).toThrow(RangeError);
-    expect(() => orderNonce(new Uint8Array(16), 'order-1')).toThrow(RangeError);
-    expect(() => orderNonce(new Uint8Array(31), 'order-1')).toThrow(RangeError);
   });
 });

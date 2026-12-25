@@ -1,6 +1,7 @@
 import type { VerifiedAnchor, VerifiedAnchorFields } from './adapter.js';
 import { bytesEqual } from './bytes.js';
-import { UnsupportedAnchorError } from './errors.js';
+import { IdError, UnsupportedAnchorError } from './errors.js';
+import { FAMILY_VALIDATORS } from './id/families/index.js';
 import type { DecodedId } from './id/types.js';
 import { hasVerifiedAnchorBrand, registerVerifiedAnchor } from './verified-anchor-brand.js';
 
@@ -80,4 +81,19 @@ export function assertVerifiedAnchorForId(
       'anchor-mismatch',
     );
   }
+}
+
+/** Whether a payment id can hold these bytes as its asset. A family core does not know accepts any. */
+export function isValidAssetTerm(familyCode: number, asset: Uint8Array): boolean {
+  const family = FAMILY_VALIDATORS[familyCode];
+  if (family === undefined) return true;
+  return Object.values(family.schemes).some(({ validateAsset }) => {
+    try {
+      validateAsset(asset);
+      return true;
+    } catch (err) {
+      if (err instanceof IdError) return false;
+      throw err;
+    }
+  });
 }

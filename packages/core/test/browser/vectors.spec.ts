@@ -16,7 +16,6 @@ interface BrowserRunSummary {
   readonly mistypeTotal: number;
   readonly paymentRefCount: number;
   readonly markedGroupCount: number;
-  readonly hmacNonceCount: number;
   readonly randomNoncesDistinct: boolean;
 }
 
@@ -158,7 +157,7 @@ test('runs all ID-06 format golden vectors, 42,501 mistypes, and browser WebCryp
       mistypeTotal += count;
     }
 
-    // 5. payment-ref.json, marked-group.json, hmac-nonce.json
+    // 5. payment-ref.json and marked-group.json
     for (const c of bundle.paymentRef.cases) {
       if (c.digest !== undefined && core.paymentRef(hexToBytes(c.digest)) !== c.paymentRef) {
         throw new Error(`${c.name}: paymentRef mismatch`);
@@ -171,12 +170,6 @@ test('runs all ID-06 format golden vectors, 42,501 mistypes, and browser WebCryp
       const mg = core.markedGroup(c.address);
       if (mg.index !== c.index || JSON.stringify(mg.groups) !== JSON.stringify(c.groups)) {
         throw new Error(`${c.name}: markedGroup mismatch`);
-      }
-    }
-    for (const c of bundle.hmacNonce.cases) {
-      const nonceHex = bytesToHex(core.orderNonce(hexToBytes(c.secretHex), c.orderId));
-      if (nonceHex !== c.nonce) {
-        throw new Error(`${c.name}: orderNonce mismatch (${nonceHex} !== ${c.nonce})`);
       }
     }
 
@@ -194,7 +187,6 @@ test('runs all ID-06 format golden vectors, 42,501 mistypes, and browser WebCryp
       mistypeTotal,
       paymentRefCount: bundle.paymentRef.cases.length,
       markedGroupCount: bundle.markedGroup.cases.length,
-      hmacNonceCount: bundle.hmacNonce.cases.length,
       randomNoncesDistinct,
     };
   }, vectors);
@@ -206,6 +198,5 @@ test('runs all ID-06 format golden vectors, 42,501 mistypes, and browser WebCryp
   expect(summary.mistypeTotal).toBe(42_501);
   expect(summary.paymentRefCount).toBe(vectors.paymentRef.cases.length);
   expect(summary.markedGroupCount).toBe(vectors.markedGroup.cases.length);
-  expect(summary.hmacNonceCount).toBe(vectors.hmacNonce.cases.length);
   expect(summary.randomNoncesDistinct).toBe(true);
 });

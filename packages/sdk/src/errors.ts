@@ -32,7 +32,6 @@ export const API_ERROR_CODES = Object.freeze({
   keyModeMismatch: 'key_mode_mismatch',
   notFound: 'not_found',
   rateLimited: 'rate_limited',
-  ratesUnavailable: 'rates_unavailable',
   serviceUnavailable: 'service_unavailable',
   internalError: 'internal_error',
 } as const);
