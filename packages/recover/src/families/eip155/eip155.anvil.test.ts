@@ -1,6 +1,6 @@
 import { encodeId } from '@zkpay/core';
 import { schemeConstants } from '@zkpay/sdk/evm';
-import type { Address, Hex } from 'viem';
+import { numberToHex, type Address, type Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Anvil, FUNDED_WALLET, HAS_ANVIL } from '../../../../sdk/test/evm/anvil.js';
 import { MERCHANT, makeEvmPayment, nativeAsset, tokenAsset } from '../../../../sdk/test/evm/payment.js';
@@ -17,9 +17,12 @@ const COIN = nativeAsset();
 const KEY = ['--key', 'env:SWEEPER_KEY'];
 const WITH_KEY: Person = { env: { SWEEPER_KEY: FUNDED_WALLET.key } };
 const EMPTY_WALLET_KEY = `0x${'5e'.repeat(32)}`;
-const SMART_MERCHANT = '0x000000000000000000000000000000000000dEaD';
 const REFUSES_COIN = '0x60006000fd';
-const WRITES_15_SLOTS_FOR_EVERY_COIN = '0x600f5b808055600190038060025700';
+/** The code of a merchant that spends about 22,000 gas on each slot when coins arrive. */
+const writesSlots = (count: number) =>
+  `0x61${count.toString(16).padStart(4, '0')}5b808055600190038060035700`;
+/** A token whose `balanceOf` answers 1,000 and whose `transfer` uses up all gas. */
+const BURNS_ALL_GAS = '0x5f3560e01c6370a0823114600f57fe5b6103e85f5260205ff3';
 
 interface SweepJson {
   readonly assets: readonly { readonly asset: string; readonly merchant: string }[];
@@ -63,6 +66,15 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     rpc.close();
   });
 
+  let merchants = 0;
+  /** Each has an address and storage of its own. */
+  async function newSmartMerchant(code: string): Promise<string> {
+    merchants += 1;
+    const address = `0x${String(merchants).padStart(40, 'd')}`;
+    await chain.request('anvil_setCode', [address, code]);
+    return address;
+  }
+
   const countSent = () => rpc.calls.filter(({ method }) => method === 'eth_sendRawTransaction').length;
 
   async function sweep(id: string, more: readonly string[] = [], person: Person = WITH_KEY) {
@@ -101,8 +113,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   it('sends nothing when the dry run shows that the merchant refuses the money', async () => {
-    await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
-    const { text, deposit } = await newPayment(SMART_MERCHANT);
+    const { text, deposit } = await newPayment(await newSmartMerchant(REFUSES_COIN));
     await chain.transact({ to: deposit, value: 1_000n });
 
     const { exitCode, json } = await sweep(text);
@@ -117,12 +128,12 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   it('does not report a payout when the merchant refuses it only once it is mined', async () => {
-    await chain.request('anvil_setCode', [SMART_MERCHANT, '0x']);
-    const { text, deposit } = await newPayment(SMART_MERCHANT);
+    const merchant = await newSmartMerchant('0x');
+    const { text, deposit } = await newPayment(merchant);
     await chain.transact({ to: deposit, value: 1_000n });
     intercept = async ({ method }) => {
       if (method === 'eth_sendRawTransaction') {
-        await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
+        await chain.request('anvil_setCode', [merchant, REFUSES_COIN]);
       }
       return undefined;
     };
@@ -140,8 +151,8 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   it('sweeps what the merchant takes and names what it refuses', async () => {
-    await chain.request('anvil_setCode', [SMART_MERCHANT, REFUSES_COIN]);
-    const { text, deposit } = await newPayment(SMART_MERCHANT, tokenAsset(token).raw ?? undefined);
+    const merchant = await newSmartMerchant(REFUSES_COIN);
+    const { text, deposit } = await newPayment(merchant, tokenAsset(token).raw ?? undefined);
     await chain.transact({ to: deposit, value: 1_000n });
     await chain.mint(token, deposit, 1_000n);
 
@@ -154,13 +165,47 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     });
   });
 
-  it('gives a merchant contract as much gas as it needs to take the money', async () => {
-    await chain.request('anvil_setCode', [SMART_MERCHANT, WRITES_15_SLOTS_FOR_EVERY_COIN]);
-    const { text, deposit } = await newPayment(SMART_MERCHANT);
+  it.each([
+    ['when the estimate only covers a refused payout', 60, 800_000],
+    ['up to the most that a transaction can have', 650, 15_000_000],
+  ])('gives a merchant contract the gas it needs, %s', async (_, slots, estimate) => {
+    const { text, deposit } = await newPayment(await newSmartMerchant(writesSlots(slots)));
     await chain.transact({ to: deposit, value: 1_000n });
+    intercept = ({ method }) =>
+      method === 'eth_estimateGas' ? { result: numberToHex(estimate) } : undefined;
 
     expect(await sweep(text)).toMatchObject({ exitCode: 0, json: { assets: [{ merchant: '995' }] } });
     expect(await chain.coinBalance(deposit)).toBe(0n);
+  });
+
+  it('sends nothing when the merchant needs more gas than a transaction can have', async () => {
+    const { text, deposit } = await newPayment(await newSmartMerchant(writesSlots(800)));
+    await chain.transact({ to: deposit, value: 1_000n });
+
+    const { exitCode, json } = await sweep(text);
+
+    expect(exitCode).toBe(5);
+    expect(json).toMatchObject({ assets: [], unconfirmed: [{ reason: 'payout-deferred' }] });
+    expect(countSent()).toBe(0);
+  });
+
+  it('sweeps a token on its own when others use up the gas of the common transaction', async () => {
+    const greedy = ['a1', 'a2', 'a3'].map((end) => `0x${end.padStart(40, '0')}`);
+    for (const address of greedy) await chain.request('anvil_setCode', [address, BURNS_ALL_GAS]);
+    const { text, deposit } = await newPayment();
+    await chain.mint(token, deposit, 1_000n);
+
+    const { exitCode, json } = await sweep(
+      text,
+      [token, ...greedy].flatMap((asset) => ['--asset', asset]),
+    );
+
+    expect(exitCode).toBe(6);
+    expect(json).toMatchObject({
+      assets: [{ asset: tokenAsset(token).caip19.toLowerCase(), merchant: '995' }],
+      unconfirmed: greedy.map(() => ({ reason: 'payout-deferred' })),
+    });
+    expect(await chain.tokenBalance(token, deposit)).toBe(0n);
   });
 
   describe('when the RPC serves another chain', () => {
@@ -364,8 +409,12 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       expect(await chain.coinBalance(deposit)).toBe(1_000n);
     });
 
-    it('has nothing to sweep in an empty deposit', async () => {
-      const { text } = await newPayment();
+    it.each([
+      ['an empty deposit', 0n],
+      ['a deposit with a single unit, which the fee would take', 1n],
+    ])('has nothing to sweep in %s', async (_, value) => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value });
       expect(await sweep(text)).toMatchObject({
         exitCode: 4,
         json: { error: 'Nothing to sweep: no asset holds more than one unit' },

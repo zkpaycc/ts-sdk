@@ -24,6 +24,15 @@ export async function estimateGas(
   return capGas((BigInt(estimate as string) * 5n) / 4n);
 }
 
+/** Runs the sweep without sending it, with as much gas as a transaction can have. */
+export function dryRun(
+  unsigned: UnsignedSweep,
+  reader: FetchEip155Reader,
+  gas = MOST_GAS,
+): Promise<SweepSimulation> {
+  return simulateSweep(unsigned, reader, { gas });
+}
+
 function countSwept(simulation: SweepSimulation): number {
   return simulation.ok ? (simulation.outcome?.swept.length ?? 0) : -1;
 }
@@ -36,9 +45,9 @@ export async function findGasLimit(
   unsigned: UnsignedSweep,
   reader: FetchEip155Reader,
 ): Promise<bigint> {
-  const wanted = countSwept(await simulateSweep(unsigned, reader));
+  const wanted = countSwept(await dryRun(unsigned, reader));
   let gas = await estimateGas(unsigned.payload as EvmUnsignedSweepPayload, reader);
-  while (gas < MOST_GAS && countSwept(await simulateSweep(unsigned, reader, { gas })) < wanted) {
+  while (gas < MOST_GAS && countSwept(await dryRun(unsigned, reader, gas)) < wanted) {
     gas = capGas(gas * 2n);
   }
   return gas;

@@ -3,12 +3,11 @@ import { formatEip55Address } from '@zkpay/sdk/evm';
 import {
   buildSweep,
   readSweepOutcome,
-  simulateSweep,
   type EvmUnsignedSweepPayload,
 } from '@zkpay/sdk/evm/sweep';
 import { CliError, EXIT_CODES } from '../../errors.js';
 import type { Holding, Sweeper, UnsignedTransaction, VerifiedPayment } from '../family.js';
-import { findGasLimit } from './gas.js';
+import { dryRun, findGasLimit } from './gas.js';
 import { parseKey } from './key.js';
 import { signCall, type EvmNode } from './transaction.js';
 
@@ -45,7 +44,7 @@ export async function openSweeper({ id, anchor }: VerifiedPayment, node: EvmNode
       const assets = holdings.map(({ asset }) => asset);
       return [await buildSweep(id, anchor, assets, { sender, balances: toBalances(holdings) })];
     },
-    simulate: (sweep) => simulateSweep(sweep, reader),
+    simulate: (sweep) => dryRun(sweep, reader),
     exportUnsigned: (sweeps) => Promise.all(sweeps.map(exportOne)),
     parseKey: (secret) => {
       const account = parseKey(secret);

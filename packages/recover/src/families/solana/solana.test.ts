@@ -332,6 +332,7 @@ describe('zkpay-recover with SOL', () => {
       };
       expect(await sweep(id)).toMatchObject({ exitCode: 0, json: { unconfirmed: [] } });
       expect(asked).toBe(3);
+      expect(cluster.sent).toHaveLength(1);
     });
 
     it('does not believe an error before the network confirmed it', async () => {
