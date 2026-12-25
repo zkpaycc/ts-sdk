@@ -6,13 +6,11 @@ import {
   type RegistryClient,
   type Snapshot,
 } from '@zkpay/registry';
-import type { WebhookPayment } from './api/types.js';
+import { addressFormatOf } from './address-format.js';
+import type { PayerPayment } from './api/types.js';
 import { WebhookVerificationError } from './errors.js';
-import { formatEip55Address } from './evm/address.js';
 import { assertOptions, type OptionNames } from './options.js';
 import { findMismatch } from './payment-check.js';
-import { formatSolanaAddress } from './solana/address.js';
-import { formatSuiAddress } from './sui/address.js';
 import type { WebhookHeaders } from './webhook/headers.js';
 import { parseSigners, pinnedSigners } from './webhook/signers.js';
 import {
@@ -22,7 +20,7 @@ import {
   type WebhookChecks,
 } from './webhook/verify.js';
 
-export type { WebhookPayment } from './api/types.js';
+export type { PayerPayment } from './api/types.js';
 export { WebhookVerificationError, type WebhookVerificationErrorCode } from './errors.js';
 export type { WebhookEvent } from './webhook/event.js';
 export type { VerifyWebhookExpectedTerms } from './webhook/expected-terms.js';
@@ -48,12 +46,6 @@ const OPTIONS: OptionNames<VerifyWebhookOptions> = {
   snapshot: true,
 };
 
-const FORMAT_ADDRESS: Readonly<Record<string, (address: Uint8Array) => string>> = {
-  eip155: formatEip55Address,
-  solana: formatSolanaAddress,
-  sui: formatSuiAddress,
-};
-
 function decodePaymentId(id: string): DecodedId {
   try {
     return decodeId(id);
@@ -64,7 +56,7 @@ function decodePaymentId(id: string): DecodedId {
 }
 
 function checkPayment(
-  payment: WebhookPayment,
+  payment: PayerPayment,
   pinned: VerifyWebhookOptions['pinnedDestinations'],
   registry: RegistryClient,
 ): DecodedId {
@@ -81,7 +73,7 @@ function checkPayment(
       `The payment does not pay a wallet in pinnedDestinations.${family}`,
     );
   }
-  const formatAddress = FORMAT_ADDRESS[family];
+  const formatAddress = addressFormatOf(family);
   if (formatAddress === undefined) {
     throw new WebhookVerificationError(
       'body_mismatch',

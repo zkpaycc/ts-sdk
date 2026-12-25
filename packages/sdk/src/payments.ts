@@ -12,6 +12,7 @@ import type { Merchant } from './merchant.js';
 import { resolveNetwork } from './networks.js';
 import { assertOwnPayment } from './own-ids.js';
 import { toCheckoutUrl, type MintParams, type MintedId } from './payment-ids.js';
+import { asPayment } from './payment-shape.js';
 
 export interface PaymentDetails {
   readonly metadata?: Readonly<Record<string, string>>;
@@ -90,11 +91,9 @@ async function verifyPayment(
   answer: unknown,
   { merchant, checkoutOrigin }: PaymentsContext,
 ): Promise<Payment> {
-  const id = readId(answer);
-  if (id === undefined) throw new TransportError('The zkpay API answered without a payment');
-  const payment = answer as Payment;
+  const payment = asPayment(answer);
   await assertOwnPayment(payment, merchant);
-  return { ...payment, checkout_url: toCheckoutUrl(checkoutOrigin, id) };
+  return { ...payment, checkout_url: toCheckoutUrl(checkoutOrigin, payment.id) };
 }
 
 /** The API runs the same check, so this one runs only on the merchant's own RPC. */

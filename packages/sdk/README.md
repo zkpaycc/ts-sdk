@@ -174,8 +174,9 @@ Every error extends `ZkpayError` and has a `code`.
 - `assertOwnId(id)` throws unless the id is intact and pays one of your destinations.
 - `readDeposit(id)` reads what a deposit address holds, from the chain and not from zkpay.
 - `createPaymentId(params)` creates a payment id without telling zkpay. It makes no network call.
+- `parsePayment(id, answer)` reads a payment that you fetched without `createZkpay`, for example in a browser. Give it the JSON of `GET /v2/payments/{id}`. It throws unless every field is there and agrees with the id.
 
-The SDK checks every payment the API returns the same way. It must be the one you asked for, and its network, asset, amount, destination and deposit address must match its id. In `listPayments()`, payments that fail the check are not in `data` but in `unverified`, with the reason. If you call the HTTP API without the SDK, decode each id and check its destination yourself.
+The SDK checks every payment the API returns the same way. It must be the one you asked for, and its network, asset, amount, destination and deposit address must match its id. In `listPayments()`, payments that fail the check are not in `data` but in `unverified`, with the reason. `parsePayment` knows neither your wallets nor the deposit address, so check those two yourself before you show an address.
 
 ## Any token
 

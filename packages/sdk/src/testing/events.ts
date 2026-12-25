@@ -1,17 +1,17 @@
 import { decodeId, digest, digestHex, paymentRef } from '@zkpay/core';
 import { NETWORKS } from '@zkpay/registry';
-import type { PaymentSettlement, PaymentTransfer, WebhookPayment } from '../api/types.js';
+import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/types.js';
 import { formatEip55Address } from '../evm/address.js';
 import type { WebhookEvent } from '../webhook/event.js';
 
 /** The payment that the events are about, as zkpay would render it once it is paid. */
 export interface Scene {
-  readonly payment: WebhookPayment;
+  readonly payment: PayerPayment;
   /** When everything happened, as a UTC time in whole seconds. */
   readonly time: string;
 }
 
-type PaymentChange = Partial<WebhookPayment>;
+type PaymentChange = Partial<PayerPayment>;
 type TransferChange = Partial<PaymentTransfer>;
 
 export const NETWORK = NETWORKS.BASE_SEPOLIA;
@@ -30,7 +30,7 @@ function toAccount(address: Uint8Array): string {
   return `${NETWORK}:${formatEip55Address(address)}`;
 }
 
-export function toPaidPayment(id: string, depositAddress: string, time: string): WebhookPayment {
+export function toPaidPayment(id: string, depositAddress: string, time: string): PayerPayment {
   const { fields, payload } = decodeId(id);
   return {
     id,

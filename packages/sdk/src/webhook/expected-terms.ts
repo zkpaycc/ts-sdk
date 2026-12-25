@@ -1,6 +1,6 @@
 import type { RegistryClient } from '@zkpay/registry';
 import { toAtomicAmount, type AmountInput } from '../amounts.js';
-import type { WebhookPayment } from '../api/types.js';
+import type { PayerPayment } from '../api/types.js';
 import { hasSymbol, unknownAssetError } from '../assets.js';
 import { WebhookVerificationError } from '../errors.js';
 import { resolveNetwork, type NetworkInput } from '../networks.js';
@@ -52,7 +52,7 @@ function assertTerm(name: string, isMatch: boolean): void {
 
 /** Compares a payment with the merchant's own record of it. An unknown name in there throws. */
 export function assertExpectedTerms(
-  payment: WebhookPayment,
+  payment: PayerPayment,
   expected: VerifyWebhookExpectedTerms,
   registry: RegistryClient,
 ): void {

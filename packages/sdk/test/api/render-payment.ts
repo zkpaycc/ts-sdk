@@ -54,6 +54,7 @@ export function renderPayment(
     redirect_url: null,
     checkout_url: `https://pay.zkpay.cc/p/${id}`,
     created_at: '2026-12-25T10:00:00Z',
+    sequence: 0,
     ...change,
   };
 }

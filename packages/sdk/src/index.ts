@@ -17,12 +17,12 @@ export type {
   ForwardLedgerItem,
   ForwardListResponse,
   ListPaymentsResponse,
+  PayerPayment,
   Payment,
   PaymentOwner,
   PaymentSettlement,
   PaymentTransfer,
   RegisterPaymentRequest,
-  WebhookPayment,
 } from './api/types.js';
 export type { AssetInfo, AssetInput, CustomAssetInput } from './assets.js';
 export type { ByNetwork } from './by-network.js';
@@ -47,6 +47,7 @@ export {
 } from './errors.js';
 export type { NetworkInput, NetworkName } from './networks.js';
 export type { MintParams, MintedId } from './payment-ids.js';
+export { parsePayment } from './payment-parser.js';
 export { isPaid } from './payment-status.js';
 export type {
   CreatePaymentParams,

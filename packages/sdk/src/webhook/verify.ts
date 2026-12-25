@@ -1,7 +1,7 @@
 import type { DecodedId } from '@zkpay/core';
 import { utf8ToBytes } from '@zkpay/core/bytes';
 import type { RegistryClient } from '@zkpay/registry';
-import type { WebhookPayment } from '../api/types.js';
+import type { PayerPayment } from '../api/types.js';
 import { SdkConfigError, WebhookVerificationError } from '../errors.js';
 import type { OptionNames } from '../options.js';
 import { parseEvent, type WebhookEvent } from './event.js';
@@ -44,7 +44,7 @@ export interface WebhookVerifier {
   readonly signers: WebhookSigners;
   readonly registry: RegistryClient;
   /** Throws unless the payment is one to the merchant's wallets and agrees with its own id. */
-  readonly checkPayment: (payment: WebhookPayment) => DecodedId | Promise<DecodedId>;
+  readonly checkPayment: (payment: PayerPayment) => DecodedId | Promise<DecodedId>;
 }
 
 export const WEBHOOK_CHECKS: OptionNames<WebhookChecks> = {
@@ -94,9 +94,9 @@ function findSigner(header: string, digest: Uint8Array, signers: WebhookSigners)
 }
 
 async function requireOwnPayment(
-  payment: WebhookPayment | undefined,
+  payment: PayerPayment | undefined,
   { isMyPayment }: WebhookChecks,
-): Promise<WebhookPayment> {
+): Promise<PayerPayment> {
   if (typeof payment?.id !== 'string') {
     throw new WebhookVerificationError('payment_id_mismatch', 'The event has no payment id');
   }

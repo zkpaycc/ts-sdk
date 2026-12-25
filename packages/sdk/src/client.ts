@@ -1,6 +1,6 @@
 import type { DecodedId, DestinationCheck } from '@zkpay/core';
 import { createApiClient } from './api/client.js';
-import type { Payment, WebhookPayment } from './api/types.js';
+import type { Payment, PayerPayment } from './api/types.js';
 import { findAsset, type AssetInfo } from './assets.js';
 import { adapterOn } from './chains.js';
 import { parseConfig, type ZkpayConfig } from './config.js';
@@ -84,7 +84,7 @@ function mintFor(
 
 /** A webhook has its own error codes for what `assertOwnPayment` finds. */
 async function checkWebhookPayment(
-  payment: WebhookPayment,
+  payment: PayerPayment,
   merchant: Merchant,
 ): Promise<DecodedId> {
   try {

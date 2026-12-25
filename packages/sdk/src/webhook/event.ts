@@ -1,5 +1,5 @@
 import { bytesToUtf8Strict } from '@zkpay/core/bytes';
-import type { PaymentSettlement, PaymentTransfer, WebhookPayment } from '../api/types.js';
+import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/types.js';
 import { WebhookVerificationError } from '../errors.js';
 
 export interface WebhookEvent {
@@ -11,7 +11,7 @@ export interface WebhookEvent {
   readonly created_at: string;
   readonly data: {
     /** On every `payment.*` event. */
-    readonly payment?: WebhookPayment;
+    readonly payment?: PayerPayment;
     /** The transfer that the event is about. */
     readonly transfer?: PaymentTransfer;
     /** The payout that the event is about. */

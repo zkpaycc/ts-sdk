@@ -1,6 +1,6 @@
 import { createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import type { WebhookPayment } from '../api/types.js';
+import type { PayerPayment } from '../api/types.js';
 import { AmountError, SdkConfigError } from '../errors.js';
 import { assertExpectedTerms, type VerifyWebhookExpectedTerms } from './expected-terms.js';
 
@@ -8,7 +8,7 @@ const USDC_ON_BASE = {
   network: 'eip155:8453',
   asset: 'eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
   amount: '100000000',
-} as WebhookPayment;
+} as PayerPayment;
 const UNLISTED = '0x4200000000000000000000000000000000000042';
 
 function check(expected: VerifyWebhookExpectedTerms, payment = USDC_ON_BASE): () => void {
