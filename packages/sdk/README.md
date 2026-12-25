@@ -20,27 +20,13 @@ const zkpay = createZkpay({
 const { payment, checkoutUrl } = await zkpay.createPayment({
   network: 'base-sepolia',
   asset: 'USDC',
-  amount: '25.00',
+  amount: '25000000', // 25 USDC
 });
 ```
 
-Save `payment.id` with your order, then send the customer to `checkoutUrl`. To offer several networks, use `createOrder`. It returns `{ order, checkoutUrl }`:
+Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so if you lose the id, you cannot tell what the customer paid for. The SDK retries a failed request with the same payment, so a network error never creates a second one.
 
-```ts
-const shop = createZkpay({
-  destinations: {
-    evm: '0x1111111111111111111111111111111111111111',
-    solana: 'GthHv5Dkk15SvJVU1uPhChJDwSEQKpqkqzkgNouJQC2m',
-  },
-});
-
-const { order, checkoutUrl } = await shop.createOrder({
-  orderId: 'ORD-4411',
-  networks: ['base-sepolia', 'solana-devnet'],
-  asset: 'USDC',
-  amount: '25.00',
-});
-```
+With an `apiKey`, `referenceId: 'ORD-4411'` puts your own label on the payment. It shows in the dashboard and never changes the payment.
 
 | Networks | Destination |
 | --- | --- |
@@ -50,9 +36,33 @@ const { order, checkoutUrl } = await shop.createOrder({
 
 `network` also takes the CAIP-2 id that the API returns in `payment.network`, such as `eip155:84532`.
 
-An amount is a decimal string or a `bigint` in the asset's smallest unit, never a JavaScript number. Leave `asset` out for the network's own coin, and `amount` out to accept any amount.
+## Amounts
+
+Every amount is in the asset's smallest unit, as a string of digits or a `bigint`. The SDK never converts it, and refuses a decimal point or a JavaScript number.
+
+| You want | `amount` | Decimals |
+| --- | --- | --- |
+| 25 USDC on Base, Ethereum, Solana or Sui | `'25000000'` | 6 |
+| 25 USDC on BNB Chain | `'25000000000000000000'` | 18 |
+| 0.01 ETH | `'10000000000000000'` | 18 |
+
+The same token can have different decimals on another network, so check them for each network you use.
+
+`asset` is required. Use a symbol, such as `'USDC'`, or `'ETH'`, `'BNB'`, `'SOL'` and `'SUI'` for a network's own coin. A symbol the network does not have throws and lists the ones it has. Leave `amount` out to accept any amount, any number of times. Each arrival then sends a `payment.confirmed` webhook.
 
 Only the testnets are open for payments today. `createPayment` on a mainnet throws and lists the networks that are open.
+
+## Check whether it is paid
+
+```ts
+import { isPaid } from '@zkpay/sdk';
+
+if (isPaid(await zkpay.getPayment(payment.id))) {
+  await ship(payment.id);
+}
+```
+
+`isPaid` is true once the full amount is confirmed on chain, also when it came late or was too much. It is always false for a payment without an amount: use the webhook there.
 
 ## Options
 
@@ -62,7 +72,6 @@ Everything is set once, in `createZkpay`. Only `destinations` is required.
 | --- | --- |
 | `destinations` | The wallets that receive your money: `evm`, `solana`, `sui`. Use a cold wallet or a multisig, not the wallet you sign in to the dashboard with |
 | `apiKey` | A `zk_test_` or `zk_live_` key. Payments then show in your dashboard and in `listPayments()`. Without one they are anonymous, with strict limits per IP |
-| `orderSecret` | At least 32 bytes that stay on your server. Retrying the same `orderId` with the same terms then gives the same payment id. Without it, every call gives a new one |
 | `rpcs` | Your own RPC endpoints, such as `{ base: 'https://...' }`. Other networks use public ones |
 | `timeoutMs`, `fetch`, `logger` | Transport settings |
 | `baseUrl`, `checkoutOrigin`, `webhookSigners`, `webhookEnvironment` | For a zkpay you host yourself |
@@ -74,33 +83,54 @@ An exchange deposit address works as a destination only if the exchange needs no
 
 ## Handle a webhook
 
+Pass the exact bytes you received, before anything parses them, and the request headers. This works in Next.js, Hono, Cloudflare Workers and anything else with a standard `Request`:
+
 ```ts
-const { event, webhookId } = await zkpay.verifyWebhook(rawBody, request.headers, {
-  expectedPaymentId: async (id) => (await orders.findByPaymentId(id)) !== null,
-  expected: { network: 'base-sepolia', asset: 'USDC', amount: '25.00' }, // optional
+async function handleWebhook(request: Request): Promise<Response> {
+  const { event, webhookId } = await zkpay.verifyWebhook(await request.text(), request.headers, {
+    isMyPayment: (id) => payments.has(id),
+  });
+  await saveOnce(webhookId, event);
+  return new Response(null, { status: 204 });
+}
+```
+
+In Express, use `express.raw`, because `express.json` changes the body:
+
+```ts
+app.post('/webhooks/zkpay', express.raw({ type: 'application/json' }), async (req, res) => {
+  const { event, webhookId } = await zkpay.verifyWebhook(req.body, req.headers, {
+    isMyPayment: (id) => payments.has(id),
+  });
+  await saveOnce(webhookId, event);
+  res.sendStatus(204);
 });
 ```
 
-A term you leave out of `expected` is not checked. A decimal `amount` needs `asset` too. Pass the exact bytes you received. A failed check throws `WebhookVerificationError` with a `code`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
+`isMyPayment` gets a payment id and answers whether you saved it when you created the payment. It can be async. It is required, because anyone can create a payment to your wallet, and zkpay signs the webhooks for that one too.
+
+To compare the payment with your own record as well, add `expected: { network: 'base-sepolia', asset: 'USDC', amount: '25000000' }`. A term you leave out is not checked.
+
+The same webhook can arrive more than once, so handle each `webhookId` once. A failed check throws `WebhookVerificationError` with a `code`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
 
 ## Check things yourself
 
 - `checkDestination(network)` asks the chain whether your wallet can take the network's own coin.
 - `assertOwnId(id)` throws unless the id is intact and pays one of your destinations.
 - `readDeposit(id)` reads what a deposit address holds, from the chain and not from zkpay.
-- `mintId(params)` creates a payment id without telling zkpay. It makes no network call.
+- `createPaymentId(params)` creates a payment id without telling zkpay. It makes no network call.
 
 The SDK checks every id the API returns the same way and throws `DestinationMismatchError` when one does not match. If you call the HTTP API without the SDK, decode each id and check its destination yourself.
 
 ## Any token
 
-zkpay watches and sweeps each network's own coin, USDC and USDT. For another token, create the id with `mintId`, then watch and sweep it yourself, for example with `zkpay-recover`:
+zkpay watches and sweeps each network's own coin, USDC and USDT. For another token, create the id with `createPaymentId`, then watch and sweep it yourself, for example with `zkpay-recover`:
 
 ```ts
-const { id } = await zkpay.mintId({
+const { id } = await zkpay.createPaymentId({
   network: 'base-sepolia',
   asset: { address: '0x4200000000000000000000000000000000000006', decimals: 18 },
-  amount: '0.5',
+  amount: '500000000000000000', // 0.5
 });
 const { balances } = await zkpay.readDeposit(id);
 ```

@@ -33,9 +33,8 @@ import {
   SdkConfigError,
   ZkpayApiError,
   createZkpay,
-  formatAmount,
-  parseAmount,
-  type Order,
+  isPaid,
+  type NetworkName,
   type Payment,
 } from './index.js';
 import { ApiTransport } from './api/client.js';
@@ -48,8 +47,6 @@ const SUI_DEST = formatSuiAddress(new Uint8Array(32).fill(0x33));
 
 const SOL_PROGRAM = formatSolanaAddress(new Uint8Array(32).fill(0x77));
 const SUI_REGISTRY = formatSuiAddress(new Uint8Array(32).fill(0x88));
-
-const TEST_ORDER_SECRET = 'super-secret-merchant-hmac-key-at-least-32-bytes!';
 
 function makeActiveLaunchSnapshot(): Snapshot {
   const base = getSnapshot();
@@ -142,7 +139,7 @@ function stubPaymentResponse(params: {
     exceptions: [],
     metadata: {},
     redirect_url: null,
-    order: null,
+    checkout_url: `https://pay.zkpay.cc/p/${params.id}`,
     created_at: '2026-12-20T00:00:00Z',
   };
 }
@@ -163,24 +160,6 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       // @ts-expect-error bsae is not a network name
       createZkpay({ destinations: { evm: EVM_DEST }, rpcs: { bsae: 'https://rpc.example' } }),
     ).toThrow('Unknown network "bsae"');
-
-    // Short orderSecret (< 32 bytes) rejected upfront
-    expect(() =>
-      createZkpay({
-        destinations: { evm: EVM_DEST },
-        orderSecret: 'too-short',
-      }),
-    ).toThrow(SdkConfigError);
-  });
-
-  it('registers nothing when one option of an order cannot be created', async () => {
-    const fetchFn = vi.fn<typeof fetch>();
-    const zkpay = createZkpay({ destinations: { evm: EVM_DEST }, fetch: fetchFn });
-
-    await expect(
-      zkpay.createOrder({ orderId: 'ORD-1', networks: ['base-sepolia', 'solana-devnet'] }),
-    ).rejects.toThrow('Set destinations.solana in createZkpay');
-    expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it('names the open networks when a network is not open for payments', async () => {
@@ -190,29 +169,89 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
     }
     const zkpay = createZkpay({ destinations: { evm: EVM_DEST }, snapshot });
 
-    await expect(zkpay.mintId({ network: 'base' })).rejects.toThrow(
+    await expect(zkpay.createPaymentId({ network: 'base', asset: 'USDC' })).rejects.toThrow(
       'cannot create payments on Base yet. Networks that are open: Base Sepolia',
     );
   });
 
-  it('parses and formats amounts strictly with zero floating-point rounding', () => {
-    expect(parseAmount('25.00', 6)).toBe(25_000_000n);
-    expect(parseAmount('0.000001', 6)).toBe(1n);
-    expect(parseAmount(100n)).toBe(100n);
-    expect(formatAmount(25_000_000n, 6)).toBe('25');
-    expect(formatAmount(25_050_000n, 6)).toBe('25.05');
+  describe('amounts', () => {
+    const zkpay = createZkpay({
+      destinations: { evm: EVM_DEST },
+      snapshot: makeActiveLaunchSnapshot(),
+    });
 
-    // Excess fractional digits rejected
-    expect(() => parseAmount('0.1234567', 6)).toThrow(AmountError);
-    // JS number rejected at runtime
-    expect(() => parseAmount(25 as unknown as bigint, 6)).toThrow(AmountError);
-    // Signs, commas, whitespace, exponents, zero rejected
-    for (const bad of ['-1', '+1', '1,000', '1e6', ' 25', '25 ', '0', '0.00', '.5', '5.']) {
-      expect(() => parseAmount(bad, 6)).toThrow(AmountError);
-    }
-    expect(() => parseAmount(0n)).toThrow(AmountError);
-    // Decimal string without decimals rejected (custom token rule)
-    expect(() => parseAmount('10.0')).toThrow(AmountError);
+    it.each<[NetworkName, string]>([
+      ['base', '25000000'],
+      ['bnb', '25000000000000000000'],
+    ])('uses the amount as it is on %s, whatever the decimals', async (network, amount) => {
+      const { id } = await zkpay.createPaymentId({ network, asset: 'USDC', amount });
+
+      expect(decodeId(id).terms.amount).toBe(BigInt(amount));
+    });
+
+    it.each(['25.00', '25.', '.5', '-1', '+1', '0', '007', '1,000', '1e6', ' 25', '', 0n, -1n, 2n ** 256n])(
+      'refuses "%s" and explains the unit',
+      async (amount) => {
+        const created = zkpay.createPaymentId({ network: 'base', asset: 'USDC', amount });
+
+        await expect(created).rejects.toBeInstanceOf(AmountError);
+        await expect(created).rejects.toThrow("25 USDC on Base is '25000000'");
+      },
+    );
+
+    it('refuses a JavaScript number', async () => {
+      const created = zkpay.createPaymentId({
+        network: 'base',
+        asset: 'USDC',
+        // @ts-expect-error a number can lose digits
+        amount: 25_000_000,
+      });
+
+      await expect(created).rejects.toBeInstanceOf(AmountError);
+    });
+
+    it.each<[NetworkName, string]>([
+      ['base', 'USDC'],
+      ['base', 'ETH'],
+      ['bnb', 'BNB'],
+    ])('accepts any amount on %s in %s when there is none', async (network, asset) => {
+      const { id } = await zkpay.createPaymentId({ network, asset });
+
+      expect(decodeId(id).terms.amount).toBeUndefined();
+    });
+
+    it('needs an asset, and names the ones on the network', async () => {
+      // @ts-expect-error asset is required
+      const created = zkpay.createPaymentId({ network: 'base', amount: '25000000' });
+
+      await expect(created).rejects.toThrow('asset is required. On Base, use one of: USDC, ETH');
+    });
+  });
+
+  describe('isPaid', () => {
+    it.each(['paid', 'paid_within_tolerance', 'overpaid', 'paid_late'])('is true for %s', (status) => {
+      expect(isPaid({ amount_status: status })).toBe(true);
+    });
+
+    it.each([
+      'waiting',
+      'seen',
+      'below_minimum',
+      'partial',
+      'wrong_asset',
+      'wrong_network',
+      'arrivals',
+      'a_new_status',
+      undefined,
+    ])('is false for %s', (status) => {
+      expect(isPaid(status !== undefined ? { amount_status: status } : {})).toBe(false);
+    });
+
+    it('stays true while the payout to the merchant is held', () => {
+      const held = { status: 'held', amount_status: 'paid' };
+
+      expect(isPaid(held)).toBe(true);
+    });
   });
 
   it('mints valid v2 IDs offline across eip155, solana, and sui including custom tokens (D-174)', async () => {
@@ -223,102 +262,65 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         solana: SOL_DEST,
         sui: SUI_DEST,
       },
-      orderSecret: TEST_ORDER_SECRET,
       snapshot,
     });
 
-    // Official EVM USDC with deterministic HMAC retry
-    const evm1 = await zkpay.mintId({
-      network: 'base',
-      asset: 'USDC',
-      amount: '25.00',
-      orderId: 'ORD-42',
-    });
-    const evm2 = await zkpay.mintId({
-      network: 'base',
-      asset: 'USDC',
-      amount: '25.00',
-      orderId: 'ORD-42',
-    });
-    expect(evm1.id).toBe(evm2.id);
-    expect(evm1.deposit.address).toBe(evm2.deposit.address);
+    const evm1 = await zkpay.createPaymentId({ network: 'base', asset: 'USDC', amount: '25000000' });
+    const evm2 = await zkpay.createPaymentId({ network: 'base', asset: 'USDC', amount: '25000000' });
+    expect(evm1.id).not.toBe(evm2.id);
+    expect(evm1.deposit.address).not.toBe(evm2.deposit.address);
     expect(evm1.checkoutUrl).toBe(`https://pay.zkpay.cc/p/${evm1.id}`);
     expect(decodeId(evm1.id).terms.amount).toBe(25_000_000n);
 
     // Solana native + USDC
-    const solUsdc = await zkpay.mintId({
+    const solUsdc = await zkpay.createPaymentId({
       network: 'solana',
       asset: 'USDC',
-      amount: '10.5',
-      orderId: 'SOL-1',
+      amount: '10500000',
     });
     expect(decodeId(solUsdc.id).fields.family).toBe(FAMILY_CODES.solana);
     expect(decodeId(solUsdc.id).terms.amount).toBe(10_500_000n);
 
     // Sui native + USDC
-    const suiUsdc = await zkpay.mintId({
+    const suiUsdc = await zkpay.createPaymentId({
       network: 'sui',
       asset: 'USDC',
-      amount: '5',
-      orderId: 'SUI-1',
+      amount: '5000000',
     });
     expect(decodeId(suiUsdc.id).fields.family).toBe(FAMILY_CODES.sui);
     expect(decodeId(suiUsdc.id).terms.amount).toBe(5_000_000n);
 
     // Custom ERC-20 token with bigint atomic amount
     const customTokenAddr = '0x4200000000000000000000000000000000000042';
-    const customBigint = await zkpay.mintId({
+    const customBigint = await zkpay.createPaymentId({
       network: 'base',
       asset: { address: customTokenAddr },
       amount: 123_456n,
     });
     expect(decodeId(customBigint.id).terms.amount).toBe(123_456n);
 
-    // Custom ERC-20 token with { address, decimals } decimal string
-    const customDec = await zkpay.mintId({
-      network: 'base',
-      asset: { address: customTokenAddr, decimals: 18 },
-      amount: '1.5',
-    });
-    expect(decodeId(customDec.id).terms.amount).toBe(1_500_000_000_000_000_000n);
-
-    // Custom token with decimal string and NO decimals MUST throw AmountError
-    await expect(
-      zkpay.mintId({
-        network: 'base',
-        asset: { address: customTokenAddr },
-        amount: '1.5',
-      }),
-    ).rejects.toBeInstanceOf(AmountError);
-
     // Custom Solana Token-2022 & custom Sui coin
-    const customSol = await zkpay.mintId({
+    const customSol = await zkpay.createPaymentId({
       network: 'solana',
       asset: {
         address: formatSolanaAddress(new Uint8Array(32).fill(0x55)),
         standard: 'token-2022',
         decimals: 6,
       },
-      amount: '2.25',
+      amount: '2250000',
     });
     expect(decodeId(customSol.id).terms.asset?.[0]).toBe(0x01);
     expect(decodeId(customSol.id).terms.amount).toBe(2_250_000n);
 
-    const customSui = await zkpay.mintId({
+    const customSui = await zkpay.createPaymentId({
       network: 'sui',
       asset: {
         address: '0x000000000000000000000000000000000000000000000000000000000000abcd::meme::MEME',
         decimals: 8,
       },
-      amount: '3.0',
+      amount: '300000000',
     });
     expect(decodeId(customSui.id).terms.amount).toBe(300_000_000n);
-
-    // Without orderSecret, two calls with same orderId produce distinct random nonces
-    const noSecret = createZkpay({ destinations: { evm: EVM_DEST }, snapshot });
-    const r1 = await noSecret.mintId({ network: 'base', orderId: 'SAME' });
-    const r2 = await noSecret.mintId({ network: 'base', orderId: 'SAME' });
-    expect(r1.id).not.toBe(r2.id);
   });
 
   it('throws DestinationMismatchError on all 4 decode-and-assert golden tamper cases', async () => {
@@ -351,7 +353,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         await zkpay.createPayment({
           network: 'base',
           asset: 'USDC',
-          amount: '25.00',
+          amount: '25000000',
         });
         expect.fail(`Expected DestinationMismatchError("${expectedField}")`);
       } catch (err) {
@@ -455,7 +457,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       zkpay.createPayment({
         network: 'base',
         asset: 'USDC',
-        amount: '10',
+        amount: '10000000',
       }),
     ).rejects.toSatisfy((err: unknown) => {
       return (
@@ -487,7 +489,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       fetch: apiRefuseFetch,
     });
     try {
-      await zkpayNoRpc.createPayment({ network: 'base', amount: '1' });
+      await zkpayNoRpc.createPayment({ network: 'base', asset: 'ETH', amount: '1' });
       expect.fail('Expected ZkpayApiError');
     } catch (err) {
       expect(err).toBeInstanceOf(ZkpayApiError);
@@ -499,7 +501,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
     }
   });
 
-  it('registers payments and multi-asset orders with Idempotency-Key, Authorization, and deterministic retries', async () => {
+  it('registers, reads and lists payments with the key, the label and an Idempotency-Key', async () => {
     const snapshot = makeActiveLaunchSnapshot();
     const calls: Array<{ url: string; method: string; headers: Record<string, string>; body: unknown }> = [];
     const registeredPayments = new Map<string, Payment>();
@@ -522,31 +524,6 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         registeredPayments.set(id, p);
         return Promise.resolve(
           new Response(JSON.stringify(p), {
-            status: 201,
-            headers: { 'content-type': 'application/json' },
-          }),
-        );
-      }
-
-      if (method === 'POST' && urlStr.endsWith('/v2/orders')) {
-        const rawPayments = parsedBody?.['payments'];
-        const paymentIds = Array.isArray(rawPayments) ? (rawPayments as string[]) : [];
-        const order: Order = {
-          handle: '01H9X3Y5Z7K2',
-          status: 'open',
-          label: typeof parsedBody?.['label'] === 'string' ? parsedBody['label'] : null,
-          line_items: [],
-          fiat: null,
-          due_date: null,
-          short_url: 'https://pay.zkpay.cc/o/01H9X3Y5Z7K2',
-          payments: paymentIds.flatMap((id) => {
-            const found = registeredPayments.get(id);
-            return found !== undefined ? [found] : [];
-          }),
-          created_at: '2026-12-20T00:00:00Z',
-        };
-        return Promise.resolve(
-          new Response(JSON.stringify(order), {
             status: 201,
             headers: { 'content-type': 'application/json' },
           }),
@@ -577,43 +554,31 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
 
     const zkpay = createZkpay({
       apiKey: 'zk_live_testkey',
-      orderSecret: TEST_ORDER_SECRET,
       destinations: { evm: EVM_DEST },
       snapshot,
       fetch: fetchMock,
     });
 
-    // Multi-asset order (USDC on Base + ETH on Ethereum)
-    const { order: order1, checkoutUrl } = await zkpay.createOrder({
-      orderId: 'CART-99',
-      label: 'Order #99',
-      options: [
-        { network: 'base', asset: 'USDC', amount: '25.00' },
-        { network: 'ethereum', amount: '0.01' },
-      ],
+    const { payment, checkoutUrl } = await zkpay.createPayment({
+      network: 'base',
+      asset: 'USDC',
+      amount: '25000000',
+      referenceId: 'ORD-99',
     });
-    const { order: order2 } = await zkpay.createOrder({
-      orderId: 'CART-99',
-      label: 'Order #99',
-      options: [
-        { network: 'base', asset: 'USDC', amount: '25.00' },
-        { network: 'ethereum', amount: '0.01' },
-      ],
+    const { payment: second } = await zkpay.createPayment({
+      network: 'base',
+      asset: 'USDC',
+      amount: '25000000',
+      referenceId: 'ORD-99',
     });
-    expect(order1.payments).toHaveLength(2);
-    expect(checkoutUrl).toBe(`https://pay.zkpay.cc/o#${order1.payments.map((p) => p.id).join(',')}`);
-    expect(order1.payments.map((p) => p.id)).toEqual(order2.payments.map((p) => p.id));
+    expect(checkoutUrl).toBe(`https://pay.zkpay.cc/p/${payment.id}`);
+    expect(second.id).not.toBe(payment.id);
     expect(calls[0]?.headers['authorization']).toBe('Bearer zk_live_testkey');
-    expect(calls[0]?.headers['idempotency-key']).toBe(order1.payments[0]?.digest);
+    expect(calls[0]?.headers['idempotency-key']).toBe(payment.digest);
+    expect(calls[0]?.body).toMatchObject({ id: payment.id, reference_id: 'ORD-99' });
 
-    // getPayment + listPayments decode-and-assert cleanly
-    const firstOrderPayment = order1.payments[0];
-    expect(firstOrderPayment).toBeDefined();
-    if (firstOrderPayment === undefined) {
-      throw new Error('Expected first order payment');
-    }
-    const fetched = await zkpay.getPayment(firstOrderPayment.id);
-    expect(fetched.id).toBe(firstOrderPayment.id);
+    const fetched = await zkpay.getPayment(payment.id);
+    expect(fetched.id).toBe(payment.id);
     const listed = await zkpay.listPayments({ limit: 10 });
     expect(listed.data.length).toBe(2);
     expect(listed.nextCursor).toBeNull();
@@ -657,10 +622,10 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         snapshot: makeActiveLaunchSnapshot(),
         rpcs: { base: makeTokenReader() },
       });
-      const minted = await zkpay.mintId({
+      const minted = await zkpay.createPaymentId({
         network: 'base',
         asset: { address: CUSTOM_TOKEN, decimals: 18 },
-        amount: '1.0',
+        amount: '1000000000000000000',
       });
 
       const { anchor, balances } = await zkpay.readDeposit(minted.id);
@@ -676,7 +641,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         snapshot: makeActiveLaunchSnapshot(),
         rpcs: { base: makeTokenReader() },
       });
-      const minted = await zkpay.mintId({ network: 'base', asset: 'USDC' });
+      const minted = await zkpay.createPaymentId({ network: 'base', asset: 'USDC' });
 
       const { balances } = await zkpay.readDeposit(minted.id, {
         assets: ['USDC', { address: CUSTOM_TOKEN, decimals: 18 }],
@@ -721,7 +686,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         fetch: () => Promise.resolve(new Response('{}', { status: 422 })),
       });
 
-      await expect(zkpay.createPayment({ network: 'base' })).rejects.toBeInstanceOf(ZkpayApiError);
+      await expect(zkpay.createPayment({ network: 'base', asset: 'ETH' })).rejects.toBeInstanceOf(ZkpayApiError);
       expect(urls).toEqual([]);
     });
   });
@@ -848,7 +813,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
       await sdkWithClosedApi.createPayment({
         network: 'base',
         asset: 'USDC',
-        amount: '10.00',
+        amount: '10000000',
       });
       expect.fail('Expected ZkpayApiError for scheme_issuance_closed');
     } catch (err) {
@@ -879,14 +844,14 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
 
     await expect(
       mintId(
-        { network: 'base', asset: 'USDC', amount: '5.00' },
+        { network: 'base', asset: 'USDC', amount: '5000000' },
         { destination: EVM_DEST, snapshot: closedSnapshot },
       ),
     ).rejects.toThrow(/Update @zkpay\/sdk to the latest version/);
 
     await expect(
       mintId(
-        { network: 'base', asset: 'USDC', amount: '5.00' },
+        { network: 'base', asset: 'USDC', amount: '5000000' },
         { destination: EVM_DEST, snapshot: closedSnapshot, scheme: 1 },
       ),
     ).rejects.toThrow(/Update @zkpay\/sdk to the latest version/);
@@ -913,7 +878,7 @@ describe('SDK-09 @zkpay/sdk merchant SDK v2', () => {
         expect.objectContaining({ reason: 'anchor-mismatch' }) as Error,
       );
       await expect(
-        mintId({ network: 'sui' }, { destination: SUI_DEST, snapshot }),
+        mintId({ network: 'sui', asset: 'SUI' }, { destination: SUI_DEST, snapshot }),
       ).rejects.toThrow(UnsupportedAnchorError);
     },
   );

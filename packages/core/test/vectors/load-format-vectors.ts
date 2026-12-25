@@ -63,13 +63,6 @@ export interface MarkedGroupVectorCase {
   readonly index: number;
 }
 
-export interface HmacNonceVectorCase {
-  readonly name: string;
-  readonly secretHex: string;
-  readonly orderId: string;
-  readonly nonce: string;
-}
-
 export interface VectorFile<T> {
   readonly fileVersion: number;
   readonly cases: readonly T[];
@@ -83,7 +76,6 @@ export interface FormatVectorBundle {
   readonly mistype: VectorFile<MistypeVectorCase>;
   readonly paymentRef: VectorFile<PaymentRefVectorCase>;
   readonly markedGroup: VectorFile<MarkedGroupVectorCase>;
-  readonly hmacNonce: VectorFile<HmacNonceVectorCase>;
 }
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -145,6 +137,5 @@ export function loadFormatVectors(): FormatVectorBundle {
     mistype: readJsonFile(dir, 'mistype.json') as VectorFile<MistypeVectorCase>,
     paymentRef: readJsonFile(dir, 'payment-ref.json') as VectorFile<PaymentRefVectorCase>,
     markedGroup: readJsonFile(dir, 'marked-group.json') as VectorFile<MarkedGroupVectorCase>,
-    hmacNonce: readJsonFile(dir, 'hmac-nonce.json') as VectorFile<HmacNonceVectorCase>,
   };
 }

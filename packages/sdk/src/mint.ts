@@ -8,7 +8,6 @@ import {
   digest,
   digestHex,
   encodeId,
-  orderNonce,
   paymentRef,
   randomNonce,
   type AdapterSet,
@@ -43,7 +42,7 @@ import {
 } from '@zkpay/registry';
 import {
   encodeMinimalBigUint,
-  parseAmount,
+  toAtomicAmount,
   type AmountInput,
 } from './amounts.js';
 import { bytesEqual, hexToBytes } from './bytes.js';
@@ -81,23 +80,22 @@ export interface MintParams {
   /** A name such as `'base'` or `'solana'`, or a CAIP-2 id. */
   readonly network: NetworkInput;
   /**
-   * What the customer pays with: `'USDC'`, `'USDT'`, a CAIP-19 id, or `{ address, decimals }` for a
-   * token zkpay does not list. Leave it out for the network's own coin.
+   * What the customer pays with: a symbol such as `'USDC'` or `'ETH'`, a CAIP-19 id, or
+   * `{ address, decimals }` for a token zkpay does not list.
    */
-  readonly asset?: AssetInput;
-  /** `'25.00'`, or a `bigint` in the asset's smallest unit. Leave it out to accept any amount. */
+  readonly asset: AssetInput;
+  /**
+   * In the asset's smallest unit: 25 USDC is `'25000000'` on Base, but `'25000000000000000000'` on
+   * BNB Chain, where USDC has 18 decimals. Leave it out to accept any amount.
+   */
   readonly amount?: AmountInput;
   /** When the price stops being valid, as a `Date` or Unix seconds. */
   readonly quoteExpiry?: Date | number;
-  /** Your order number. With `orderSecret` set, the same order always gives the same payment id. */
-  readonly orderId?: string;
 }
 
 export interface MintContext {
   /** The wallet that receives the money, on the payment's network. */
   readonly destination: string | Uint8Array;
-  /** Optional >= 32-byte secret for deterministic HMAC order nonces; never sent to zkpay. */
-  readonly orderSecret?: Uint8Array | string;
   /** Optional registry snapshot override (defaults to bundled hash-pinned `@zkpay/registry` snapshot). */
   readonly snapshot?: Snapshot;
   /** Optional extra or override family adapters (defaults to `DEFAULT_LAUNCH_ADAPTERS`). */
@@ -397,25 +395,21 @@ function parseCustomAssetBytes(
 }
 
 /**
- * Resolves an `AssetInput` (omitted native coin, registry symbol, CAIP-19 string, or permissionless
+ * Resolves an `AssetInput` (registry symbol, CAIP-19 string, or permissionless
  * custom token object) into term `0x01` raw bytes and decimals (`D-140`, `D-174`).
  */
 export function resolveAssetInput(
   network: Network,
-  assetInput: AssetInput | undefined,
+  assetInput: AssetInput,
   registry: RegistryClient,
   adapter: AnyFamilyAdapter,
 ): ResolvedAssetTerm {
   const snapshot = registry.getSnapshot();
   const networkAssets = snapshot.assets.filter((a) => a.network === network.caip2);
 
-  if (assetInput === undefined) {
-    const nativeAsset = networkAssets.find((a) => a.standard === 'native' || a.contract === null);
-    return {
-      raw: undefined,
-      decimals: nativeAsset?.decimals,
-      registryAsset: nativeAsset,
-    };
+  if ((assetInput as AssetInput | undefined) === undefined) {
+    const symbols = networkAssets.map((a) => a.symbol).join(', ');
+    throw new SdkConfigError(`asset is required. On ${network.name}, use one of: ${symbols}`);
   }
 
   if (typeof assetInput === 'string') {
@@ -471,15 +465,6 @@ export function resolveAssetInput(
   return { raw: custom.raw, decimals: custom.decimals, registryAsset: undefined };
 }
 
-function normalizeOrderSecret(secret: Uint8Array | string | undefined): Uint8Array | undefined {
-  if (secret === undefined) return undefined;
-  const bytes = typeof secret === 'string' ? TEXT_ENCODER.encode(secret) : secret;
-  if (bytes.length < 32) {
-    throw new SdkConfigError('orderSecret must be at least 32 bytes');
-  }
-  return bytes;
-}
-
 function encodeQuoteExpirySeconds(expiry: Date | number): Uint8Array {
   const sec = expiry instanceof Date ? Math.floor(expiry.getTime() / 1000) : expiry;
   if (!Number.isInteger(sec) || sec <= 0) {
@@ -529,8 +514,10 @@ export async function mintId(params: MintParams, context: MintContext): Promise<
     terms.push({ tag: CORE_TERM_TAGS.asset, value: resolvedAsset.raw });
   }
   if (params.amount !== undefined) {
-    const atomic = parseAmount(params.amount, resolvedAsset.decimals);
-    terms.push({ tag: CORE_TERM_TAGS.amount, value: encodeMinimalBigUint(atomic) });
+    terms.push({
+      tag: CORE_TERM_TAGS.amount,
+      value: encodeMinimalBigUint(toAtomicAmount(params.amount)),
+    });
   }
   if (params.quoteExpiry !== undefined) {
     terms.push({
@@ -539,19 +526,13 @@ export async function mintId(params: MintParams, context: MintContext): Promise<
     });
   }
 
-  const secretBytes = normalizeOrderSecret(context.orderSecret);
-  const nonce =
-    secretBytes !== undefined && params.orderId !== undefined
-      ? orderNonce(secretBytes, params.orderId)
-      : randomNonce();
-
   const idText = encodeId({
     family: familyCode,
     scheme: verifiedAnchor.scheme,
     networkRef: verifiedAnchor.network,
     anchor: verifiedAnchor.anchor,
     destination: destBytes,
-    nonce,
+    nonce: randomNonce(),
     terms,
   });
 

@@ -15,7 +15,7 @@ describe('@zkpay/sdk/testing webhook fixtures and signTestEvent (WH-06)', () => 
       signers: [TEST_WEBHOOK_SIGNER],
       nowSeconds: suite.timestamp,
       pinnedDestinations: { eip155: suite.pinnedDestination },
-      expectedPaymentId: suite.paymentId,
+      isMyPayment: (id: string) => id === suite.paymentId,
     };
 
     const [r1, r2] = suite.replay;
@@ -57,7 +57,7 @@ describe('@zkpay/sdk/testing webhook fixtures and signTestEvent (WH-06)', () => 
     await expect(
       verifyWebhook(suite.foreignDestination.rawBody, suite.foreignDestination.headers, {
         ...baseOpts,
-        expectedPaymentId: suite.foreignDestination.event.data.payment?.id ?? '',
+        isMyPayment: (id: string) => id === suite.foreignDestination.event.data.payment?.id,
       }),
     ).rejects.toMatchObject({
       name: WebhookVerificationError.name,
@@ -69,7 +69,7 @@ describe('@zkpay/sdk/testing webhook fixtures and signTestEvent (WH-06)', () => 
       suite.foreignAnchor.headers,
       {
         ...baseOpts,
-        expectedPaymentId: suite.foreignAnchor.event.data.payment?.id ?? '',
+        isMyPayment: (id: string) => id === suite.foreignAnchor.event.data.payment?.id,
       },
     );
     const decodedForeignAnchor = decodeId(foreignAnchorVerified.event.data.payment?.id ?? '');

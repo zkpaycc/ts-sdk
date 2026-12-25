@@ -6,18 +6,15 @@ export {
   type Deposit,
   type DestinationCheck,
 } from '@zkpay/core';
-export { formatAmount, parseAmount, type AmountInput } from './amounts.js';
+export type { AmountInput } from './amounts.js';
 export type { SdkLogger } from './api/client.js';
 export type {
-  CreateOrderRequest,
   ForwardLedgerItem,
   ForwardListResponse,
   ListPaymentsResponse,
   OpenApiComponents,
   OpenApiPaths,
   OpenApiWebhooks,
-  Order,
-  OrderListResponse,
   Payment,
   PaymentOwner,
   PaymentSettlement,
@@ -27,9 +24,7 @@ export type {
 export {
   createZkpay,
   type ByNetwork,
-  type CreateOrderParams,
   type CreatePaymentParams,
-  type CreatedOrder,
   type CreatedPayment,
   type PaymentDetails,
   type PaymentPage,
@@ -52,6 +47,7 @@ export {
 } from './errors.js';
 export type { AssetInput, CustomAssetInput, MintParams, MintedId } from './mint.js';
 export type { NetworkInput, NetworkName } from './networks.js';
+export { isPaid } from './payment-status.js';
 export type {
   VerifiedWebhook,
   VerifyWebhookExpectedTerms,

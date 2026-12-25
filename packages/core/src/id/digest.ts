@@ -1,5 +1,3 @@
-import { hmac } from '@noble/hashes/hmac.js';
-import { sha256 } from '@noble/hashes/sha2.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, utf8ToBytes } from '../bytes.js';
 import { NONCE_BYTES } from './payload.js';
@@ -102,19 +100,4 @@ export function randomNonce(): Uint8Array {
   const bytes = new Uint8Array(NONCE_BYTES);
   globalThis.crypto.getRandomValues(bytes);
   return bytes;
-}
-
-/**
- * Computes a deterministic, private 16-byte order-bound nonce:
- * `HMAC-SHA256(merchantSecret, utf8(orderId))[0..16]` (`D-16`).
- * Rejects secrets shorter than 32 bytes.
- */
-export function orderNonce(merchantSecret: Uint8Array, orderId: string): Uint8Array {
-  if (merchantSecret.length < 32) {
-    throw new RangeError(
-      `merchantSecret must be at least 32 bytes (got ${String(merchantSecret.length)})`,
-    );
-  }
-  const mac = hmac(sha256, merchantSecret, utf8ToBytes(orderId));
-  return mac.slice(0, NONCE_BYTES);
 }

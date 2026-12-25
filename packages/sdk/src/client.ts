@@ -1,4 +1,3 @@
-import { keccak_256 } from '@noble/hashes/sha3.js';
 import {
   ZkpayError,
   createAdapterSet,
@@ -26,13 +25,11 @@ import {
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { ApiTransport, type SdkLogger } from './api/client.js';
 import type {
-  CreateOrderRequest,
   ListPaymentsResponse,
-  Order,
   Payment,
   RegisterPaymentRequest,
 } from './api/types.js';
-import { bytesEqual, bytesToHex, hexToBytes } from './bytes.js';
+import { bytesEqual, hexToBytes } from './bytes.js';
 import { destinationKey, parseDestinations, type Destinations } from './destinations.js';
 import { DestinationMismatchError, DestinationRefusedError, SdkConfigError } from './errors.js';
 import {
@@ -84,11 +81,6 @@ export interface ZkpayOptions {
    */
   readonly apiKey?: string;
   /**
-   * At least 32 bytes that stay on your server. With it, retrying an `orderId` gives the same payment
-   * id. Without it every call gives a new one, so save the first.
-   */
-  readonly orderSecret?: Uint8Array | string;
-  /**
    * Your own RPC endpoints, by network. Networks you leave out use public ones for
    * `checkDestination` and `readDeposit`.
    */
@@ -114,7 +106,8 @@ export interface ZkpayOptions {
 
 export interface PaymentDetails {
   readonly metadata?: Readonly<Record<string, string>>;
-  readonly merchantReference?: string;
+  /** Your own label, such as an order number. It never changes the payment. Needs an `apiKey`. */
+  readonly referenceId?: string;
   /** Where checkout sends the customer afterwards. */
   readonly redirectUrl?: string;
   /** Only without an `apiKey`. With one, add the endpoint in the dashboard. */
@@ -130,26 +123,6 @@ export interface CreatedPayment {
   readonly checkoutUrl: string;
 }
 
-export type CreateOrderParams = {
-  readonly orderId: string;
-  readonly label?: string;
-} & (
-  | (Omit<MintParams, 'network' | 'orderId'> &
-      PaymentDetails & {
-        /** The same price on each of these networks. */
-        readonly networks: readonly NetworkInput[];
-      })
-  | {
-      /** A different asset or amount for each way to pay. */
-      readonly options: readonly (Omit<MintParams, 'orderId'> & PaymentDetails)[];
-    }
-);
-
-export interface CreatedOrder {
-  readonly order: Order;
-  readonly checkoutUrl: string;
-}
-
 export interface ReadDepositResult {
   readonly deposit: Deposit;
   readonly anchor: AnchorCheck;
@@ -162,10 +135,11 @@ export interface PaymentPage {
 }
 
 export interface ZkpayClient {
-  /** Creates one payment and registers it with zkpay. */
+  /**
+   * Creates a payment and registers it with zkpay. Every call creates a new one, so save `payment.id`
+   * before you show the address.
+   */
   createPayment(params: CreatePaymentParams): Promise<CreatedPayment>;
-  /** Creates one payment for each way to pay, and one checkout page that offers them all. */
-  createOrder(params: CreateOrderParams): Promise<CreatedOrder>;
   getPayment(id: string): Promise<Payment>;
   /** Needs an `apiKey`. */
   listPayments(params?: { readonly cursor?: string; readonly limit?: number }): Promise<PaymentPage>;
@@ -185,11 +159,8 @@ export interface ZkpayClient {
     opts?: { readonly assets?: readonly AssetInput[] },
   ): Promise<ReadDepositResult>;
   /** Creates a payment id without telling zkpay. Makes no network call. */
-  mintId(params: MintParams): Promise<MintedId>;
+  createPaymentId(params: MintParams): Promise<MintedId>;
 }
-
-const TEXT_ENCODER = new TextEncoder();
-const MAX_ORDER_OPTIONS = 10;
 
 function mergeAdapters(extra: readonly AnyFamilyAdapter[]): readonly AnyFamilyAdapter[] {
   const byCode = new Map(DEFAULT_LAUNCH_ADAPTERS.map((adapter) => [adapter.code, adapter]));
@@ -197,23 +168,6 @@ function mergeAdapters(extra: readonly AnyFamilyAdapter[]): readonly AnyFamilyAd
     byCode.set(adapter.code, adapter);
   }
   return [...byCode.values()];
-}
-
-function parseOrderSecret(secret: Uint8Array | string | undefined): Uint8Array | undefined {
-  if (secret === undefined) return undefined;
-  const bytes = typeof secret === 'string' ? TEXT_ENCODER.encode(secret) : secret.slice();
-  if (bytes.length < 32) {
-    throw new SdkConfigError('orderSecret must be at least 32 bytes');
-  }
-  return bytes;
-}
-
-function orderPayments(params: CreateOrderParams): readonly CreatePaymentParams[] {
-  if ('options' in params) {
-    return params.options.map((option) => ({ ...option, orderId: params.orderId }));
-  }
-  const { networks, ...payment } = params;
-  return networks.map((network) => ({ ...payment, network }));
 }
 
 function isRpcUrl(source: RpcSource): source is string | readonly string[] {
@@ -226,7 +180,6 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
   const snapshot = config.snapshot ?? getSnapshot();
   const registry = createRegistryClient(snapshot);
   const checkoutOrigin = (config.checkoutOrigin ?? DEFAULT_CHECKOUT_ORIGIN).replace(/\/+$/, '');
-  const orderSecret = parseOrderSecret(config.orderSecret);
   const destinations = parseDestinations(
     config.destinations,
     adapterSet,
@@ -404,7 +357,6 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     const anchorOverride = anchorOverrides.get(net.caip2);
     return await mintId(params, {
       destination: destinationOn(net),
-      ...(orderSecret !== undefined ? { orderSecret } : {}),
       snapshot,
       adapters,
       checkoutOrigin,
@@ -437,18 +389,13 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
 
   async function createPayment(params: CreatePaymentParams): Promise<CreatedPayment> {
     await refuseBadDestination(params.network);
-    return await register(params, await mint(params));
-  }
-
-  async function register(params: CreatePaymentParams, minted: MintedId): Promise<CreatedPayment> {
+    const minted = await mint(params);
     const body: RegisterPaymentRequest = {
       id: minted.id,
       deposit_address: minted.deposit.address,
       ...(params.kind !== undefined ? { kind: params.kind } : {}),
       ...(params.metadata !== undefined ? { metadata: params.metadata } : {}),
-      ...(params.merchantReference !== undefined
-        ? { merchant_reference: params.merchantReference }
-        : {}),
+      ...(params.referenceId !== undefined ? { reference_id: params.referenceId } : {}),
       ...(params.redirectUrl !== undefined ? { redirect_url: params.redirectUrl } : {}),
       ...(params.webhookUrl !== undefined ? { webhook_url: params.webhookUrl } : {}),
     };
@@ -462,42 +409,6 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
 
     assertRegisteredPaymentMatchesMinted(payment, minted);
     return { payment, checkoutUrl: minted.checkoutUrl };
-  }
-
-  async function createOrder(params: CreateOrderParams): Promise<CreatedOrder> {
-    const payments = orderPayments(params);
-    if (payments.length < 1 || payments.length > MAX_ORDER_OPTIONS) {
-      throw new SdkConfigError(
-        `An order needs 1 to ${String(MAX_ORDER_OPTIONS)} ways to pay, not ${String(payments.length)}`,
-      );
-    }
-
-    const ready: { readonly payment: CreatePaymentParams; readonly minted: MintedId }[] = [];
-    for (const payment of payments) {
-      ready.push({ payment, minted: await mint(payment) });
-    }
-    await Promise.all(payments.map(({ network }) => refuseBadDestination(network)));
-
-    const ids: string[] = [];
-    for (const { payment, minted } of ready) {
-      ids.push((await register(payment, minted)).payment.id);
-    }
-
-    const body: CreateOrderRequest = {
-      payments: ids,
-      ...(params.label !== undefined ? { label: params.label } : {}),
-    };
-    const order = await transport.request<Order>({
-      method: 'POST',
-      path: '/v2/orders',
-      body,
-      idempotencyKey: `ord_${bytesToHex(keccak_256(TEXT_ENCODER.encode(ids.join(','))))}`,
-    });
-    for (const payment of order.payments) {
-      await assertFetchedPayment(payment);
-    }
-
-    return { order, checkoutUrl: `${checkoutOrigin}/o#${ids.join(',')}` };
   }
 
   async function getPayment(id: string): Promise<Payment> {
@@ -601,7 +512,6 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
 
   return {
     createPayment,
-    createOrder,
     getPayment,
     listPayments,
     verifyWebhook: (rawBody, headers, opts) =>
@@ -617,6 +527,6 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     checkDestination,
     assertOwnId,
     readDeposit,
-    mintId: mint,
+    createPaymentId: mint,
   };
 }

@@ -18,13 +18,9 @@ import {
   type Asset,
   type Snapshot,
 } from '@zkpay/registry';
-import { parseAmount, type AmountInput } from './amounts.js';
+import { toAtomicAmount, type AmountInput } from './amounts.js';
 import { bytesEqual, bytesToHex, hexToBytes } from './bytes.js';
-import {
-  AmountError,
-  SdkConfigError,
-  WebhookVerificationError,
-  type WebhookVerificationErrorCode } from './errors.js';
+import { WebhookVerificationError, type WebhookVerificationErrorCode } from './errors.js';
 import { toNetworkId, type NetworkInput } from './networks.js';
 
 export { WebhookVerificationError, type WebhookVerificationErrorCode };
@@ -197,9 +193,9 @@ export interface WebhookEvent {
   };
 }
 
-/** What your order asked for. A term you leave out is not checked. */
+/** What your own record says about the payment. A term you leave out is not checked. */
 export interface VerifyWebhookExpectedTerms {
-  /** A decimal string needs `asset` too, because its value depends on the asset. */
+  /** In the asset's smallest unit, as you passed it to `createPayment`. */
   readonly amount?: AmountInput;
   readonly network?: NetworkInput;
   /** A symbol such as `'USDC'`, or a CAIP-19 id. */
@@ -208,10 +204,10 @@ export interface VerifyWebhookExpectedTerms {
 
 export interface VerifyWebhookOptions {
   /**
-   * Required for `payment.*` events: either the exact payment ID string returned by your own
-   * create/mint call, or a lookup callback returning `true` only for IDs present in your order DB.
+   * Required for `payment.*` events. Answer `true` only for a payment id that you saved when you
+   * created the payment. Anyone can create a payment to your wallet, so the signature is not enough.
    */
-  readonly expectedPaymentId?: string | ((paymentId: string) => boolean | Promise<boolean>);
+  readonly isMyPayment?: (paymentId: string) => boolean | Promise<boolean>;
   /** Required for non-payment events (`destination.*`, `webhook.ping`). */
   readonly expectedMerchantId?: string;
   /**
@@ -229,7 +225,7 @@ export interface VerifyWebhookOptions {
   readonly maxAgeSeconds?: number;
   /** Override current Unix epoch seconds (for deterministic tests). */
   readonly nowSeconds?: number;
-  /** Optional additional order-level term checks (`amount`, `network`, `asset`). */
+  /** Optional checks against your own record (`amount`, `network`, `asset`). */
   readonly expected?: VerifyWebhookExpectedTerms;
 }
 
@@ -307,9 +303,6 @@ function assertExpectedTerms(
   payment: WebhookPaymentPayload,
   snapshot: Snapshot,
 ): void {
-  if (typeof expected.amount === 'string' && expected.asset === undefined) {
-    throw new SdkConfigError('expected.amount as a decimal string needs expected.asset');
-  }
   const listed = createRegistryClient(snapshot).getAsset(payment.asset);
   if (expected.network !== undefined && payment.network !== toNetworkId(expected.network)) {
     throw new WebhookVerificationError(
@@ -324,22 +317,12 @@ function assertExpectedTerms(
     );
   }
   if (expected.amount !== undefined) {
-    if (payment.amount !== atomicText(expected.amount, listed?.decimals)) {
+    if (payment.amount !== toAtomicAmount(expected.amount).toString()) {
       throw new WebhookVerificationError(
         'terms_mismatch',
         `Expected amount ${String(expected.amount)} disagrees with "${String(payment.amount)}"`,
       );
     }
-  }
-}
-
-/** `undefined` when no payment in this asset can have the amount. */
-function atomicText(amount: AmountInput, decimals: number | undefined): string | undefined {
-  try {
-    return parseAmount(amount, decimals).toString(10);
-  } catch (err) {
-    if (err instanceof AmountError) return undefined;
-    throw err;
   }
 }
 
@@ -481,22 +464,17 @@ export async function verifyWebhook(
       );
     }
 
-    const expectedPaymentId = opts.expectedPaymentId;
-    if (expectedPaymentId === undefined) {
+    if (opts.isMyPayment === undefined) {
       throw new WebhookVerificationError(
         'payment_id_mismatch',
-        'expectedPaymentId is required to verify payment.* webhook events',
+        'isMyPayment is required to verify payment.* webhook events',
       );
     }
 
-    const paymentIdMatches =
-      typeof expectedPaymentId === 'string'
-        ? payment.id === expectedPaymentId
-        : await expectedPaymentId(payment.id);
-    if (!paymentIdMatches) {
+    if (!(await opts.isMyPayment(payment.id))) {
       throw new WebhookVerificationError(
         'payment_id_mismatch',
-        'Event data.payment.id does not match expectedPaymentId',
+        'isMyPayment did not accept data.payment.id',
       );
     }
 
