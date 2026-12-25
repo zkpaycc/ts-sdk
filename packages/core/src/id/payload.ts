@@ -3,7 +3,7 @@ import { IdError } from '../errors.js';
 import { familyNameByCode } from './families/codes.js';
 import { familyRules } from './families/index.js';
 import { enforce } from './families/rules.js';
-import { interpretTerms, readTerms, writeTerms } from './terms.js';
+import { encodeTerms, interpretTerms, readTerms } from './terms.js';
 import type { DecodedId, IdFields } from './types.js';
 import { ESCAPE, PayloadReader, uint16Bytes, withLengthPrefix } from './wire.js';
 
@@ -61,7 +61,7 @@ function writePayload({ family, scheme, nonce, terms = [], ...fields }: IdFields
     withLengthPrefix(fields.anchor),
     withLengthPrefix(fields.destination),
     nonce,
-    writeTerms(terms),
+    encodeTerms(terms),
   ]);
 }
 
