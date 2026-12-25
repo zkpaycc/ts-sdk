@@ -10,9 +10,6 @@
   },
   "include": [
     "src/index.ts",
-    "src/public-rpcs.ts",
-    "src/snapshot.gen.ts",
-    "src/public-rpcs.gen.ts",
-    "src/types.gen.ts"
+    "src/public-rpcs.ts"
   ]
 }

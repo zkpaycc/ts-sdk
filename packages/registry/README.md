@@ -1,35 +1,34 @@
 # `@zkpay/registry`
 
-Hash-pinned canonical RFC 8785 (JCS) network, asset, scheme-deployment, and webhook-signer registry snapshot built from `zkpaycc/spec`, plus the separate non-hashed `@zkpay/registry/public-rpcs` fallback RPC list (`D-97`, `D-155`, `D-170`, `ARCH-04`).
+The networks, assets, zkpay contracts and webhook signers that zkpay knows, as one frozen snapshot of the data in [`zkpaycc/spec`](https://github.com/zkpaycc/spec). [`@zkpay/sdk`](../sdk/README.md) reads it, so a merchant rarely needs this package. It has no dependencies and makes no network call.
 
-Zero runtime dependencies. Works identically in browsers, edge runtimes, and Node `>=26`.
+```ts
+import { getAsset, getSchemeDeployment, listNetworks } from '@zkpay/registry';
 
-## Exports
+listNetworks({ status: 'active' }); // the networks with a live contract
+getAsset('eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e')?.decimals; // 6
+getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
+```
 
-- **`@zkpay/registry`**: `SNAPSHOT_SHA256`, `SPEC_REF`, `NETWORKS`, `SUI_NETWORK_REF_MAP`, `getSnapshot`, `getNetwork`, `getNetworkByRef`, `getAsset`, `getSchemeDeployment`, `listNetworks`, `listWebhookSigners`, `createRegistryClient`, and generated schema types (`Snapshot`, `Network`, `Asset`, `SchemeDeployment`, `WebhookSigner`).
-- **`@zkpay/registry/public-rpcs`**: `PUBLIC_RPCS`, `PUBLIC_RPCS_UPDATED_AT`, `getPublicRpcs` — keyless public fallback RPC hints explicitly excluded from `SNAPSHOT_SHA256`.
-- **`@zkpay/registry/snapshot.json`**: raw RFC 8785 (JCS) canonical JSON bytes (no trailing newline) for byte-verbatim serving (e.g. `GET /v2/registry`).
+| Export | What it is |
+| --- | --- |
+| `getNetwork`, `getNetworkByRef`, `getAsset`, `getSchemeDeployment` | One entry, or `undefined` when there is none |
+| `listNetworks`, `listWebhookSigners` | All entries, or those that match a filter |
+| `getSnapshot` | All data at once, frozen |
+| `createRegistryClient(snapshot)` | The same lookups over other data, such as a snapshot with your local chain |
+| `NETWORKS`, `SUI_NETWORK_REF_MAP` | CAIP-2 ids as constants, and by Sui chain identifier |
+| `SNAPSHOT_SHA256`, `SPEC_REF` | The hash of the data, and the spec release it comes from |
+| `@zkpay/registry/public-rpcs` | `getPublicRpcs(caip2)`: public nodes that need no key |
+| `@zkpay/registry/snapshot.json` | The data as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) |
 
-## Pinning in a consumer
+A deployment with the status `planned` has no contract yet. Its `anchor`, `deployTx`, `deployBlock` and `treasury` can be placeholders that start with `TBD-`. The hash does not cover the public nodes, so that a dead one can be replaced.
 
-Applications (`web`, `app`, merchant services) pin both the exact package version and the expected canonical snapshot SHA-256 so CI fails if the installed snapshot bytes ever drift:
+## Pin the data
 
-1. Pin an exact `@zkpay/registry` version (no `^` or `~`) in your consumer `package.json`:
+Contract addresses come from this package, so an application can check in CI that it has the data it expects:
 
-   ```json
-   {
-     "dependencies": {
-       "@zkpay/registry": "2.0.1"
-     }
-   }
-   ```
+1. Pin the exact version of `@zkpay/registry`, without `^`.
+2. Commit a file `registry.sha256` with the `SNAPSHOT_SHA256` of that version.
+3. After the install, run `pnpm exec zkpay-registry verify --expect registry.sha256`.
 
-2. Commit a `registry.sha256` file beside `package.json` containing the 64-character lowercase hex `SNAPSHOT_SHA256` for that release.
-
-3. Add a CI verification step right after `pnpm install --frozen-lockfile`:
-
-   ```bash
-   pnpm exec zkpay-registry verify --expect registry.sha256
-   ```
-
-The command hashes `node_modules/@zkpay/registry/snapshot.json`, fails unless it equals both the package's `SNAPSHOT_SHA256` and `registry.sha256`, and prints `@zkpay/registry@<version> spec=<tag>@<commit> sha256=<hash>` on one line for your CI audit log.
+It prints the installed version, spec release and hash. It fails unless the data that the lookups read, `snapshot.json` and `SNAPSHOT_SHA256` all match the file.

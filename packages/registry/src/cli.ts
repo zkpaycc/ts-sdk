@@ -1,48 +1,28 @@
 #!/usr/bin/env node
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { verifyInstalledSnapshot } from './verify.js';
 
-function main(): void {
-  const args = process.argv.slice(2);
-  const subcommand = args[0];
+const USAGE = 'Usage: zkpay-registry verify [--expect <file with the sha256>]';
 
-  if (subcommand !== 'verify') {
-    console.error('Usage: zkpay-registry verify [--expect <sha256-file>] [--snapshot <path>]');
-    process.exitCode = 1;
-    return;
-  }
-
-  let expectFile: string | undefined;
-  let snapshotPath: string | undefined;
-
-  for (let i = 1; i < args.length; i += 1) {
-    const arg = args[i];
-    const next = args[i + 1];
-    if (arg === '--expect' && next !== undefined) {
-      expectFile = path.resolve(next);
-      i += 1;
-    } else if (arg === '--snapshot' && next !== undefined) {
-      snapshotPath = path.resolve(next);
-      i += 1;
-    } else {
-      console.error(`Unknown or incomplete option: "${String(arg)}"`);
-      process.exitCode = 1;
-      return;
-    }
-  }
-
-  const res = verifyInstalledSnapshot({
-    ...(expectFile !== undefined ? { expectFile } : {}),
-    ...(snapshotPath !== undefined ? { snapshotPath } : {}),
+function readExpectedSha256(args: readonly string[]): string | undefined {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: { expect: { type: 'string' } },
   });
-
-  if (!res.ok) {
-    console.error(`FAIL ${res.line}: ${res.error ?? 'verification failed'}`);
-    process.exitCode = 1;
-    return;
-  }
-
-  console.log(res.line);
+  if (positionals.join(' ') !== 'verify') throw new Error(USAGE);
+  return values.expect === undefined
+    ? undefined
+    : readFileSync(values.expect, 'utf8').trim().toLowerCase();
 }
 
-main();
+try {
+  const { installed, problems } = verifyInstalledSnapshot(readExpectedSha256(process.argv.slice(2)));
+  console.log(installed);
+  for (const problem of problems) console.error(`FAIL ${problem}`);
+  if (problems.length > 0) process.exitCode = 1;
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}
