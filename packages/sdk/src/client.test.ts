@@ -1,8 +1,8 @@
 import { UnsupportedAnchorError } from '@zkpay/core';
 import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET, WALLETS } from '../test/merchant.js';
+import { DEFAULT_LAUNCH_ADAPTERS } from './chains.js';
 import { createZkpay, type VerifiedWebhook } from './index.js';
-import { DEFAULT_LAUNCH_ADAPTERS } from './mint.js';
 import { TEST_WEBHOOK_SIGNER, createWebhookFixtures, signTestEvent } from './testing.js';
 
 const zkpay = createZkpay({ destinations: WALLETS, webhookSigners: [TEST_WEBHOOK_SIGNER] });
