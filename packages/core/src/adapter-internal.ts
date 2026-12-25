@@ -1,18 +1,18 @@
 import type { VerifiedAnchor, VerifiedAnchorFields } from './adapter.js';
 import { bytesEqual } from './bytes.js';
-import { IdError, UnsupportedAnchorError } from './errors.js';
-import { FAMILY_VALIDATORS } from './id/families/index.js';
+import { UnsupportedAnchorError } from './errors.js';
+import { familyRules } from './id/families/index.js';
+import { MAX_PAYLOAD_BYTES } from './id/payload.js';
 import type { DecodedId } from './id/types.js';
-import { hasVerifiedAnchorBrand, registerVerifiedAnchor } from './verified-anchor-brand.js';
 
 export { parseRpcEndpoint, type RpcEndpoint } from './rpc-endpoint.js';
 
+const verifiedAnchors = new WeakSet<object>();
+
 /**
- * Internal constructor for branded `VerifiedAnchor` witnesses (`SDK-02`).
- * Imported ONLY by the family adapters and `mint.ts` in `@zkpay/sdk` (enforced by ESLint).
- *
- * Clones byte arrays and freezes the returned object so callers cannot mutate verified bytes
- * after issuance. Stops accidental misuse; not a cryptographic security boundary.
+ * Marks an anchor as verified. Only for code that has verified it: the family adapters and the
+ * registry lookup of `@zkpay/sdk`, which ESLint enforces. The result is a frozen copy, so nobody
+ * changes the bytes later. This stops mistakes, not an attacker.
  */
 export function issueVerifiedAnchor(fields: VerifiedAnchorFields): VerifiedAnchor {
   const frozenConstants = Object.freeze({ ...fields.constants });
@@ -24,34 +24,25 @@ export function issueVerifiedAnchor(fields: VerifiedAnchorFields): VerifiedAncho
     source: fields.source,
     constants: frozenConstants,
   });
-  registerVerifiedAnchor(anchorObj);
+  verifiedAnchors.add(anchorObj);
   return anchorObj as VerifiedAnchor;
 }
 
-/**
- * Runtime check that `value` was created by `issueVerifiedAnchor` rather than hand-constructed.
- */
+/** Whether `issueVerifiedAnchor` made this object. */
 export function isVerifiedAnchor(value: unknown): value is VerifiedAnchor {
-  return hasVerifiedAnchorBrand(value);
+  return typeof value === 'object' && value !== null && verifiedAnchors.has(value);
 }
 
 /**
- * Shared guard every `FamilyAdapter.deriveDeposit` calls before deriving a deposit address.
- * Verifies:
- * 1. `anchor` carries the runtime `VerifiedAnchor` brand (rejects hand-built objects),
- * 2. `anchor.family` matches `expectedFamily`,
- * 3. `anchor.scheme` matches `id.fields.scheme`,
- * 4. `anchor.network` byte-equals `id.fields.networkRef`,
- * 5. `anchor.anchor` byte-equals `id.fields.anchor`.
- *
- * Throws `UnsupportedAnchorError` on any mismatch.
+ * Every adapter calls this before it derives a deposit address. Throws `UnsupportedAnchorError`
+ * unless the anchor was verified for this payment id: same family, scheme, network and contract.
  */
 export function assertVerifiedAnchorForId(
   id: DecodedId,
   anchor: VerifiedAnchor,
   expectedFamily: string,
 ): void {
-  if (!hasVerifiedAnchorBrand(anchor)) {
+  if (!isVerifiedAnchor(anchor)) {
     throw new UnsupportedAnchorError(
       'Anchor must be created by checkAnchor() or anchorFromRegistry(); hand-built objects are refused',
       'anchor-mismatch',
@@ -85,15 +76,8 @@ export function assertVerifiedAnchorForId(
 
 /** Whether a payment id can hold these bytes as its asset. A family core does not know accepts any. */
 export function isValidAssetTerm(familyCode: number, asset: Uint8Array): boolean {
-  const family = FAMILY_VALIDATORS[familyCode];
-  if (family === undefined) return true;
-  return Object.values(family.schemes).some(({ validateAsset }) => {
-    try {
-      validateAsset(asset);
-      return true;
-    } catch (err) {
-      if (err instanceof IdError) return false;
-      throw err;
-    }
-  });
+  if (asset.length > MAX_PAYLOAD_BYTES) return false;
+  const rules = familyRules(familyCode);
+  if (rules === undefined) return true;
+  return Object.values(rules.schemes).some((scheme) => scheme.asset.accepts(asset));
 }

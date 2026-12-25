@@ -3,7 +3,8 @@ import {
   UnsupportedSchemeError,
   type AnchorFailure,
 } from './errors.js';
-import type { DecodedId, FamilyName, KnownFamilyName } from './id/types.js';
+import type { FamilyName, KnownFamilyName } from './id/families/codes.js';
+import type { DecodedId } from './id/types.js';
 
 declare const verifiedAnchorBrand: unique symbol;
 

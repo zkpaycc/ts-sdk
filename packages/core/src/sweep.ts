@@ -1,5 +1,5 @@
 import type { AssetRef } from './adapter.js';
-import type { FamilyName } from './id/types.js';
+import type { FamilyName } from './id/families/codes.js';
 
 export interface SweepOptions {
   /** Account that signs and pays the network fee. */

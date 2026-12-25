@@ -1,43 +1,54 @@
-import { isAllZero } from '../../bytes.js';
-import { IdError } from '../../errors.js';
+import { bytesToHex } from '../../bytes.js';
+import { fieldRule, nonZeroOfLength, ofLength, type FamilyRules } from './rules.js';
 
-export function validateTvmNetworkRef(bytes: Uint8Array): void {
-  if (bytes.length !== 4) {
-    throw new IdError(
-      'ID_NETWORK',
-      `tvm network ref must be a 4-byte signed int32 global ID (got ${String(bytes.length)})`,
-      'F-tvm-1',
-    );
-  }
+const INT32_BYTES = 4;
+
+function readInt32(bytes: Uint8Array): number {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getInt32(0);
 }
 
-export function validateTvmScheme1Anchor(bytes: Uint8Array): void {
-  if (bytes.length !== 32) {
-    throw new IdError(
-      'ID_ANCHOR',
-      `tvm/1 anchor must be the 32-byte forwarder code cell hash (got ${String(bytes.length)})`,
-      'F-tvm-2',
-    );
-  }
+function writeInt32(value: number): Uint8Array {
+  const bytes = new Uint8Array(INT32_BYTES);
+  new DataView(bytes.buffer).setInt32(0, value);
+  return bytes;
 }
 
-export function validateTvmScheme1Destination(bytes: Uint8Array): void {
-  // D-154: exactly 32 bytes (workchain 0 account ID), non-zero, no bound memo.
-  if (bytes.length !== 32 || isAllZero(bytes)) {
-    throw new IdError(
-      'ID_DESTINATION',
-      'tvm/1 destination must be a non-zero 32-byte account ID with no bound memo',
-      'F-tvm-3',
-    );
-  }
+function fromCaip2(reference: string): Uint8Array | undefined {
+  const networkRef = writeInt32(Number(reference));
+  return String(readInt32(networkRef)) === reference ? networkRef : undefined;
 }
 
-export function validateTvmScheme1Asset(bytes: Uint8Array): void {
-  if (bytes.length !== 32 || isAllZero(bytes)) {
-    throw new IdError(
-      'ID_TERM_VALUE',
-      'tvm/1 asset term must be a non-zero 32-byte jetton master account ID',
-      'F-tvm-4',
-    );
-  }
-}
+export const tvm: FamilyRules = {
+  networkRef: fieldRule(
+    'F-tvm-1',
+    'ID_NETWORK',
+    'tvm network ref must be a 4-byte signed int32 global ID',
+    ofLength(INT32_BYTES),
+  ),
+  schemes: {
+    1: {
+      anchor: fieldRule(
+        'F-tvm-2',
+        'ID_ANCHOR',
+        'tvm/1 anchor must be the 32-byte forwarder code cell hash',
+        ofLength(32),
+      ),
+      destination: fieldRule(
+        'F-tvm-3',
+        'ID_DESTINATION',
+        'tvm/1 destination must be a non-zero 32-byte account ID with no bound memo',
+        nonZeroOfLength(32),
+      ),
+      asset: fieldRule(
+        'F-tvm-4',
+        'ID_TERM_VALUE',
+        'tvm/1 asset term must be a non-zero 32-byte jetton master account ID',
+        nonZeroOfLength(32),
+      ),
+    },
+  },
+  slip44: 607,
+  toCaip2: (networkRef) => `tvm:${String(readInt32(networkRef))}`,
+  fromCaip2,
+  tokenToCaip19: (asset) => `jetton:0:${bytesToHex(asset)}`,
+};

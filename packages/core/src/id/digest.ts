@@ -5,19 +5,19 @@ import { NONCE_BYTES } from './payload.js';
 const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CROCKFORD_SET = new Set(CROCKFORD_ALPHABET.split(''));
 
-/** Computes the 32-byte Keccak-256 digest of a canonical payment ID payload (`SPEC.md` Section 5.1). */
+/** The Keccak-256 hash of a payload, 32 bytes. The deposit address comes from it. */
 export function digest(payload: Uint8Array): Uint8Array {
   return keccak_256(payload);
 }
 
-/** Returns the 64-character lowercase hex digest with no `0x` prefix (`D-25`). */
+/** The digest as 64 lowercase hex characters, without `0x`. */
 export function digestHex(payload: Uint8Array): string {
   return bytesToHex(digest(payload));
 }
 
 /**
- * Derives the 10-symbol Crockford payment ref (`XXXXX-XXXXX`) from the first 50 bits of `digestBytes`
- * (`SPEC.md` Section 5.2, `D-104`).
+ * The short name of a payment for people, `XXXXX-XXXXX`: the first 50 bits of its digest in
+ * Crockford base32. It cannot be turned back into the payment id.
  */
 export function paymentRef(digestBytes: Uint8Array): string {
   if (digestBytes.length < 7) {
@@ -40,8 +40,8 @@ export function paymentRef(digestBytes: Uint8Array): string {
 }
 
 /**
- * Normalizes a user-entered payment ref: case-insensitive, ignores ASCII spaces and hyphens,
- * maps `I`/`L` -> `1` and `O` -> `0`, and returns canonical `XXXXX-XXXXX`.
+ * Reads a payment ref that somebody typed and returns it as `XXXXX-XXXXX`. It takes small letters,
+ * `I` and `L` for `1`, `O` for `0`, and any spaces or hyphens. Throws `RangeError` for anything else.
  */
 export function parsePaymentRef(text: string): string {
   const stripped = text.replace(/[ \t\r\n-]+/g, '').toUpperCase();
@@ -60,16 +60,14 @@ export function parsePaymentRef(text: string): string {
 }
 
 /**
- * Splits a display address into 4-character groups and selects a deterministic middle marked group
- * (`D-73`, `D-172`). NEAR named accounts (containing `.`, neither `0u` universal nor 64-hex implicit)
- * return `{ groups: [addressText], index: -1 }` so human-readable names stay intact.
+ * Splits an address into groups of four characters and picks one from the middle for people to
+ * compare, always the same one for the same address. A NEAR account name stays whole, with index -1.
  */
 export function markedGroup(addressText: string): { groups: string[]; index: number } {
   if (addressText.length === 0) {
     return { groups: [], index: -1 };
   }
 
-  // NEAR named-account exception (D-172): e.g. "merchant.near", "sub.merchant.testnet".
   const isNearNamed =
     addressText.includes('.') &&
     !addressText.startsWith('0u') &&
@@ -95,7 +93,7 @@ export function markedGroup(addressText: string): { groups: string[]; index: num
   return { groups, index };
 }
 
-/** Generates a 16-byte CSPRNG nonce (`D-16`) using Web Crypto (`crypto.getRandomValues`). */
+/** 16 random bytes for the nonce of a new payment id. */
 export function randomNonce(): Uint8Array {
   const bytes = new Uint8Array(NONCE_BYTES);
   globalThis.crypto.getRandomValues(bytes);
