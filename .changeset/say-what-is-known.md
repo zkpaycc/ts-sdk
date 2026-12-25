@@ -11,7 +11,7 @@ What can need a change in your code:
 - An option or parameter that the SDK does not know, or that is `undefined`, throws `SdkConfigError`. `apiKey: process.env.ZKPAY_API_KEY` now fails at the start when the variable is not set.
 - `readDeposit` throws `BalanceUnreadableError` when a token does not answer. Before, that balance was 0. An RPC of another network throws `WrongNetworkError`.
 - A Solana token by address needs `standard: 'spl'` or `standard: 'token-2022'`, because the token program is part of the id. `readSolanaTokenStandard` from `@zkpay/sdk/solana` asks the chain.
-- Every field of a payment is checked, in API answers and in webhooks. API answers need `sequence`, so if you host zkpay yourself, update it before the SDK.
+- Every field of a payment in an API answer is checked, and `sequence` has to be there. If you host zkpay yourself, update it before the SDK. In a webhook, every field that follows from the id is checked, now with the deposit address, the contract and the expiry.
 - `logger` needs a `warn` method, and `debug` is gone.
 - The type `WebhookPaymentPayload` is now `PayerPayment`. `OpenApiComponents`, `OpenApiPaths` and `OpenApiWebhooks` are gone.
 
