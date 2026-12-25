@@ -1,6 +1,8 @@
 # zkpay TypeScript SDK (v2)
 
-pnpm workspace hosting the zkpay v2 protocol libraries, merchant SDK with its chain adapters, and permissionless recovery CLI.
+zkpay is software for taking crypto payments. Your customer pays a contract that can only pay you, and zkpay never holds or controls the money.
+
+This repo holds the merchant SDK with its chain adapters, the libraries it is built on, and the recovery command that works without zkpay, as one pnpm workspace.
 
 ## Packages
 
