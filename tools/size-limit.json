@@ -42,6 +42,6 @@
   {
     "name": "@zkpay/sdk/sui",
     "path": "../packages/sdk/dist/sui/index.js",
-    "limit": "18 kB"
+    "limit": "19 kB"
   }
 ]

@@ -215,7 +215,8 @@ Each `/sweep` exports three functions. `buildSweep` builds the transaction and n
 
 - `evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
 - `solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `buildSweep` takes `assetDetails[].tokenAccount` to sweep another token account of the deposit instead of its associated one.
-- `sui/sweep` also has `buildImmutablePublishTx` and `buildCreateRegistryTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a transaction on Sui holds no more. A deposit with more coins needs another sweep. `pickSuiSweepCoins` from `@zkpay/sdk/sui` picks the same ones, and `deriveSuiDepositRaw` gives the address of a deposit from its parts.
+- `sui/sweep` also has `buildImmutablePublishTx` and `buildCreateRegistryTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a transaction on Sui holds no more. A deposit with more coins needs another sweep. `pickSuiSweepCoins` picks the same ones.
+- `deriveSuiDepositRaw` from `@zkpay/sdk/sui` gives the address of a deposit from its parts.
 - `createSuiGrpcReader` takes a `historyUrl`, a Sui GraphQL URL. Fullnodes prune old transactions, and `checkAnchor` needs the one that published the package. The reader checks the answer against the digest from the fullnode, so `historyUrl` does not have to be trusted.
 
 ## License

@@ -27,7 +27,7 @@ For wallets, explorers and sweepers that use the adapters:
 
 - Each `/sweep` entry exports `readSweepOutcome`, which reads from the contract's records what a sent transaction paid out. `simulateSweep` takes the result of `buildSweep` on every chain and returns the same kind of outcome.
 - `createReader(url, { network })` refuses an RPC of another network. Every reader throws when a balance cannot be read.
-- On Sui, a sweep takes at most 500 coin objects of a type, the largest first, so an address with more needs more than one. `pickSuiSweepCoins` makes the same choice for your own list. `buildSweep` finds the package itself and has no `packageId` option, and the gRPC reader has `call` instead of `client`.
+- On Sui, a sweep takes at most 500 coin objects of a type, the largest first, so an address with more needs more than one. `pickSuiSweepCoins` from `@zkpay/sdk/sui/sweep` makes the same choice for your own list. `buildSweep` finds the package itself and has no `packageId` option, and the gRPC reader has `call` instead of `client`.
 - On Solana, `toTransactionMessage` turns the result of `buildSweep` into a message with your blockhash, and the options `recentBlockhash` and `treasury` are gone.
 - `@zkpay/sdk/mint` exports `resolveAsset` instead of `resolveAssetInput`. `mintId` has no `scheme` and no `anchorOverride`.
 - Constants and helpers that only the adapters used are no longer exported.

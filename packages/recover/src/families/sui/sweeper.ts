@@ -1,7 +1,7 @@
 import type { SuiCoinObject, UnsignedSweep } from '@zkpay/core';
-import { decodeSuiAssetCoinType, pickSuiSweepCoins } from '@zkpay/sdk/sui';
+import { decodeSuiAssetCoinType } from '@zkpay/sdk/sui';
 import type { SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
-import { buildSweep, simulateSweep } from '@zkpay/sdk/sui/sweep';
+import { buildSweep, pickSuiSweepCoins, simulateSweep } from '@zkpay/sdk/sui/sweep';
 import type { Holding, Sweeper, VerifiedPayment } from '../family.js';
 import { parseKey } from './key.js';
 import { exportSweep, signSweep } from './transaction.js';

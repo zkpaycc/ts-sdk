@@ -24,6 +24,7 @@ export type { SweepSimulation } from '../sweep-outcome.js';
 export { buildCreateRegistryTx, buildImmutablePublishTx } from './deploy.js';
 export { readSweepOutcome, type SuiEventRecord } from './sweep-outcome.js';
 export { simulateSweep } from './sweep-simulation.js';
+export { pickSuiSweepCoins };
 export type { SuiUnsignedSweepPayload };
 
 export interface SuiSweepOptions extends SweepOptions {
