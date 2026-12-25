@@ -1,5 +1,18 @@
 # zkpay-recover
 
+## 2.2.0
+
+### Minor Changes
+
+- 7819c95: `--asset` takes an asset id only when it fits the network. Before, any `slip44` id meant the network's own coin and any EVM namespace meant ERC-20. An unknown or malformed asset now gets an error that lists the symbols of the network.
+
+
+### Patch Changes
+
+- Updated dependencies [7819c95]
+  - @zkpay/core@2.1.0
+  - @zkpay/sdk@2.2.0
+
 ## 2.1.2
 
 ### Patch Changes

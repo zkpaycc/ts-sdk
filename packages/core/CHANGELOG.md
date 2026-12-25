@@ -1,5 +1,16 @@
 # @zkpay/core
 
+## 2.1.0
+
+### Minor Changes
+
+- 7819c95: Order links and the order nonce are gone.
+
+  - `orderNonce` is no longer exported. Ids you already have stay valid.
+  - `parse` no longer reads order links (`/o`), and the `order` and `shortLink` kinds are gone. Such a link is now `unknown`.
+  - `PaymentRequest` no longer has the `server` kind.
+
+
 ## 2.0.2
 
 ### Patch Changes
