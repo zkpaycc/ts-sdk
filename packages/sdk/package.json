@@ -69,8 +69,8 @@
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
-    "test:anvil": "vitest run src/evm/anvil.test.ts",
-    "test:localnet": "vitest run src/sui/localnet.test.ts",
+    "test:anvil": "vitest run --root ../.. --dir . .anvil.test.ts",
+    "test:localnet": "vitest run --root ../.. --dir . .localnet.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
