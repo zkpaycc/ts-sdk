@@ -58,7 +58,7 @@ describe('the contract for a new payment', () => {
     expect(anchorOnBaseSepolia(chains).scheme).toBe(scheme);
   });
 
-  it.each(['issuance-closed', 'recovery-only'])('is never one that is %s', (status) => {
+  it.each(['issuance-closed', 'recovery-only', 'a-later-status'])('is never one that is %s', (status) => {
     const chains = createChains(withStatus(BASE_SEPOLIA, status));
 
     expect(() => anchorOnBaseSepolia(chains)).toThrow(
@@ -93,7 +93,7 @@ describe('the contract of a payment that exists already', () => {
     return anchorOfPayment(chains, network, adapterOn(chains, network), scheme);
   };
 
-  it.each(['active', 'issuance-closed', 'recovery-only'])('is known while it is %s', (status) => {
+  it.each(['active', 'issuance-closed', 'recovery-only', 'a-later-status'])('is known while it is %s', (status) => {
     expect(find(withStatus(BASE_SEPOLIA, status))?.scheme).toBe(1);
   });
 
