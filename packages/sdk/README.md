@@ -172,7 +172,7 @@ Every error extends `ZkpayError` and has a `code`.
 
 - `checkDestination(network)` asks the chain whether your wallet can take the network's own coin. `checkDestination(network, address)` asks it for another wallet.
 - `assertOwnId(id)` throws unless the id is intact and pays one of your destinations.
-- `readDeposit(id)` reads what a deposit address holds, from the chain and not from zkpay.
+- `readDeposit(id)` reads what a deposit address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base, and seconds elsewhere.
 - `createPaymentId(params)` creates a payment id without telling zkpay. It makes no network call.
 - `parsePayment(id, answer)` reads a payment that you fetched without `createZkpay`, for example in a browser. Give it the JSON of `GET /v2/payments/{id}`. It throws unless every field is there and agrees with the id.
 
