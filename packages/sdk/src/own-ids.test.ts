@@ -97,7 +97,7 @@ describe('assertOwnId', () => {
     expect(() => assertOwnId(id)).toThrow(UnsupportedSchemeError);
   });
 
-  it.each(['issuance-closed', 'recovery-only'])(
+  it.each(['issuance-closed', 'recovery-only', 'a-later-status'])(
     'still knows a payment through a contract that is %s',
     async (status) => {
       const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, status);

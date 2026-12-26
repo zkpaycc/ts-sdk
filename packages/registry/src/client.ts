@@ -1,10 +1,12 @@
 import type { Asset, Network, SchemeDeployment, Snapshot, WebhookSigner } from './types.gen.js';
 
-/** `scheme` and `status` keep a network when one of its deployments matches all that is given. */
+/** All but `family` keep a network when one of its deployments matches all that is given. */
 export interface NetworkFilter {
   readonly family?: string;
   readonly scheme?: string;
   readonly status?: string;
+  /** Such as `isOpen`, `isServed` or `isDeployed`. */
+  readonly deployment?: (deployment: SchemeDeployment) => boolean;
 }
 
 export interface WebhookSignerFilter {
@@ -62,12 +64,16 @@ export function createRegistryClient(snapshot: Snapshot): RegistryClient {
     ),
   );
 
-  const isDeployed = (network: Network, { scheme, status }: NetworkFilter): boolean =>
+  const hasDeployment = (
+    { caip2 }: Network,
+    { scheme, status, deployment: isWanted = () => true }: NetworkFilter,
+  ): boolean =>
     schemeDeployments.some(
       (deployment) =>
-        deployment.caip2 === network.caip2 &&
+        deployment.caip2 === caip2 &&
         matches(deployment.scheme, scheme) &&
-        matches(deployment.status, status),
+        matches(deployment.status, status) &&
+        isWanted(deployment),
     );
 
   return {
@@ -77,11 +83,12 @@ export function createRegistryClient(snapshot: Snapshot): RegistryClient {
     getAsset: (assetId) => assetByKey.get(assetKey(assetId)),
     getSchemeDeployment: (caip2, scheme) => deploymentByKey.get(joinKey(caip2, scheme)),
     listNetworks: (filter = {}) => {
-      const needsDeployment = filter.scheme !== undefined || filter.status !== undefined;
+      const { scheme, status, deployment } = filter;
+      const needsDeployment = [scheme, status, deployment].some((wanted) => wanted !== undefined);
       return networks.filter(
         (network) =>
           matches(network.family, filter.family) &&
-          (!needsDeployment || isDeployed(network, filter)),
+          (!needsDeployment || hasDeployment(network, filter)),
       );
     },
     listWebhookSigners: (filter = {}) =>

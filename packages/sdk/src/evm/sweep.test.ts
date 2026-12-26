@@ -87,11 +87,18 @@ describe('simulateSweep on a chain without Multicall3', () => {
   });
 
   it('names the error of the contract', async () => {
-    const data = encodeErrorResult({ abi: ZKPAY_DEPOSIT_FACTORY_ABI, errorName: 'FeeGasTooLow' });
+    const data = encodeErrorResult({ abi: ZKPAY_DEPOSIT_FACTORY_ABI, errorName: 'RanOutOfGas' });
     const error = { code: 3, message: 'execution reverted', data };
     await expect(simulate({ error })).resolves.toEqual({
       ok: false,
-      error: 'The sweep reverts with FeeGasTooLow',
+      error: 'The sweep reverts with RanOutOfGas',
+    });
+  });
+
+  it.each(['out of gas', 'EVM error OutOfGas'])('takes "%s" for a failed sweep', async (message) => {
+    await expect(simulate({ error: { code: -32_000, message } })).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining(message) as string,
     });
   });
 

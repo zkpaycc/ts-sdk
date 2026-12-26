@@ -7,6 +7,7 @@ export {
   type RegistryClient,
   type WebhookSignerFilter,
 } from './client.js';
+export { isDeployed, isOpen, isServed } from './deployments.js';
 export { NETWORKS } from './networks.js';
 export { SNAPSHOT_SHA256, SPEC_REF } from './snapshot.js';
 export type {
@@ -35,7 +36,7 @@ export const getAsset = bundled.getAsset;
 /** The contract of a scheme on a network, such as `getSchemeDeployment('eip155:8453', 'eip155/1')`. */
 export const getSchemeDeployment = bundled.getSchemeDeployment;
 
-/** Every network, or those that match the filter, such as `{ status: 'active' }`. */
+/** Every network, or those that match the filter, such as `{ deployment: isOpen }`. */
 export const listNetworks = bundled.listNetworks;
 
 /** Every address that signs webhooks, or those that match the filter. */
