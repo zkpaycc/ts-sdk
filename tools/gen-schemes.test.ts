@@ -105,8 +105,6 @@ async function writeEvmArtifacts(): Promise<void> {
     }),
     factoryInitcodeHash: evm['factoryInitcodeHash'],
     implementationInitcodeHash: evm['implementationInitcodeHash'],
-    feeGas: evm['feeGas'],
-    feeOverhead: evm['feeOverhead'],
     depositCreationPrefix: evm['depositCreationPrefix'],
     depositRuntimeHead: evm['runtimeHead'],
     depositRuntimeMid: evm['runtimeMid'],

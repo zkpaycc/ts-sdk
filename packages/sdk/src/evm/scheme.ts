@@ -16,9 +16,6 @@ export interface Eip155SchemeConstants {
   readonly saltFactory: string;
   readonly factoryInitcodeHash: string;
   readonly implementationInitcodeHash: string;
-  /** Gas that the contract keeps back for the fee transfer. */
-  readonly feeGas: number;
-  readonly feeOverhead: number;
 }
 
 const IMPLEMENTATION_SALT = new Uint8Array(32);
@@ -49,7 +46,5 @@ export function schemeConstants(): Eip155SchemeConstants {
     saltFactory: EIP155_1_SCHEME.saltFactory,
     factoryInitcodeHash: EIP155_1_SCHEME.factoryInitcodeHash,
     implementationInitcodeHash: EIP155_1_SCHEME.implementationInitcodeHash,
-    feeGas: EIP155_1_SCHEME.feeGas,
-    feeOverhead: EIP155_1_SCHEME.feeOverhead,
   };
 }

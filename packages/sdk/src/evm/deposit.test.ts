@@ -62,8 +62,8 @@ describe('schemeConstants', () => {
     expect(schemeConstants()).toMatchObject({
       scheme: 1,
       status: 'draft',
-      factory: '0x7226662bFF074F0E23B1af96D2c9f101921d3CA6',
-      implementation: '0x6c21DA1E9A0C4E6d13E044B54e54436EBf7c276e',
+      factory: '0xBcf93629b2617D5Cc2c624Fe33Faf71AD27a4676',
+      implementation: '0x37389053714D5766d5ed3C5914c65B156552518e',
     });
   });
 

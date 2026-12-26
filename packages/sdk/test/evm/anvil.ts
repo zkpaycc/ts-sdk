@@ -69,10 +69,10 @@ export class Anvil {
     this.node = node;
   }
 
-  static async start(chainId = 31_337): Promise<Anvil> {
+  static async start(chainId = 31_337, hardfork = 'osaka'): Promise<Anvil> {
     if (ANVIL === undefined) throw new Error('Anvil is not installed');
     const options = ['--port', '0', '--chain-id', String(chainId)];
-    const rules = ['--hardfork', 'osaka', '--enable-tx-gas-limit'];
+    const rules = ['--hardfork', hardfork, '--enable-tx-gas-limit'];
     const node = startNode(ANVIL, [...options, ...rules]);
     const url = await readListeningUrl(node.stdout);
     node.stdout.resume();

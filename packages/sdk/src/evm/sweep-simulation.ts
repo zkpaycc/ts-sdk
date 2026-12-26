@@ -32,7 +32,7 @@ function isRevert(err: unknown): err is RpcError {
     err instanceof RpcError &&
     (err.rpcCode === REVERT_CODE ||
       err.data !== undefined ||
-      /revert|out of ?gas/i.test(err.message))
+      /revert|out ?of ?gas/i.test(err.message))
   );
 }
 

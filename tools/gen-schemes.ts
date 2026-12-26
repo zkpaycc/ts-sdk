@@ -39,8 +39,6 @@ interface EvmBuildJson extends BuildJson {
   readonly implementation: Address;
   readonly factoryInitcodeHash: Hex;
   readonly implementationInitcodeHash: Hex;
-  readonly feeGas: number;
-  readonly feeOverhead: number;
   readonly depositCreationPrefix: Hex;
   readonly depositRuntimeHead: Hex;
   readonly depositRuntimeMid: Hex;
@@ -186,8 +184,6 @@ function generateEip155v1(options: GenerateOptions): void {
     'implementation',
     'factoryInitcodeHash',
     'implementationInitcodeHash',
-    'feeGas',
-    'feeOverhead',
     'depositCreationPrefix',
     'depositRuntimeHead',
     'depositRuntimeMid',
@@ -210,8 +206,6 @@ function generateEip155v1(options: GenerateOptions): void {
     `  saltFactory: ${JSON.stringify(build.saltFactory)},`,
     `  factoryInitcodeHash: ${JSON.stringify(build.factoryInitcodeHash)},`,
     `  implementationInitcodeHash: ${JSON.stringify(build.implementationInitcodeHash)},`,
-    `  feeGas: ${String(build.feeGas)},`,
-    `  feeOverhead: ${String(build.feeOverhead)},`,
     `  depositCreationPrefix: ${JSON.stringify(build.depositCreationPrefix)},`,
     `  runtimeHead: ${JSON.stringify(build.depositRuntimeHead)},`,
     `  runtimeMid: ${JSON.stringify(build.depositRuntimeMid)},`,

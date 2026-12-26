@@ -18,6 +18,8 @@ const KEY = ['--key', 'env:SWEEPER_KEY'];
 const WITH_KEY: Person = { env: { SWEEPER_KEY: FUNDED_WALLET.key } };
 const EMPTY_WALLET_KEY = `0x${'5e'.repeat(32)}`;
 const REFUSES_COIN = '0x60006000fd';
+/** The code of a merchant that refuses coins that come with less than 60,000 gas. */
+const WANTS_60_000_GAS = '0x5a61ea6011600957005b5f5ffd';
 /** The code of a merchant that spends about 22,000 gas on each slot when coins arrive. */
 const writesSlots = (count: number) =>
   `0x61${count.toString(16).padStart(4, '0')}5b808055600190038060035700`;
@@ -166,13 +168,16 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   it.each([
-    ['when the estimate only covers a refused transfer', 60, 800_000],
-    ['up to the most that a transaction can have', 650, 15_000_000],
-  ])('gives a merchant contract the gas it needs, %s', async (_, slots, estimate) => {
-    const { text, deposit } = await newPayment(await newSmartMerchant(writesSlots(slots)));
+    ['when a sweep that the merchant refuses is all that the estimate covers', WANTS_60_000_GAS, null],
+    ['when the sweep reverts with the estimate', writesSlots(60), 800_000],
+    ['up to the most that a transaction can have', writesSlots(650), 15_000_000],
+  ])('gives a merchant contract the gas it needs, %s', async (_, code, estimate) => {
+    const { text, deposit } = await newPayment(await newSmartMerchant(code));
     await chain.transact({ to: deposit, value: 1_000n });
     intercept = ({ method }) =>
-      method === 'eth_estimateGas' ? { result: numberToHex(estimate) } : undefined;
+      method === 'eth_estimateGas' && estimate !== null
+        ? { result: numberToHex(estimate) }
+        : undefined;
 
     expect(await sweep(text)).toMatchObject({ exitCode: 0, json: { assets: [{ merchant: '995' }] } });
     expect(await chain.coinBalance(deposit)).toBe(0n);
@@ -185,7 +190,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     const { exitCode, json } = await sweep(text);
 
     expect(exitCode).toBe(5);
-    expect(json).toMatchObject({ assets: [], unconfirmed: [{ reason: 'payout-deferred' }] });
+    expect(json).toMatchObject({ assets: [], unconfirmed: [{ reason: 'dry-run-failed' }] });
     expect(countSent()).toBe(0);
   });
 
@@ -203,7 +208,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     expect(exitCode).toBe(6);
     expect(json).toMatchObject({
       assets: [{ asset: tokenAsset(token).caip19.toLowerCase(), merchant: '995' }],
-      unconfirmed: greedy.map(() => ({ reason: 'payout-deferred' })),
+      unconfirmed: greedy.map(() => ({ reason: 'dry-run-failed' })),
     });
     expect(await chain.tokenBalance(token, deposit)).toBe(0n);
   });

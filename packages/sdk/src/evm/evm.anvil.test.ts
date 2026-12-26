@@ -18,7 +18,13 @@ import {
   tokenAsset,
   type EvmPayment,
 } from '../../test/evm/payment.js';
-import { eip155Adapter, formatEip55Address, parseEip55Address, schemeConstants } from './index.js';
+import {
+  EIP7708_SYSTEM_ADDRESS,
+  eip155Adapter,
+  formatEip55Address,
+  parseEip55Address,
+  schemeConstants,
+} from './index.js';
 import { callInOrder } from './multicall.js';
 import { createEip155Reader, type FetchEip155Reader } from './reader.js';
 import {
@@ -33,6 +39,8 @@ const COIN = nativeAsset();
 const ONE_COIN = 1_000_000_000_000_000_000n;
 const REFUSES_COIN = '0x60006000fd';
 const TAKES_COIN = '0x60006000a000';
+/** Writes 60 storage slots when coins arrive, which takes about 1.3 million gas. */
+const WRITES_60_SLOTS = '0x61003c5b808055600190038060035700';
 const NICK_PROXY_CODE_HASH = '0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989';
 
 let nextNonce = 0;
@@ -128,16 +136,22 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
     await expect(send(unsigned)).resolves.toMatchObject({ unconfirmed });
   });
 
-  it('shows that too little gas would leave the money in the deposit', async () => {
-    const payment = await newPayment();
+  it('shows that a sweep reverts when the destination uses up the gas', async () => {
+    const expensive = '0x0000000000000000000000000000000000007703';
+    await chain.request('anvil_setCode', [expensive, WRITES_60_SLOTS]);
+    const payment = await newPayment(expensive);
     await fund(payment, ONE_COIN);
     const unsigned = await build(payment, [COIN]);
+    const simulateWith = (gas: bigint) => simulateSweep(unsigned, reader, { gas });
 
-    const outcomes = await Promise.all(
-      [120_000n, 1_000_000n].map((gas) => simulateSweep(unsigned, reader, { gas })),
-    );
-    expect(outcomes[0]).not.toMatchObject({ ok: true, outcome: { unconfirmed: [] } });
-    expect(outcomes[1]).toMatchObject({ ok: true, outcome: { unconfirmed: [] } });
+    await expect(simulateWith(800_000n)).resolves.toEqual({
+      ok: false,
+      error: 'The sweep reverts with RanOutOfGas',
+    });
+    await expect(simulateWith(2_000_000n)).resolves.toMatchObject({
+      ok: true,
+      outcome: { unconfirmed: [] },
+    });
   });
 
   it('accepts for a destination what the contract can pay', async () => {
@@ -210,5 +224,24 @@ describe.skipIf(!HAS_ANVIL)('a dry run on a chain that is not ready', () => {
 
     await chain.installMulticall3();
     await expect(simulate()).resolves.toEqual({ ok: false, error });
+  });
+});
+
+describe.skipIf(!HAS_ANVIL)('a payment on a local chain with the rules of Glamsterdam', () => {
+  let chain: Anvil;
+
+  beforeAll(async () => {
+    chain = await Anvil.start(undefined, 'amsterdam');
+  });
+  afterAll(() => chain.stop());
+
+  it('leaves a log in the name of the EIP-7708 address', async () => {
+    const { deposit } = await newPayment();
+
+    const { logs } = await chain.transact({ to: deposit.address, value: ONE_COIN });
+
+    expect(logs).toMatchObject([
+      { address: EIP7708_SYSTEM_ADDRESS, data: `0x${ONE_COIN.toString(16).padStart(64, '0')}` },
+    ]);
   });
 });
