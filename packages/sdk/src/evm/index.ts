@@ -28,6 +28,9 @@ export {
   type FetchEip155Reader,
 };
 
+/** Networks with EIP-7708 log each transfer of the coin in the name of this address. The registry has the first such block as `eip7708Logs`. */
+export const EIP7708_SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
+
 function toReaderOptions({ network, finality }: ReaderOptions): Eip155ReaderOptions {
   return {
     blockTag: finality ?? 'latest',

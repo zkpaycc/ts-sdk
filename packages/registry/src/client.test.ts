@@ -2,6 +2,7 @@ import { hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 import { describe, expect, it } from 'vitest';
 import fixture from '../test/fixture-snapshot.json' with { type: 'json' };
 import { createRegistryClient, type NetworkFilter } from './client.js';
+import { isOpen } from './deployments.js';
 import type { Snapshot } from './types.gen.js';
 
 const BASE = 'eip155:8453';
@@ -117,7 +118,12 @@ describe('listNetworks', () => {
     expect(list({ status: 'active' })).toEqual([BASE]);
   });
 
-  it('needs one deployment that has both the scheme and the status', () => {
+  it('filters by what the status of a deployment means', () => {
+    expect(list({ deployment: isOpen })).toEqual([BASE]);
+    expect(list({ deployment: (deployment) => !isOpen(deployment) })).toEqual(['eip155:11155111']);
+  });
+
+  describe('with a second contract that no longer takes payments', () => {
     const second = createRegistryClient({
       ...snapshot,
       schemeDeployments: snapshot.schemeDeployments.flatMap((deployment) => [
@@ -125,7 +131,13 @@ describe('listNetworks', () => {
         { ...deployment, scheme: 'eip155/2', status: 'recovery-only' },
       ]),
     });
-    expect(second.listNetworks({ scheme: 'eip155/2', status: 'active' })).toEqual([]);
+
+    it.each<[string, NetworkFilter]>([
+      ['status', { scheme: 'eip155/2', status: 'active' }],
+      ['meaning', { scheme: 'eip155/2', deployment: isOpen }],
+    ])('needs one deployment that has both the scheme and the %s', (_, filter) => {
+      expect(second.listNetworks(filter)).toEqual([]);
+    });
   });
 
   it('gives a new list, so that a caller may sort it', () => {

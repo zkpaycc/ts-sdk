@@ -3,9 +3,9 @@
 The networks, assets, zkpay contracts and webhook signers that zkpay knows, as one frozen snapshot of the data in [`zkpaycc/spec`](https://github.com/zkpaycc/spec). [`@zkpay/sdk`](../sdk/README.md) reads it, so a merchant rarely needs this package. It has no dependencies and makes no network call.
 
 ```ts
-import { getAsset, getSchemeDeployment, listNetworks } from '@zkpay/registry';
+import { getAsset, getSchemeDeployment, isOpen, listNetworks } from '@zkpay/registry';
 
-listNetworks({ status: 'active' }); // the networks with a live contract
+listNetworks({ deployment: isOpen }); // the networks that take new payments
 getAsset('eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e')?.decimals; // 6
 getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 ```
@@ -14,6 +14,7 @@ getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 | --- | --- |
 | `getNetwork`, `getNetworkByRef`, `getAsset`, `getSchemeDeployment` | One entry, or `undefined` when there is none |
 | `listNetworks`, `listWebhookSigners` | All entries, or those that match a filter |
+| `isOpen`, `isServed`, `isDeployed` | What the status of a contract means: it takes new payments, zkpay forwards its payments, it exists |
 | `getSnapshot` | All data at once, frozen |
 | `createRegistryClient(snapshot)` | The same lookups over other data, such as a snapshot with your local chain |
 | `NETWORKS`, `SUI_NETWORK_REF_MAP` | CAIP-2 ids as constants, and by Sui chain identifier |
