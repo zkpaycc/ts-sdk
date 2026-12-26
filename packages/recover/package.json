@@ -1,6 +1,6 @@
 {
   "name": "zkpay-recover",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Moves the money of a zkpay payment to its merchant without any zkpay server",
   "type": "module",
   "license": "Apache-2.0",

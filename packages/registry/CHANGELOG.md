@@ -1,5 +1,23 @@
 # @zkpay/registry
 
+## 2.1.0
+
+### Minor Changes
+
+- b003e69: EVM payments use the new zkpay contract, `0xBcf93629b2617D5Cc2c624Fe33Faf71AD27a4676`, on Sepolia, Base Sepolia and BNB testnet. Older versions list the old one, `0x7226662bFF074F0E23B1af96D2c9f101921d3CA6`.
+- 0564f61: The lookups and `snapshot.json` now read the same copy of the data, and `zkpay-registry verify` checks that copy.
+  
+  - `getSnapshot()` and everything in it is frozen, so no other code in your process can change a contract address.
+  - `zkpay-registry verify` has no `--snapshot` option. It checks the installed package, with `--expect <file>` against the hash you committed.
+  - `getAsset` finds an ERC-20 token in any letter case, and a Sui coin type with `::` or percent-encoded.
+  - Fields that can hold a placeholder of a network that is not live yet say so in their type: `` `TBD-${string}` ``.
+  - `REGISTRY_PACKAGE_NAME`, `PUBLIC_RPCS`, `PUBLIC_RPCS_UPDATED_AT` and the type `PublicRpcs` are gone. Use `getPublicRpcs(caip2)`.
+- b003e69: `isOpen`, `isServed` and `isDeployed` say what the `status` of a contract means: it takes new payments, zkpay forwards its payments, it exists. `listNetworks({ deployment: isOpen })` lists the networks that take new payments.
+
+### Patch Changes
+
+- b003e69: Update bundled registry snapshot to registry-v0.1.0-next.4 (`67c4db5fb3a2cb1b372a3e70d7332f40c5ff6d76968b6e587e6066041ca116ff`).
+
 ## 2.0.1
 
 ### Patch Changes

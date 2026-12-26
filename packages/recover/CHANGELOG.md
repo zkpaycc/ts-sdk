@@ -1,5 +1,40 @@
 # zkpay-recover
 
+## 2.3.0
+
+### Minor Changes
+
+- b003e69: EVM payments use the new zkpay contract, `0xBcf93629b2617D5Cc2c624Fe33Faf71AD27a4676`, on Sepolia, Base Sepolia and BNB testnet.
+  
+  - This version refuses payments that were made for the old contract, `0x7226662bFF074F0E23B1af96D2c9f101921d3CA6`. `zkpay-recover@2.2.0` still sweeps them.
+  - A sweep that runs out of gas reverts, so it pays both the merchant and the fee, or nothing. The error is `RanOutOfGas` when the code of the merchant's wallet or of the token used up the gas.
+- 0564f61: `sweep` counts an asset as swept only when the zkpay contract recorded that it forwarded the money, on every network. A transaction can succeed and still move nothing, for example when the merchant's address refuses the coin.
+  
+  - The JSON of `sweep` is the same on every network: `assets` holds what was swept, `unconfirmed` holds each other asset with its `reason`, and `txHashes` lists every transaction. `txHash` is gone.
+  - The tool compares the network of the RPC with the expected one before anything else, and signs nothing when they differ.
+  - It prints the hash of a transaction before it sends it, and sends the same signed transaction again when the RPC does not answer.
+  - An unreadable balance is reported as unreadable, not as 0.
+  - The exit codes 5 (the dry run shows that nothing would be swept) and 6 (a transaction did not forward every asset) now mean the same on every network. 3 is also for an RPC of another network, and 7 is new: the chain could not be read, so nothing was sent.
+  - `--print-unsigned` prints one object per transaction in `unsigned`. On Solana and Sui it needs `--sender`.
+  - `--asset` takes no `token-2022:` prefix, because the tool asks the chain for the program of a mint.
+  - On EVM networks the dry run gets no more gas than a transaction can have, and the gas limit covers the transfer to the merchant even when the RPC's estimate does not.
+  - An option that a command does not use is an error.
+  - On Sui, a deposit with more than 500 coin objects takes several transactions, and the tool sends them one after another.
+  - The package has only the command and nothing to import.
+
+### Patch Changes
+
+- b003e69: Update bundled registry snapshot to registry-v0.1.0-next.4 (`67c4db5fb3a2cb1b372a3e70d7332f40c5ff6d76968b6e587e6066041ca116ff`).
+- Updated dependencies [b003e69]
+- Updated dependencies [0564f61]
+- Updated dependencies [b003e69]
+- Updated dependencies [b003e69]
+- Updated dependencies [0564f61]
+- Updated dependencies [0564f61]
+  - @zkpay/registry@2.1.0
+  - @zkpay/sdk@2.3.0
+  - @zkpay/core@2.2.0
+
 ## 2.2.0
 
 ### Minor Changes
