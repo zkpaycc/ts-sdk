@@ -1,78 +1,125 @@
 # `zkpay-recover`
 
-Permissionless recovery CLI for zkpay v2 payment IDs (`eip155/1`, `solana/1`, `sui/1`).
-Requires **no zkpay server** — give it a payment ID, your own RPC URL, and a funded gas key to verify the anchor, inspect balances, deploy anchors (`eip155`), and sweep funds directly to the destination encoded in the ID.
+Moves the money of a zkpay payment to its merchant without any zkpay server.
 
-Its version always equals the `@zkpay/sdk` version it was built with.
+You need the payment id, an RPC URL of the network that holds the money, and a wallet that pays the network fee. The contract can only pay the merchant's address inside the id, less the 0.5 % fee, so anybody can run a sweep for anybody.
+
+```bash
+npx zkpay-recover show <id>
+npx zkpay-recover balances <id> --rpc <url>
+npx zkpay-recover sweep <id> --rpc <url> --key file:<path>
+```
+
+Its version is always the version of `@zkpay/sdk` that it was built with.
 
 ## Commands
 
-```bash
-zkpay-recover show <id> [--json]
-zkpay-recover address <id> [--rpc <url>] [--json]
-zkpay-recover balances <id> --rpc <url> [--asset <caip19|symbol>]... [--json]
-zkpay-recover deploy-anchors <id> --rpc <url> --key <source> [--json]
-zkpay-recover sweep <id> --rpc <url> [--key <source>] [--sender <addr>] [--asset <caip19|symbol>]... [--token-account <addr>] [--yes] [--print-unsigned] [--json]
+| Command | What it does |
+| --- | --- |
+| `show <id>` | Shows everything the id holds. Works offline, also for a network or contract that this version does not know. |
+| `address <id> [--rpc <url>]` | Proves that the contract is the zkpay one and shows the payment address. Only EVM payments work without `--rpc`. |
+| `balances <id> --rpc <url> [--asset <asset>]...` | Shows what the payment address holds. |
+| `sweep <id> --rpc <url> --key <source> [--asset <asset>]... [--yes]` | Pays the merchant. Tries every transaction in a dry run, shows the amounts and asks before it sends. |
+| `sweep <id> --rpc <url> --print-unsigned [--sender <address>]` | Prints the transactions for another wallet to sign, and sends nothing. |
+| `deploy-anchors <id> --rpc <url> --key <source>` | Deploys the zkpay contracts on an EVM network that does not have them yet. |
+
+Every command takes `--json` and then prints one JSON document. `zkpay-recover --help` lists the other options.
+
+`--asset` takes a symbol such as `USDC`, a token address or a CAIP-19 id. Without it, the tool looks at the native coin, the asset of the id and every asset that zkpay lists on the network. It cannot know about any other token that somebody sent, so name that one.
+
+Before anything else, the tool compares the network that the RPC serves with the one it expects. It signs nothing when they differ.
+
+## Keys
+
+A key on the command line would stay in the shell history and in the process list, so `--key` only says where the key is:
+
+- `file:<path>`
+- `env:<VAR>`
+- `prompt`, which asks at the terminal and shows nothing of what you type
+
+| Network | Key |
+| --- | --- |
+| EVM | 64 hex digits, with or without `0x` |
+| Solana | the JSON list of 64 numbers that `solana-keygen` writes |
+| Sui | the `suiprivkey1...` text that `sui keytool export` prints |
+
+For a hardware wallet, use `--print-unsigned`. Solana and Sui transactions name the wallet that pays, so they need `--sender`. A printed Solana transaction stays valid for about a minute.
+
+## What a sweep reports
+
+A transaction can succeed and still move nothing, for example because the merchant's contract refuses the money. So `sweep` counts an asset as swept only when the zkpay contract recorded that in the transaction, and takes the amounts from that record. The JSON is the same on every network:
+
+```json
+{
+  "family": "eip155",
+  "network": "eip155:84532",
+  "depositAddress": "0x...",
+  "destination": "0x...",
+  "assets": [
+    { "asset": "eip155:84532/erc20:0x...", "decimals": 6, "amount": "25000000", "merchant": "24875000", "fee": "125000" }
+  ],
+  "unconfirmed": [
+    { "asset": "eip155:84532/slip44:60", "reason": "payout-deferred" }
+  ],
+  "txHashes": ["0x..."]
+}
 ```
 
-`--rpc` takes an `http://` or `https://` URL without a username or password, and so does `--history-rpc`.
+Amounts are in the smallest unit of the asset. `unconfirmed` names each asset that was not forwarded, and why:
+
+| `reason` | Meaning |
+| --- | --- |
+| `payout-deferred` | The merchant's address or the token refuses the transfer. The money stays at the payment address. |
+| `destination-below-rent` | Solana: the merchant's account would hold less than the rent minimum. |
+| `destination-frozen`, `deposit-token-account-frozen` | Solana: the issuer of the token froze that account. |
+| `no-record`, `records-truncated` | The transaction landed without a readable record. Check the balance. |
+| `balance-unreadable` | The RPC did not answer with a balance. `detail` says why. |
+| `dry-run-failed` | The dry run failed, so nothing was sent for this asset. `detail` says why. |
+| `transaction-refused`, `transaction-failed` | The transaction did not go through. |
+| `transaction-unknown` | It was sent, but no block has it yet. Look it up before you try again. |
+| `not-sent` | The sweep stopped at an earlier transaction. |
+
+The tool prints the hash of every transaction before it sends it. It sends the same signed transaction again when an RPC does not answer, so a lost answer cannot pay twice or hide a payment.
+
+Solana takes one transaction for each asset. Sui takes one for each asset and for every 500 coin objects, the largest first. With `--print-unsigned` on Sui you get one transaction at a time, because each names the coin that pays its fee. `remaining` says how often to run the command again.
+
+## Money on another EVM network
+
+A payment has the same address on every EVM network. When somebody sent the money on the wrong one, name that network:
+
+```bash
+zkpay-recover sweep <id> --network eip155:137 --rpc <url> --key <source>
+```
+
+`--network` takes a name such as `base` or a CAIP-2 id. The money goes to the merchant's address on that network. Make sure that the merchant controls it there too, which is not a given for a smart contract wallet. When the network does not have the zkpay contracts yet, run `deploy-anchors` with the same options first.
+
+## Solana token accounts
+
+Tokens can sit in another account than the usual one, the associated token account. Name such an account:
+
+```bash
+zkpay-recover sweep <id> --rpc <url> --key <source> --token-account <address>
+```
+
+The account has to belong to the payment address and hold the token of the id. Pass `--asset <mint>` for another token. Only this account is swept.
+
+`balances` also lists the last 10 transactions of the payment address, which show tokens that are not in the list.
 
 ## Sui endpoints
 
-Pass a gRPC fullnode as `--rpc`, for example `https://fullnode.mainnet.sui.io:443`. It serves every command. A Sui GraphQL URL works for `address` and `balances`, but `sweep` needs gRPC.
+Pass a gRPC full node as `--rpc`, for example `https://fullnode.mainnet.sui.io:443`. A GraphQL URL works for `address` and `balances`, but not for `sweep`.
 
-The anchor check reads the transaction that published the package, because it is the only proof that nobody can upgrade that package. Fullnodes prune old transactions, public ones after about two weeks. When your fullnode cannot return it, for example because it pruned it, the CLI asks a Sui GraphQL endpoint that keeps history:
+The tool reads the transaction that published the contract, because only that proves that nobody can change it. Full nodes drop old transactions after some time. The tool then asks a GraphQL endpoint that keeps them: the one that `--history-rpc` names, or else the public one of the network. It compares what it gets with the digest from your full node, so that endpoint cannot fake it. It sees your IP address and the transaction you ask for, but not the payment.
 
-- `--history-rpc <graphql-url>` picks the endpoint.
-- Without it, the CLI uses the public GraphQL URL of the network, `https://graphql.mainnet.sui.io/graphql` or `https://graphql.testnet.sui.io/graphql`.
-
-The CLI hashes the transaction it gets back and compares it with the digest from your `--rpc` fullnode, so the history endpoint cannot fake a result. It sees your IP address and which publish transaction you asked for, but not the payment ID. If neither endpoint returns the transaction, the anchor stays unverified, nothing is sent, and the error names what each endpoint answered.
-
-## Key Sources & Formats
-
-Private keys are **never** accepted in command-line arguments. Pass one of:
-
-- `--key file:<path>`
-- `--key env:<VAR>`
-- `--key prompt` (hidden terminal input)
-
-Per-family key formats:
-
-- **`eip155`**: 32-byte hex private key (optional `0x` prefix).
-- **`solana`**: `solana-keygen` JSON array of 64 integers (`[0..255]`).
-- **`sui`**: Bech32 `suiprivkey1...` string as printed by `sui keytool export`.
-
-For hardware wallets or offline signers, pass `--print-unsigned` (no `--key` required) to emit target + calldata (`eip155`) or unsigned base64 transactions (`solana` v0, `sui` PTB).
-
-## Solana Sweep Results
-
-The program also succeeds when it moves nothing, for example when it defers a payout. So `sweep` counts an asset as swept only when the transaction logs hold the program's `Swept` record for it, and takes the amounts from that record.
-
-- When the simulation shows no `Swept` record for any asset, nothing is sent.
-- When only some assets have one, the others are listed with their status (`unconfirmed` in `--json`), and the exit code is `6` once the transaction has landed.
-- With `--print-unsigned`, check the logs for the `Swept` records after you broadcast.
-
-## Solana Token Accounts
-
-`sweep` moves the balance of the deposit's associated token accounts (ATAs). To sweep another token account of the deposit, name it:
-
-```bash
-zkpay-recover sweep <id> --rpc <url> --key <source> --token-account <addr>
-```
-
-- The mint is the one in the payment ID. For a native-coin payment ID, or to sweep another mint, pass `--asset` once (`token-2022:<mint>` for a Token-2022 mint).
-- The account must exist, be an initialized token account of that mint under its token program, and have the deposit as its token owner. Anything else is refused before a transaction is built.
-- Only that account is swept, in a transaction of its own. `balances` still reads ATAs only.
-- With `--print-unsigned`, pass the signing wallet as `--sender`.
-
-## Exit Codes
+## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done |
-| `1` | Usage / missing flag / invalid key source / refused `--token-account` |
-| `2` | Invalid payment ID |
-| `3` | Anchor unsupported or not deployed |
+| `1` | The arguments are wrong |
+| `2` | The id is invalid |
+| `3` | The contract is unsupported or not on this network, or the RPC serves another network |
 | `4` | Nothing to sweep |
-| `5` | Simulation failed, or showed that a Solana sweep would move nothing |
-| `6` | Transaction failed, or its logs do not confirm the sweep of every asset on Solana |
+| `5` | The dry run shows that nothing would be swept, so nothing was sent |
+| `6` | A transaction was refused, failed, has no known outcome or did not forward every asset |
+| `7` | The chain could not be read, so nothing was sent |

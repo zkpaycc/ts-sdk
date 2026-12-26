@@ -1,0 +1,465 @@
+import { decodeId, encodeId } from '@zkpay/core';
+import { hexToBytes } from '@zkpay/core/bytes';
+import { NETWORKS } from '@zkpay/registry';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeApi, refusal, type ApiReply } from '../test/api/fake-api.js';
+import { renderPayment } from '../test/api/render-payment.js';
+import { startEvmNode } from '../test/evm/fake-node.js';
+import type { JsonRpcServer } from '../test/json-rpc-server.js';
+import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
+import { eip155Adapter } from './evm/index.js';
+import {
+  createZkpay,
+  type CreatePaymentParams,
+  type Payment,
+  type ZkpayClient,
+  type ZkpayConfig,
+} from './index.js';
+
+const USDC: CreatePaymentParams = {
+  network: 'base-sepolia',
+  asset: 'USDC',
+  amount: '25000000',
+};
+const AT_ONCE = { 'retry-after': '0' };
+
+describe('payments', () => {
+  let api: FakeApi;
+  let zkpay: ZkpayClient;
+
+  beforeEach(async () => {
+    api = await FakeApi.start();
+    zkpay = connect();
+  });
+  afterEach(() => {
+    api.close();
+  });
+
+  function connect(config: Partial<ZkpayConfig> = {}): ZkpayClient {
+    const { destinations = WALLETS, ...options } = config as { destinations?: typeof WALLETS };
+    return createZkpay({ destinations, apiKey: 'zk_test_1', baseUrl: api.url, ...options });
+  }
+
+  /** What a client that talks to nobody would register. */
+  async function mint(params = USDC): Promise<Payment> {
+    const { id, deposit } = await zkpay.createPaymentId(params);
+    return renderPayment(id, deposit.address);
+  }
+
+  describe('createPayment', () => {
+    it('registers a new payment and returns it with its checkout link', async () => {
+      const { payment, checkoutUrl } = await zkpay.createPayment({
+        ...USDC,
+        referenceId: 'ORD-4411',
+        metadata: { cart: '4411' },
+        redirectUrl: 'https://shop.example/thanks',
+      });
+
+      expect(api.payments.get(payment.id)).toEqual(payment);
+      expect(checkoutUrl).toBe(`https://pay.zkpay.cc/p/${payment.id}`);
+      expect(api.requests).toMatchObject([
+        {
+          method: 'POST',
+          path: '/v2/payments',
+          headers: { authorization: 'Bearer zk_test_1', 'idempotency-key': payment.digest },
+          body: {
+            id: payment.id,
+            deposit_address: payment.deposit_address,
+            reference_id: 'ORD-4411',
+            metadata: { cart: '4411' },
+            redirect_url: 'https://shop.example/thanks',
+          },
+        },
+      ]);
+    });
+
+    it('sends nothing for what was left out', async () => {
+      await zkpay.createPayment(USDC);
+
+      expect(Object.keys(api.requests[0]?.body as object)).toEqual(['id', 'deposit_address']);
+    });
+
+    it('sends the kind and the webhook URL of an anonymous payment', async () => {
+      const anonymous = createZkpay({ destinations: WALLETS, baseUrl: api.url });
+      const webhookUrl = 'https://shop.example/zkpay';
+
+      await anonymous.createPayment({ ...USDC, kind: 'reusable', webhookUrl });
+
+      expect(api.requests[0]?.headers).not.toHaveProperty('authorization');
+      expect(api.requests[0]?.body).toMatchObject({ kind: 'reusable', webhook_url: webhookUrl });
+    });
+
+    it('creates another payment on every call, also with the same reference', async () => {
+      const first = await zkpay.createPayment({ ...USDC, referenceId: 'ORD-1' });
+      const second = await zkpay.createPayment({ ...USDC, referenceId: 'ORD-1' });
+
+      expect(second.payment.id).not.toBe(first.payment.id);
+      expect(second.payment.deposit_address).not.toBe(first.payment.deposit_address);
+    });
+
+    it('sends the same payment again when the first answer is lost', async () => {
+      api.intercept = () => (api.requests.length === 1 ? 'connection lost' : undefined);
+
+      const { payment } = await zkpay.createPayment(USDC);
+
+      expect(api.requests.map(({ body }) => (body as Payment).id)).toEqual([payment.id, payment.id]);
+      expect(api.payments.size).toBe(1);
+    });
+
+    it.each<[string, ApiReply, string]>([
+      ['the API never answers', 'connection lost', 'TransportError'],
+      ['the API stays down', { ...refusal(503, 'service_unavailable'), headers: AT_ONCE }, 'ZkpayApiError'],
+      ['a proxy answers', { status: 502, body: '<html>', headers: AT_ONCE }, 'TransportError'],
+    ])('names the payment that may exist when %s', async (_label, reply, cause) => {
+      api.intercept = () => reply;
+
+      const created = zkpay.createPayment(USDC);
+
+      await expect(created).rejects.toMatchObject({
+        name: 'TransportError',
+        code: 'TRANSPORT',
+        message: expect.stringContaining('look for it with getPayment(error.paymentId)') as string,
+        paymentId: expect.stringMatching(/^zkpay1/) as string,
+        cause: { name: cause },
+      });
+      const { paymentId } = (await created.catch((err: unknown) => err)) as { paymentId: string };
+      expect(new Set(api.requests.map(({ body }) => (body as Payment).id))).toEqual(
+        new Set([paymentId]),
+      );
+    });
+
+    it("passes the API's refusal on as it is", async () => {
+      api.intercept = () => refusal(422, 'scheme_issuance_closed');
+
+      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
+        name: 'ZkpayApiError',
+        code: 'scheme_issuance_closed',
+        status: 422,
+      });
+    });
+
+    it('reports an answer without a payment', async () => {
+      api.intercept = () => ({ body: {} });
+
+      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({ name: 'TransportError' });
+    });
+
+    it('refuses another payment than the one it created', async () => {
+      const other = await mint();
+      api.tamper = () => other;
+
+      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
+        name: 'DestinationMismatchError',
+        field: 'id',
+      });
+    });
+
+    it('logs what the API warns about', async () => {
+      const warn = vi.fn();
+      const message = 'Below 1 USDC the forward waits';
+      api.tamper = (payment) => ({
+        ...payment,
+        warnings: [{ code: 'below_sweep_threshold', message }],
+      });
+
+      const { payment } = await connect({ logger: { warn } }).createPayment({ ...USDC, amount: '1' });
+
+      expect(payment.warnings).toEqual([{ code: 'below_sweep_threshold', message }]);
+      expect(warn.mock.calls).toEqual([[message, { code: 'below_sweep_threshold' }]]);
+    });
+
+    it.each<[string, Partial<CreatePaymentParams>]>([
+      ['amout has no option', { amout: '1' } as Partial<CreatePaymentParams>],
+      ['amount is undefined', { amount: undefined } as unknown as Partial<CreatePaymentParams>],
+      ['quoteExpiry is in the past', { quoteExpiry: 1_600_000_000 }],
+      ['quoteExpiry must be a Date', { quoteExpiry: Date.now() + 60_000 }],
+    ])('refuses a mistake before it asks the API: %s', async (_message, change) => {
+      const created = zkpay.createPayment({ ...USDC, ...change });
+
+      await expect(created).rejects.toMatchObject({ name: 'SdkConfigError' });
+      expect(api.requests).toEqual([]);
+    });
+  });
+
+  describe('createPayment on a network with your own RPC', () => {
+    const nodes: JsonRpcServer[] = [];
+
+    afterEach(() => {
+      for (const node of nodes.splice(0)) node.close();
+    });
+
+    async function connectNode(options: Parameters<typeof startEvmNode>[0]): Promise<string> {
+      const node = await startEvmNode(options);
+      nodes.push(node);
+      return node.url;
+    }
+
+    it('never registers a payment to a wallet that refuses the coin', async () => {
+      const rpcs = { 'base-sepolia': await connectNode({ takesNative: false }) };
+
+      await expect(connect({ rpcs }).createPayment(USDC)).rejects.toMatchObject({
+        name: 'DestinationRefusedError',
+        code: 'destination_rejects_native',
+        reason: 'destination_rejects_native',
+        network: 'base-sepolia',
+      });
+      expect(api.requests).toEqual([]);
+    });
+
+    it('goes on when the RPC cannot tell, and logs why', async () => {
+      const warn = vi.fn();
+      const url = await connectNode({ chainId: 137 });
+      const rpcs = { 'base-sepolia': url };
+
+      const { payment } = await connect({ rpcs, logger: { warn } }).createPayment(USDC);
+
+      expect(api.payments.has(payment.id)).toBe(true);
+      expect(warn.mock.calls).toEqual([
+        [
+          'Your RPC could not check the destination',
+          { network: 'base-sepolia', reason: `${url} serves eip155:137, not eip155:84532` },
+        ],
+      ]);
+    });
+
+    it('never tells a public RPC where the money goes', async () => {
+      const global = vi.spyOn(globalThis, 'fetch');
+
+      await zkpay.createPayment(USDC);
+
+      expect(global.mock.calls.map(([url]) => url)).toEqual([`${api.url}/v2/payments`]);
+      global.mockRestore();
+    });
+  });
+
+  /** The API answers with a payment in which one thing is not what the id says. */
+  const TAMPERED: readonly [string, Partial<Payment>][] = [
+    ['digest', { digest: '00'.repeat(32) }],
+    ['ref', { ref: 'AAAAA-BBBBB' }],
+    ['scheme', { scheme: 'eip155/2' }],
+    ['network', { network: NETWORKS.BASE }],
+    ['anchor', { anchor: `${NETWORKS.BASE_SEPOLIA}:${FOREIGN_WALLET}` }],
+    ['destination', { destination: `${NETWORKS.BASE_SEPOLIA}:${FOREIGN_WALLET}` }],
+    ['deposit_address', { deposit_address: FOREIGN_WALLET }],
+    ['asset', { asset: `${NETWORKS.BASE_SEPOLIA}/slip44:60` }],
+    ['amount', { amount: '1' }],
+    ['quote_expiry', { quote_expiry: '2036-01-31T12:00:00Z' }],
+  ];
+
+  describe.each(TAMPERED)('an answer with another %s', (field, change) => {
+    beforeEach(async () => {
+      const payment = await mint();
+      api.payments.set(payment.id, payment);
+      api.tamper = (sent) => ({ ...sent, ...change });
+    });
+
+    const mismatch = { name: 'DestinationMismatchError', field };
+
+    it('is refused by createPayment', async () => {
+      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject(mismatch);
+    });
+
+    it('is refused by getPayment', async () => {
+      const [id = ''] = api.payments.keys();
+
+      await expect(zkpay.getPayment(id)).rejects.toMatchObject(mismatch);
+    });
+
+    it('is no verified row in listPayments', async () => {
+      const [id] = api.payments.keys();
+
+      await expect(zkpay.listPayments()).resolves.toMatchObject({
+        data: [],
+        unverified: [{ id, error: mismatch }],
+      });
+    });
+  });
+
+  it.each([
+    ['pays another wallet', 'destination'],
+    ['goes through another contract', 'anchor'],
+  ])('refuses a payment that %s, although it agrees with its own id', async (_label, field) => {
+    api.tamper = (sent) => {
+      const { fields } = decodeId(sent.id);
+      const id = encodeId({ ...fields, [field]: hexToBytes(FOREIGN_WALLET) });
+      return renderPayment(id, sent.deposit_address);
+    };
+
+    await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
+      name: 'DestinationMismatchError',
+      field,
+    });
+  });
+
+  it('never returns the checkout link of the API', async () => {
+    api.tamper = (payment) => ({ ...payment, checkout_url: 'https://evil.example' });
+
+    const { payment, checkoutUrl } = await zkpay.createPayment(USDC);
+    const read = await zkpay.getPayment(payment.id);
+    const { data } = await zkpay.listPayments();
+
+    expect(payment.checkout_url).toBe(checkoutUrl);
+    expect(read.checkout_url).toBe(checkoutUrl);
+    expect(data[0]?.checkout_url).toBe(checkoutUrl);
+  });
+
+  describe('getPayment', () => {
+    it.each<[string, (payment: Payment) => string]>([
+      ['its id', ({ id }) => id],
+      ['its id in capitals, as a QR code holds it', ({ id }) => id.toUpperCase()],
+      ['its digest', ({ digest }) => digest],
+      ['its digest in capitals', ({ digest }) => digest.toUpperCase()],
+    ])('finds a payment by %s', async (_label, keyOf) => {
+      const { payment } = await zkpay.createPayment(USDC);
+
+      await expect(zkpay.getPayment(keyOf(payment))).resolves.toEqual(payment);
+    });
+
+    it.each(['', 'nonsense', '../merchants', '00'.repeat(31)])(
+      'refuses "%s" before it asks the API',
+      async (id) => {
+        await expect(zkpay.getPayment(id)).rejects.toMatchObject({ name: 'IdError' });
+        expect(api.requests).toEqual([]);
+      },
+    );
+
+    it.each<[string, (payment: Payment) => string]>([
+      ['id', ({ id }) => id],
+      ['digest', ({ digest }) => digest],
+    ])('refuses another payment to the same wallet when it asks by %s', async (_label, keyOf) => {
+      const asked = await mint();
+      const other = await mint();
+      api.payments.set(asked.id, asked);
+      api.tamper = () => ({ ...other, amount_status: 'paid' });
+
+      await expect(zkpay.getPayment(keyOf(asked))).rejects.toMatchObject({
+        name: 'DestinationMismatchError',
+        field: 'id',
+      });
+    });
+
+    it('reports a payment that the API does not have', async () => {
+      const { id } = await mint();
+
+      await expect(zkpay.getPayment(id)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    });
+
+    it.each([{}, null, [], 'ok'])('reports %j as no payment', async (body) => {
+      const { id } = await mint();
+      api.intercept = () => ({ body: JSON.stringify(body) });
+
+      await expect(zkpay.getPayment(id)).rejects.toThrow('The zkpay API answered without a payment');
+    });
+
+    it.each<[string, CreatePaymentParams]>([
+      ['a native coin and any amount', { network: 'sepolia', asset: 'ETH' }],
+      ['Solana', { network: 'solana-devnet', asset: 'USDC', amount: '5' }],
+      ['Sui', { network: 'sui-testnet', asset: 'USDC', amount: '5' }],
+      ['a price that ends', { ...USDC, quoteExpiry: new Date('2036-01-31T12:00:00Z') }],
+    ])('returns a payment with %s', async (_label, params) => {
+      const { payment } = await zkpay.createPayment(params);
+
+      await expect(zkpay.getPayment(payment.id)).resolves.toEqual(payment);
+    });
+
+    it('keeps the fields and statuses that this version does not know', async () => {
+      const { payment } = await zkpay.createPayment(USDC);
+      const newer = { status: 'a_new_status', exceptions: ['forward_failed'], a_new_field: 1 };
+      api.tamper = (sent) => ({ ...sent, ...newer });
+
+      await expect(zkpay.getPayment(payment.id)).resolves.toEqual({ ...payment, ...newer });
+    });
+
+    it('still returns a payment after its contract was closed for new ones', async () => {
+      const { payment } = await zkpay.createPayment(USDC);
+      const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'issuance-closed');
+
+      await expect(connect({ snapshot }).getPayment(payment.id)).resolves.toEqual(payment);
+      await expect(connect({ snapshot }).listPayments()).resolves.toMatchObject({ data: [payment] });
+    });
+  });
+
+  describe('listPayments', () => {
+    beforeEach(async () => {
+      for (let i = 0; i < 3; i += 1) await zkpay.createPayment(USDC);
+    });
+
+    it('returns page after page', async () => {
+      const first = await zkpay.listPayments({ limit: 2 });
+      const second = await zkpay.listPayments({ limit: 2, cursor: first.nextCursor });
+
+      expect([...first.data, ...second.data].map(({ id }) => id)).toEqual([...api.payments.keys()]);
+      expect(second.nextCursor).toBeNull();
+      expect(first.unverified).toEqual([]);
+    });
+
+    it.each([undefined, null])('starts at the first page when the cursor is %s', async (cursor) => {
+      await expect(zkpay.listPayments({ cursor, limit: 1 })).resolves.toMatchObject({
+        data: [{ id: [...api.payments.keys()][0] }],
+      });
+    });
+
+    it('sets a row aside that pays a wallet you no longer have, and returns the others', async () => {
+      const [, old = ''] = api.payments.keys();
+      const { fields } = decodeId(old);
+      const id = encodeId({ ...fields, destination: hexToBytes(FOREIGN_WALLET) });
+      const warn = vi.fn();
+      api.tamper = (payment) => (payment.id === old ? renderPayment(id, FOREIGN_WALLET) : payment);
+
+      const page = await connect({ logger: { warn } }).listPayments({ limit: 2 });
+
+      expect(page).toMatchObject({
+        data: [{ id: [...api.payments.keys()][0] }],
+        unverified: [{ id, error: { name: 'DestinationMismatchError', field: 'destination' } }],
+        nextCursor: '2',
+      });
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('returns the same payment again once the old wallet is in the list too', async () => {
+      const config = { destinations: { evm: [FOREIGN_WALLET, WALLETS.evm] } };
+
+      const { data, unverified } = await connect(config).listPayments();
+
+      expect(data).toHaveLength(3);
+      expect(unverified).toEqual([]);
+    });
+
+    it.each([{}, null])('sets a row without an id aside: %j', async (row) => {
+      api.tamper = () => row;
+
+      const { data, unverified } = await zkpay.listPayments({ limit: 1 });
+
+      expect(data).toEqual([]);
+      expect(unverified).toMatchObject([{ id: undefined, error: { name: 'TransportError' } }]);
+    });
+
+    it('sets no payment aside for a bug in the SDK', async () => {
+      vi.spyOn(eip155Adapter, 'deriveDeposit').mockRejectedValueOnce(new TypeError('a bug'));
+
+      await expect(zkpay.listPayments()).rejects.toThrow(new TypeError('a bug'));
+    });
+
+    it.each([0, -1, 1.5, Number.NaN])('refuses a limit of %s', async (limit) => {
+      await expect(zkpay.listPayments({ limit })).rejects.toThrow('limit must be a whole number');
+    });
+
+    it('refuses a misspelled option', async () => {
+      await expect(zkpay.listPayments({ page: 2 } as object)).rejects.toThrow(
+        'listPayments has no option "page"',
+      );
+    });
+
+    it('needs an apiKey', async () => {
+      const anonymous = createZkpay({ destinations: WALLETS, baseUrl: api.url });
+
+      await expect(anonymous.listPayments()).rejects.toThrow('listPayments needs an apiKey');
+    });
+
+    it('reports an answer without payments', async () => {
+      api.intercept = () => ({ body: {} });
+
+      await expect(zkpay.listPayments()).rejects.toThrow('The zkpay API answered without payments');
+    });
+  });
+});

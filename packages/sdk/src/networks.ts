@@ -1,6 +1,4 @@
-import type { VerifiedAnchor } from '@zkpay/core';
 import { NETWORKS, type Network, type RegistryClient } from '@zkpay/registry';
-import { bytesEqual, hexToBytes } from './bytes.js';
 import { SdkConfigError } from './errors.js';
 
 const NETWORK_IDS = Object.freeze({
@@ -16,34 +14,27 @@ const NETWORK_IDS = Object.freeze({
   'sui-testnet': NETWORKS.SUI_TESTNET,
 } as const);
 
+const NAME_BY_ID: ReadonlyMap<string, string> = new Map(
+  Object.entries(NETWORK_IDS).map(([name, caip2]) => [caip2, name]),
+);
+
 export type NetworkName = keyof typeof NETWORK_IDS;
 
 /** A network name such as `'base'`, or the CAIP-2 id the API returns in `payment.network`. */
 export type NetworkInput = NetworkName | (string & {});
 
-function toNetworkId(network: NetworkInput): string {
-  return Object.hasOwn(NETWORK_IDS, network) ? NETWORK_IDS[network as NetworkName] : network;
+/** What a merchant writes for this network: its name, or the CAIP-2 id of one without a name. */
+export function toNetworkInput({ caip2 }: Network): string {
+  return NAME_BY_ID.get(caip2) ?? caip2;
 }
 
 /** Finds a network by its name or CAIP-2 id. An unknown one throws and lists the names. */
 export function resolveNetwork(registry: RegistryClient, network: NetworkInput): Network {
-  const found = registry.getNetwork(toNetworkId(network));
+  const caip2 = Object.hasOwn(NETWORK_IDS, network) ? NETWORK_IDS[network as NetworkName] : network;
+  const found = registry.getNetwork(caip2);
   if (found === undefined) {
-    throw new SdkConfigError(
-      `Unknown network "${network}". Use one of: ${Object.keys(NETWORK_IDS).join(', ')}`,
-    );
+    const choices = registry.listNetworks().map(toNetworkInput).join(', ');
+    throw new SdkConfigError(`Unknown network "${network}". Use one of: ${choices}`);
   }
   return found;
-}
-
-/** An anchor from another network would create the payment there, not where the merchant asked. */
-export function assertAnchorOverrideFits(network: Network, anchor: VerifiedAnchor): void {
-  if (
-    anchor.family !== network.family ||
-    !bytesEqual(anchor.network, hexToBytes(network.networkRef))
-  ) {
-    throw new SdkConfigError(
-      `The anchor override for ${network.name} belongs to another network`,
-    );
-  }
 }

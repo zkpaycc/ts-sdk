@@ -57,7 +57,7 @@ jobs:
           pnpm -v
           pnpm exec tsc -v
 
-      - name: Check tsconfig D-153 strict flags
+      - name: Check the strict flags of every tsconfig
         run: pnpm check:tsconfigs
 
       - name: Build workspace declarations (tsc 7.1)
@@ -90,7 +90,7 @@ jobs:
           pnpm gen:registry-types
           git diff --exit-code packages/registry/src/types.gen.ts
 
-      - name: Verify generated OpenAPI types have no drift (SDK-11)
+      - name: Verify generated OpenAPI types have no drift
         run: node tools/gen-openapi-types.ts --check
 
       - name: Verify Codama Solana client has no drift
@@ -99,10 +99,10 @@ jobs:
       - name: Verify bundled registry snapshot integrity
         run: pnpm --filter @zkpay/registry verify
 
-      - name: Gate active registry anchors against published adapters (SDK-17)
+      - name: Read the contract of every active deployment from its chain
         run: pnpm check:registry-anchors
 
-      - name: Check D-148/D-153/D-169/D-174 packaging rules
+      - name: Check packages, bundles and release workflows
         run: pnpm check:packaging
 
       - name: Run publint and attw (ESM-only) on every package
@@ -130,11 +130,8 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Run unit tests
+      - name: Run unit tests and the test vectors of the spec
         run: pnpm test
-
-      - name: Run spec vectors
-        run: pnpm test:vectors
 
   browser-vectors:
     name: Browser format vectors (Chromium, Firefox, WebKit)
@@ -185,21 +182,21 @@ jobs:
       - name: Build workspace packages for EVM & recover Anvil tests
         run: pnpm build
 
-      - name: Run the EVM adapter's Anvil suite (Nick proxy deploy, 1,000 CREATE2 pairs, sweep, 7702 checkDestination)
+      - name: Run the EVM adapter against Anvil
         env:
           ZKPAY_REQUIRE_ANVIL: "1"
         run: pnpm --filter @zkpay/sdk test:anvil
 
-      - name: Run zkpay-recover Anvil E2E drill (deploy-anchors + ETH/ERC-20 sweep)
+      - name: Run zkpay-recover against Anvil
         env:
           ZKPAY_REQUIRE_ANVIL: "1"
         run: pnpm --filter zkpay-recover test:anvil
 
-      - name: Build and smoke-test linux-x64 Node 26 SEA binary for zkpay-recover (SDK-12)
+      - name: Build and smoke-test the linux-x64 zkpay-recover binary
         run: |
           node tools/build-recover-sea.ts --out /tmp/zkpay-recover-linux-x64
-          /tmp/zkpay-recover-linux-x64 show zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c --json | grep -q '"ref": "7W301-Z651K"'
-          rm -f /tmp/zkpay-recover-linux-x64
+          /tmp/zkpay-recover-linux-x64 show zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c --json > /tmp/show.json
+          grep -q '"ref": "7W301-Z651K"' /tmp/show.json
 
   sui-localnet:
     name: Sui local validator (mainnet-v1.86.1) end-to-end tests
@@ -231,12 +228,12 @@ jobs:
       - name: Build workspace packages for Sui & recover localnet tests
         run: pnpm build
 
-      - name: Run the Sui adapter's localnet suite (immutable publish, anchor verify, checkDestination, coin+balance sweep, dust no-op)
+      - name: Run the Sui adapter against a local network
         env:
           ZKPAY_REQUIRE_SUI: "1"
         run: pnpm --filter @zkpay/sdk test:localnet
 
-      - name: Run zkpay-recover Sui localnet E2E drill (coin objects + address balance sweep)
+      - name: Run zkpay-recover against a local Sui network
         env:
           ZKPAY_REQUIRE_SUI: "1"
         run: pnpm --filter zkpay-recover test:localnet

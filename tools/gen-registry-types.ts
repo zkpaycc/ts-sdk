@@ -1,152 +1,48 @@
-import fs from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { compile, type JSONSchema } from 'json-schema-to-typescript';
 
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const WORKSPACE_ROOT = path.resolve(THIS_DIR, '..');
+const ROOT_DIR = path.resolve(import.meta.dirname, '..');
+const SCHEMA_DIR = path.join(ROOT_DIR, 'spec-vectors', 'registry-schema');
+const OUTPUT = path.join(ROOT_DIR, 'packages', 'registry', 'src', 'types.gen.ts');
 
-function resolveSchemaDir(): string {
-  const submoduleDir = path.join(WORKSPACE_ROOT, 'spec', 'registry', 'schema');
-  if (fs.existsSync(submoduleDir)) {
-    return submoduleDir;
-  }
-  return path.join(WORKSPACE_ROOT, 'spec-vectors', 'registry-schema');
+const TYPE_NAMES: Readonly<Record<string, string>> = {
+  'snapshot.json': 'Snapshot',
+  'network.json': 'Network',
+  'asset.json': 'Asset',
+  'scheme-deployment.json': 'SchemeDeployment',
+  'webhook-signer.json': 'WebhookSigner',
+  'public-rpcs.json': 'PublicRpcs',
+};
+
+function readSchema(file: string): JSONSchema {
+  const schema = JSON.parse(readFileSync(path.join(SCHEMA_DIR, file), 'utf8')) as JSONSchema;
+  // It only says when a placeholder is allowed, which a type cannot express.
+  delete schema.allOf;
+  const placeholder = (schema['$defs'] as Record<string, JSONSchema> | undefined)?.['tbdPlaceholder'];
+  if (placeholder !== undefined) placeholder.tsType = '`TBD-${string}`';
+  return { ...schema, title: TYPE_NAMES[file] ?? file };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Strips `tbdPlaceholder` branches and draft-2020-12 keywords that `json-schema-to-typescript`
- * doesn't need for type emission (`propertyNames`, `allOf` conditional placeholder guards),
- * so `deployBlock`, `reorgWindow`, and `eip7708Logs` type as clean numbers (`ARCH-04`).
- */
-function stripPlaceholdersForTypes(node: unknown): unknown {
-  if (Array.isArray(node)) {
-    return node.map((item) => stripPlaceholdersForTypes(item));
-  }
-  if (!isRecord(node)) {
-    return node;
-  }
-
-  const out: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(node)) {
-    if (key === 'propertyNames' || key === 'allOf' || key === '$schema' || key === '$id') {
-      continue;
-    }
-    if (key === '$defs' && isRecord(val)) {
-      const nextDefs: Record<string, unknown> = {};
-      for (const [dk, dv] of Object.entries(val)) {
-        if (dk === 'tbdPlaceholder') continue;
-        nextDefs[dk] = stripPlaceholdersForTypes(dv);
-      }
-      if (Object.keys(nextDefs).length > 0) {
-        out['definitions'] = nextDefs;
-      }
-      continue;
-    }
-    if ((key === 'oneOf' || key === 'anyOf') && Array.isArray(val)) {
-      const filtered = val.filter(
-        (branch) => !(isRecord(branch) && branch['$ref'] === '#/$defs/tbdPlaceholder'),
-      );
-      if (filtered.length === 1 && isRecord(filtered[0])) {
-        Object.assign(out, stripPlaceholdersForTypes(filtered[0]) as Record<string, unknown>);
-      } else {
-        out[key] = filtered.map((b) => stripPlaceholdersForTypes(b));
-      }
-      continue;
-    }
-    if (key === '$ref' && typeof val === 'string' && val.startsWith('#/$defs/')) {
-      out[key] = val.replace('#/$defs/', '#/definitions/');
-      continue;
-    }
-    out[key] = stripPlaceholdersForTypes(val);
-  }
-  return out;
-}
-
-function loadCleanSchema(schemaDir: string, filename: string, titleOverride: string): JSONSchema {
-  const raw = JSON.parse(fs.readFileSync(path.join(schemaDir, filename), 'utf8')) as Record<
-    string,
-    unknown
-  >;
-  const cleaned = stripPlaceholdersForTypes(raw) as Record<string, unknown>;
-  cleaned['title'] = titleOverride;
-  return cleaned;
-}
-
-async function main(): Promise<void> {
-  const schemaDir = resolveSchemaDir();
-  const networkSchema = loadCleanSchema(schemaDir, 'network.json', 'Network');
-  const assetSchema = loadCleanSchema(schemaDir, 'asset.json', 'Asset');
-  const deploymentSchema = loadCleanSchema(
-    schemaDir,
-    'scheme-deployment.json',
-    'SchemeDeployment',
-  );
-  const signerSchema = loadCleanSchema(schemaDir, 'webhook-signer.json', 'WebhookSigner');
-  const publicRpcsSchema = loadCleanSchema(schemaDir, 'public-rpcs.json', 'PublicRpcs');
-
-  const mergedDefs: Record<string, JSONSchema> = {};
-  for (const sub of [networkSchema, assetSchema, deploymentSchema, signerSchema]) {
-    const defs = sub.definitions;
-    if (defs !== undefined) {
-      Object.assign(mergedDefs, defs);
-      delete sub.definitions;
-    }
-  }
-
-  const snapshotSchema: JSONSchema = {
-    title: 'Snapshot',
-    description:
-      'Canonical RFC 8785 (JCS) zkpay registry snapshot whose sha256 is pinned across spec, ts-sdk, web, and app.',
-    type: 'object',
-    required: ['specRef', 'networks', 'assets', 'schemeDeployments', 'webhookSigners'],
-    additionalProperties: false,
-    definitions: mergedDefs,
-    properties: {
-      specRef: {
-        type: 'object',
-        required: ['tag', 'commit'],
-        additionalProperties: false,
-        properties: {
-          tag: { type: 'string' },
-          commit: { type: 'string' },
+function compileSchema(file: string): Promise<string> {
+  return compile(readSchema(file), file, {
+    bannerComment: '',
+    cwd: SCHEMA_DIR,
+    strictIndexSignatures: true,
+    style: { singleQuote: true },
+    $refOptions: {
+      resolve: {
+        file: {
+          order: 1,
+          canRead: true,
+          read: ({ url }: { readonly url: string }) => JSON.stringify(readSchema(path.basename(url))),
         },
       },
-      networks: { type: 'array', items: networkSchema },
-      assets: { type: 'array', items: assetSchema },
-      schemeDeployments: { type: 'array', items: deploymentSchema },
-      webhookSigners: { type: 'array', items: signerSchema },
     },
-  };
-
-  const bannerComment = [
-    '/* eslint-disable */',
-    '// AUTO-GENERATED by tools/gen-registry-types.ts via json-schema-to-typescript@16.0.0.',
-    '// Source: spec/registry/schema/*.json (placeholders stripped per ARCH-04). Do not edit by hand.',
-  ].join('\n');
-
-  const snapshotTypes = await compile(snapshotSchema, 'Snapshot', {
-    bannerComment,
-    additionalProperties: false,
-    strictIndexSignatures: true,
-    style: { singleQuote: true, semi: true },
   });
-
-  const publicRpcsTypes = await compile(publicRpcsSchema, 'PublicRpcs', {
-    bannerComment: '',
-    additionalProperties: false,
-    strictIndexSignatures: true,
-    style: { singleQuote: true, semi: true },
-  });
-
-  const combined = `${snapshotTypes.trimEnd()}\n\n${publicRpcsTypes.trimStart()}`;
-  const outPath = path.join(WORKSPACE_ROOT, 'packages', 'registry', 'src', 'types.gen.ts');
-  fs.writeFileSync(outPath, combined, 'utf8');
-  console.log(`OK: generated ${path.relative(WORKSPACE_ROOT, outPath)} (${String(combined.length)} bytes)`);
 }
 
-await main();
+const banner =
+  '// Generated by tools/gen-registry-types.ts from spec-vectors/registry-schema. Do not edit.';
+const types = [await compileSchema('snapshot.json'), await compileSchema('public-rpcs.json')];
+writeFileSync(OUTPUT, `${[banner, ...types.map((text) => text.trim())].join('\n\n')}\n`);

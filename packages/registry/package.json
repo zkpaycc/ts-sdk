@@ -1,7 +1,7 @@
 {
   "name": "@zkpay/registry",
   "version": "2.0.1",
-  "description": "Hash-pinned zkpay v2 network and asset registry snapshot plus public RPC hints",
+  "description": "The networks, assets, contracts and webhook signers that zkpay knows",
   "type": "module",
   "license": "Apache-2.0",
   "sideEffects": false,
@@ -38,9 +38,8 @@
     "./snapshot.json": "./snapshot.json"
   },
   "scripts": {
-    "build": "node scripts/sync-and-verify.ts && tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "node scripts/check-data.ts && tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "clean": "rm -rf dist *.tsbuildinfo",
-    "sync": "node scripts/sync-and-verify.ts --write",
     "typecheck": "tsc --noEmit",
     "verify": "node dist/cli.js verify"
   },

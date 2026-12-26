@@ -1,11 +1,13 @@
 import { address, getAddressEncoder, lamports } from '@solana/kit';
 import type { LiteSVM } from 'litesvm';
-
-const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
-const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '../../src/solana/index.js';
 
 const ACCOUNT_TYPE_MINT = 1;
 const ACCOUNT_TYPE_ACCOUNT = 2;
+const MINT_LENGTH = 82;
+const TOKEN_ACCOUNT_LENGTH = 165;
+const ACCOUNT_TYPE_OFFSET = 165;
+const EXTENSIONS_OFFSET = 166;
 
 export interface TokenAccountFields {
   readonly mint: string;
@@ -25,49 +27,53 @@ export function writeAccount(
   accountAddress: string,
   ownerProgram: string,
   data: Uint8Array,
+  executable = false,
 ): void {
   const space = BigInt(data.length);
   svm.setAccount({
     address: address(accountAddress),
     data,
-    executable: false,
+    executable,
     lamports: lamports(svm.minimumBalanceForRentExemption(space)),
     programAddress: address(ownerProgram),
     space,
   });
 }
 
-export function writeClassicMint(svm: LiteSVM, mint: string, decimals = 6): void {
-  const data = new Uint8Array(82);
+function writeMintFields(data: Uint8Array, decimals: number): void {
   data[44] = decimals;
   data[45] = 1; // is_initialized
-  writeAccount(svm, mint, TOKEN_PROGRAM, data);
 }
 
-export function writeToken2022MintWithTlv(
+export function writeClassicMint(svm: LiteSVM, mint: string, decimals = 6): void {
+  const data = new Uint8Array(MINT_LENGTH);
+  writeMintFields(data, decimals);
+  writeAccount(svm, mint, TOKEN_PROGRAM_ID, data);
+}
+
+export function writeToken2022Mint(
   svm: LiteSVM,
   mint: string,
-  tlv: Uint8Array,
+  tlv = new Uint8Array(),
   decimals = 6,
 ): void {
-  const data = new Uint8Array(166 + tlv.length);
-  data[44] = decimals;
-  data[45] = 1; // is_initialized
-  data[165] = ACCOUNT_TYPE_MINT;
-  data.set(tlv, 166);
-  writeAccount(svm, mint, TOKEN_2022_PROGRAM, data);
+  const data = new Uint8Array(EXTENSIONS_OFFSET + tlv.length);
+  writeMintFields(data, decimals);
+  data[ACCOUNT_TYPE_OFFSET] = ACCOUNT_TYPE_MINT;
+  data.set(tlv, EXTENSIONS_OFFSET);
+  writeAccount(svm, mint, TOKEN_2022_PROGRAM_ID, data);
 }
 
 export function encodeTokenAccount(fields: Omit<TokenAccountFields, 'tokenProgram'>): Uint8Array {
-  const extensionsLength = fields.tlv === undefined ? 0 : 1 + fields.tlv.length;
-  const data = new Uint8Array(165 + extensionsLength);
-  data.set(encodeAddress(fields.mint), 0);
-  data.set(encodeAddress(fields.owner), 32);
-  new DataView(data.buffer).setBigUint64(64, fields.amount, true);
-  data[108] = fields.frozen === true ? 2 : 1;
-  if (fields.tlv !== undefined) {
-    data[165] = ACCOUNT_TYPE_ACCOUNT;
-    data.set(fields.tlv, 166);
+  const { mint, owner, amount, frozen = false, tlv } = fields;
+  const data = new Uint8Array(tlv === undefined ? TOKEN_ACCOUNT_LENGTH : EXTENSIONS_OFFSET + tlv.length);
+  data.set(encodeAddress(mint), 0);
+  data.set(encodeAddress(owner), 32);
+  new DataView(data.buffer).setBigUint64(64, amount, true);
+  data[108] = frozen ? 2 : 1;
+  if (tlv !== undefined) {
+    data[ACCOUNT_TYPE_OFFSET] = ACCOUNT_TYPE_ACCOUNT;
+    data.set(tlv, EXTENSIONS_OFFSET);
   }
   return data;
 }
@@ -82,6 +88,6 @@ export function writeTokenAccount(
 
 export function readTokenAmount(svm: LiteSVM, accountAddress: string): bigint {
   const account = svm.getAccount(address(accountAddress));
-  if (!account.exists || account.data.length < 72) return 0n;
+  if (!account.exists || account.data.length < TOKEN_ACCOUNT_LENGTH) return 0n;
   return new DataView(account.data.buffer, account.data.byteOffset + 64, 8).getBigUint64(0, true);
 }

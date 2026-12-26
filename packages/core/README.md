@@ -1,37 +1,51 @@
 # `@zkpay/core`
 
-Pure-TypeScript zkpay v2 payment ID codec (`format 0x02`), bech32m text layer, `parse(input)` input classifier, digest / payment-ref / marked-group / nonce helpers, CAIP-2 / CAIP-10 / CAIP-19 mapping, core error classes, and the `FamilyAdapter` interface.
+Reads and writes zkpay payment ids, and defines what a chain adapter has to do. It has no chain library and makes no network call, so it runs in Node, browsers and Cloudflare Workers. Merchants use [`@zkpay/sdk`](../sdk/README.md), which has the adapters.
 
-Zero chain SDK dependencies and zero network calls.
+```ts
+import { decodeId, digest, parse, paymentRef } from '@zkpay/core';
 
-## Error Classes and Stable Codes
+const { fields, terms, payload } = decodeId('zkpay1...');
+paymentRef(digest(payload)); // '7W301-Z651K'
 
-Every programmatic error thrown by `@zkpay/*` extends `ZkpayError` with a stable string `code`:
+parse(pastedText); // a payment id, or everything else that the text can be
+```
 
-| Class | `code` values | Meaning |
+| Import | What for |
+| --- | --- |
+| `@zkpay/core` | `encodeId`, `decodeId` and `parse`, the digest, the payment ref and the marked group of an address, CAIP-2, CAIP-10 and CAIP-19 ids, the errors, and the types of a chain adapter |
+| `@zkpay/core/bytes` | Small helpers for bytes, hex and minimal integers |
+| `@zkpay/core/testing` | `defineAdapterConformanceSuite`, the tests that every adapter has to pass |
+| `@zkpay/core/adapter-internal` | `issueVerifiedAnchor` and the checks that only an adapter needs |
+
+`parse` names the payee of another wallet's payment link only when the link has exactly one. An unusual link is `unknown`.
+
+## Errors
+
+Every error of the `@zkpay/*` packages extends `ZkpayError` and has a `code` that stays the same for the same cause.
+
+| Class | `code` | When |
 | --- | --- | --- |
-| `IdError` | `ID_TOO_LONG`, `ID_FORMAT`, `ID_FAMILY`, `ID_SCHEME`, `ID_LENGTH`, `ID_TRUNCATED`, `ID_FIELD_EMPTY`, `ID_NETWORK`, `ID_ANCHOR`, `ID_DESTINATION`, `ID_TERM_ORDER`, `ID_TERM_VALUE`, `ID_NONCANONICAL`, `ID_TEXT_LENGTH`, `ID_TEXT_CASE`, `ID_TEXT_HRP`, `ID_TEXT_CHARSET`, `ID_TEXT_CHECKSUM`, `ID_TEXT_BECH32`, `ID_TEXT_PADDING`, `PARSE_INPUT_TOO_LONG` | Payment ID encoding, decoding, or `parse(input)` violation (`rule` holds the `P*`, `F-*`, or `T*` rule ID when applicable) |
-| `UnsupportedFamilyError` | `UNSUPPORTED_FAMILY` | No adapter in `AdapterSet` handles the ID's family |
-| `UnsupportedSchemeError` | `UNSUPPORTED_SCHEME` | Registered family adapter does not support the ID's contract scheme byte |
-| `UnsupportedAnchorError` | `UNSUPPORTED_ANCHOR` | Anchor failed verification, was hand-built without `issueVerifiedAnchor`, or does not match the ID passed to `deriveDeposit` |
-| `AddressError` | `ADDRESS_SHAPE`, `ADDRESS_CHECKSUM`, `ADDRESS_ZERO` | Address string rejected by `FamilyAdapter.parseAddress` |
+| `IdError` | `ID_*`, `PARSE_INPUT_TOO_LONG` | A text or a payload is no valid payment id. `rule` names the rule of the [spec](https://github.com/zkpaycc/spec/blob/main/id/SPEC.md) that it breaks |
+| `AddressError` | `ADDRESS_SHAPE`, `ADDRESS_CHECKSUM`, `ADDRESS_ZERO` | An adapter refuses an address or a token |
+| `UnsupportedFamilyError` | `UNSUPPORTED_FAMILY` | No adapter is there for the chain of the id |
+| `UnsupportedSchemeError` | `UNSUPPORTED_SCHEME` | The adapter does not know this version of the zkpay contract |
+| `UnsupportedAnchorError` | `UNSUPPORTED_ANCHOR` | The contract is not the zkpay one, or nobody verified it for this id |
 
-## Destination Refusal Codes (`D-111`, `API-04`, `SDK-02`)
+## Refused destinations
 
-`FamilyAdapter.checkDestination` returns `{ status: 'refused', code }` using the canonical strings exported in `DESTINATION_REFUSAL_CODES` so the create tool, the backend API (`POST /v2/auth/actions` and `POST /v2/payments`), and `@zkpay/sdk` report the exact same code:
+`checkDestination` of an adapter answers `accepted`, `unchecked` when the chain could not be read, or `refused` with one of these codes. A new chain can add codes.
 
-| Family | Refusal `code` | Meaning |
+| Chain | `code` | The destination |
 | --- | --- | --- |
-| `eip155` | `destination_rejects_native` | Simulated 1-wei native call reverted (contract has no payable receive/fallback) |
-| `solana` | `destination_executable` | Destination account is executable (a program) |
-| `solana` | `destination_token_account` | Destination account is an SPL Token / Token-2022 account |
-| `solana` | `destination_program_owned` | Destination account is owned by a program other than the System program |
-| `sui` | `destination_is_object` | Destination ID is an existing on-chain object ID |
+| EVM | `destination_rejects_native` | is a contract that does not take the chain's own coin |
+| Solana | `destination_executable` | is a program |
+| Solana | `destination_token_account` | is a token account |
+| Solana | `destination_program_owned` | belongs to a program |
+| Sui | `destination_is_object` | is an object |
 
-`DestinationCheck.code` is an open `string` so future families can add refusal codes without editing `@zkpay/core`.
+## Writing an adapter
 
-## `VerifiedAnchor` Branding Note
+An adapter implements `FamilyAdapter`. Run `defineAdapterConformanceSuite({ it }, fixture)` on it: among others, it checks that an adapter reports no deposit address for a contract that nobody verified, and no balance when the node is down.
 
-`VerifiedAnchor` uses a module-private TypeScript `unique symbol` brand and a module-private runtime `WeakSet` populated exclusively by `issueVerifiedAnchor` on the `@zkpay/core/adapter-internal` subpath. ESLint restricts `@zkpay/core/adapter-internal` imports to the family adapters and `mint.ts` in `@zkpay/sdk`.
-
-This branding stops accidental omission of anchor verification and prevents passing hand-built plain objects to `deriveDeposit`. **It is an ergonomics and correctness guardrail, not a cryptographic security boundary.**
+Only `issueVerifiedAnchor` makes a `VerifiedAnchor`, and `deriveDeposit` refuses every other object. That stops a forgotten check, not an attacker.

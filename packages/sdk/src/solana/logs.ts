@@ -1,4 +1,7 @@
-import { bytesToHex, formatSolanaAddress } from './pda.js';
+import { base64 } from '@scure/base';
+import { bytesToUtf8Strict, isAllZero, toPrefixedHex } from '@zkpay/core/bytes';
+import { formatSolanaAddress } from './address.js';
+import { readUint64 } from '../little-endian.js';
 
 export type SolanaFeeTo = 'treasury' | 'destination';
 export type SolanaDeferReason =
@@ -6,207 +9,126 @@ export type SolanaDeferReason =
   | 'deposit-token-account-frozen'
   | 'destination-frozen';
 
-export interface DecodedSweptLog {
-  readonly kind: 'swept';
+interface SolanaRecord {
   readonly version: number;
+  /** The all-zero address for SOL. */
   readonly mint: string;
   readonly isNative: boolean;
   readonly digestHex: string;
   readonly destination: string;
+}
+
+export interface DecodedSweptLog extends SolanaRecord {
+  readonly kind: 'swept';
   readonly merchantAmount: bigint;
   readonly fee: bigint;
   readonly feeTo: SolanaFeeTo;
 }
 
-export interface DecodedPayoutDeferredLog {
+export interface DecodedPayoutDeferredLog extends SolanaRecord {
   readonly kind: 'deferred';
-  readonly version: number;
-  readonly mint: string;
-  readonly isNative: boolean;
-  readonly digestHex: string;
-  readonly destination: string;
   readonly amountHeld: bigint;
   readonly reason: SolanaDeferReason;
 }
 
 export type DecodedSolanaLog = DecodedSweptLog | DecodedPayoutDeferredLog;
 
-const PROGRAM_DATA_PREFIX = 'Program data: ';
-const TEXT_DECODER = new TextDecoder();
+const RECORD_PREFIX = 'Program data: ';
+const CALL_LINE = /^Program ([1-9A-HJ-NP-Za-km-z]{32,44}) (invoke|success|failed)\b/;
 
-function decodeBase64(encoded: string): Uint8Array {
-  const binary = atob(encoded);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
-}
+const COMMON_LENGTHS = [1, 32, 32, 32];
+const SWEPT_LENGTHS = [...COMMON_LENGTHS, 8, 8, 1];
+const DEFERRED_LENGTHS = [...COMMON_LENGTHS, 8, 1];
+const FEE_RECEIVERS: readonly (SolanaFeeTo | undefined)[] = ['treasury', 'destination'];
+const DEFER_REASONS: readonly (SolanaDeferReason | undefined)[] = [
+  undefined,
+  'destination-below-rent',
+  'deposit-token-account-frozen',
+  'destination-frozen',
+];
 
-function readU64Le(bytes: Uint8Array): bigint {
-  if (bytes.length !== 8) {
-    throw new RangeError(`Expected 8 bytes for u64 LE (got ${String(bytes.length)})`);
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, 8);
-  return view.getBigUint64(0, true);
-}
-
-function isAllZero(bytes: Uint8Array): boolean {
-  for (const byte of bytes) {
-    if (byte !== 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Decodes a single `Program data:` log line emitted by `solana/1`'s `sol_log_data`
- * into either a `DecodedSweptLog` or `DecodedPayoutDeferredLog`, or `null` if the
- * line is not a `zkpay.swept` / `zkpay.deferred` record.
- */
-export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
-  if (!line.startsWith(PROGRAM_DATA_PREFIX)) {
-    return null;
-  }
-  const parts = line
-    .slice(PROGRAM_DATA_PREFIX.length)
-    .trim()
-    .split(/\s+/)
-    .filter((s) => s.length > 0);
-  const firstPart = parts[0];
-  if (firstPart === undefined) {
-    return null;
-  }
-
-  let tag: string;
+function decodeFields(line: string): readonly Uint8Array[] {
   try {
-    tag = TEXT_DECODER.decode(decodeBase64(firstPart));
+    return line.slice(RECORD_PREFIX.length).trim().split(/\s+/).map((field) => base64.decode(field));
   } catch {
-    return null;
+    return [];
   }
+}
 
-  if (tag === 'zkpay.swept' && parts.length === 8) {
-    const [, p1, p2, p3, p4, p5, p6, p7] = parts;
-    if (
-      p1 === undefined ||
-      p2 === undefined ||
-      p3 === undefined ||
-      p4 === undefined ||
-      p5 === undefined ||
-      p6 === undefined ||
-      p7 === undefined
-    ) {
-      return null;
-    }
-    const versionBytes = decodeBase64(p1);
-    const mintBytes = decodeBase64(p2);
-    const digestBytes = decodeBase64(p3);
-    const destBytes = decodeBase64(p4);
-    const merchantBytes = decodeBase64(p5);
-    const feeBytes = decodeBase64(p6);
-    const feeToBytes = decodeBase64(p7);
+function hasLengths(fields: readonly Uint8Array[], lengths: readonly number[]): boolean {
+  return (
+    fields.length === lengths.length &&
+    fields.every((field, index) => field.length === lengths[index])
+  );
+}
 
-    if (
-      versionBytes.length !== 1 ||
-      mintBytes.length !== 32 ||
-      digestBytes.length !== 32 ||
-      destBytes.length !== 32 ||
-      merchantBytes.length !== 8 ||
-      feeBytes.length !== 8 ||
-      feeToBytes.length !== 1
-    ) {
-      return null;
-    }
+function decodeCommon([version, mint, digest, destination]: readonly Uint8Array[]): SolanaRecord {
+  const mintBytes = mint ?? new Uint8Array();
+  return {
+    version: version?.[0] ?? 0,
+    mint: formatSolanaAddress(mintBytes),
+    isNative: isAllZero(mintBytes),
+    digestHex: toPrefixedHex(digest ?? new Uint8Array()),
+    destination: formatSolanaAddress(destination ?? new Uint8Array()),
+  };
+}
 
-    const version = versionBytes[0];
-    const feeToCode = feeToBytes[0];
-    if (version === undefined || (feeToCode !== 0 && feeToCode !== 1)) {
-      return null;
-    }
+function decodeSwept(fields: readonly Uint8Array[]): DecodedSweptLog | null {
+  const [merchantAmount, fee, receiver] = fields.slice(COMMON_LENGTHS.length);
+  const feeTo = FEE_RECEIVERS[receiver?.[0] ?? -1];
+  if (merchantAmount === undefined || fee === undefined || feeTo === undefined) return null;
+  return {
+    kind: 'swept',
+    ...decodeCommon(fields),
+    merchantAmount: readUint64(merchantAmount),
+    fee: readUint64(fee),
+    feeTo,
+  };
+}
 
-    return {
-      kind: 'swept',
-      version,
-      mint: formatSolanaAddress(mintBytes),
-      isNative: isAllZero(mintBytes),
-      digestHex: `0x${bytesToHex(digestBytes)}`,
-      destination: formatSolanaAddress(destBytes),
-      merchantAmount: readU64Le(merchantBytes),
-      fee: readU64Le(feeBytes),
-      feeTo: feeToCode === 0 ? 'treasury' : 'destination',
-    };
+function decodeDeferred(fields: readonly Uint8Array[]): DecodedPayoutDeferredLog | null {
+  const [amountHeld, code] = fields.slice(COMMON_LENGTHS.length);
+  const reason = DEFER_REASONS[code?.[0] ?? -1];
+  if (amountHeld === undefined || reason === undefined) return null;
+  return {
+    kind: 'deferred',
+    ...decodeCommon(fields),
+    amountHeld: readUint64(amountHeld),
+    reason,
+  };
+}
+
+/** `null` for every line that is no record of a sweep. */
+export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
+  if (!line.startsWith(RECORD_PREFIX)) return null;
+  const [tag, ...fields] = decodeFields(line);
+  const name = tag && bytesToUtf8Strict(tag);
+  if (name === 'zkpay.swept' && hasLengths(fields, SWEPT_LENGTHS)) return decodeSwept(fields);
+  if (name === 'zkpay.deferred' && hasLengths(fields, DEFERRED_LENGTHS)) {
+    return decodeDeferred(fields);
   }
-
-  if (tag === 'zkpay.deferred' && parts.length === 7) {
-    const [, p1, p2, p3, p4, p5, p6] = parts;
-    if (
-      p1 === undefined ||
-      p2 === undefined ||
-      p3 === undefined ||
-      p4 === undefined ||
-      p5 === undefined ||
-      p6 === undefined
-    ) {
-      return null;
-    }
-    const versionBytes = decodeBase64(p1);
-    const mintBytes = decodeBase64(p2);
-    const digestBytes = decodeBase64(p3);
-    const destBytes = decodeBase64(p4);
-    const amountBytes = decodeBase64(p5);
-    const reasonBytes = decodeBase64(p6);
-
-    if (
-      versionBytes.length !== 1 ||
-      mintBytes.length !== 32 ||
-      digestBytes.length !== 32 ||
-      destBytes.length !== 32 ||
-      amountBytes.length !== 8 ||
-      reasonBytes.length !== 1
-    ) {
-      return null;
-    }
-
-    const version = versionBytes[0];
-    const reasonCode = reasonBytes[0];
-    if (version === undefined) {
-      return null;
-    }
-    let reason: SolanaDeferReason;
-    if (reasonCode === 1) {
-      reason = 'destination-below-rent';
-    } else if (reasonCode === 2) {
-      reason = 'deposit-token-account-frozen';
-    } else if (reasonCode === 3) {
-      reason = 'destination-frozen';
-    } else {
-      return null;
-    }
-
-    return {
-      kind: 'deferred',
-      version,
-      mint: formatSolanaAddress(mintBytes),
-      isNative: isAllZero(mintBytes),
-      digestHex: `0x${bytesToHex(digestBytes)}`,
-      destination: formatSolanaAddress(destBytes),
-      amountHeld: readU64Le(amountBytes),
-      reason,
-    };
-  }
-
   return null;
 }
 
-/** Parses every `zkpay.swept` and `zkpay.deferred` record from transaction log lines. */
-export function parseSolanaLogLines(logs: readonly string[]): DecodedSolanaLog[] {
-  const decoded: DecodedSolanaLog[] = [];
-  for (const line of logs) {
-    const parsed = parseSolanaLogLine(line);
-    if (parsed !== null) {
-      decoded.push(parsed);
-    }
-  }
-  return decoded;
+/** The runtime writes a line when a program starts and ends, which tells who wrote the lines between. */
+function linesWrittenBy(programId: string, logs: readonly string[]): readonly string[] {
+  const running: string[] = [];
+  return logs.filter((line) => {
+    const [, program = '', event] = CALL_LINE.exec(line) ?? [];
+    if (event === 'invoke') running.push(program);
+    else if (event !== undefined) running.pop();
+    return running.at(-1) === programId;
+  });
+}
+
+/**
+ * Reads the records of the sweeps from the log lines of a transaction. With a program id, only the
+ * records which that program wrote count: every program can write the same bytes.
+ */
+export function parseSolanaLogLines(
+  logs: readonly string[],
+  programId?: string,
+): DecodedSolanaLog[] {
+  const lines = programId === undefined ? logs : linesWrittenBy(programId, logs);
+  return lines.map(parseSolanaLogLine).filter((record) => record !== null);
 }

@@ -1,7 +1,7 @@
 {
   "name": "zkpay-recover",
   "version": "2.2.0",
-  "description": "Permissionless zkpay v2 recovery CLI requiring no zkpay server",
+  "description": "Moves the money of a zkpay payment to its merchant without any zkpay server",
   "type": "module",
   "license": "Apache-2.0",
   "sideEffects": false,
@@ -21,16 +21,13 @@
     "README.md"
   ],
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "tsdown",
     "clean": "rm -rf dist *.tsbuildinfo",
-    "test:anvil": "vitest run src/anvil.test.ts",
-    "test:localnet": "vitest run src/localnet.test.ts",
+    "test:anvil": "vitest run --root ../.. --dir . .anvil.test.ts",
+    "test:localnet": "vitest run --root ../.. --dir . .localnet.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "bin": {

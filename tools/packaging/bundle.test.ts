@@ -1,0 +1,75 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { findUndeclaredImports } from './bundle.ts';
+
+const MANIFEST = {
+  dependencies: { '@noble/hashes': '^2.5.1' },
+  exports: {
+    './evm': { default: './dist/evm/index.js' },
+    './evm/sweep': { default: './dist/evm/sweep.js' },
+  },
+};
+
+describe('findUndeclaredImports', () => {
+  let sdkDir: string;
+
+  const write = (files: Readonly<Record<string, string>>): void => {
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(sdkDir, name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    }
+  };
+
+  beforeEach(() => {
+    sdkDir = mkdtempSync(path.join(tmpdir(), 'zkpay-bundle-'));
+    write({ 'package.json': JSON.stringify(MANIFEST) });
+  });
+
+  afterEach(() => {
+    rmSync(sdkDir, { recursive: true, force: true });
+  });
+
+  it('accepts a dependency everywhere and a chain library behind a sweep export', () => {
+    write({
+      'dist/evm/index.js': 'import "../shared.js";',
+      'dist/evm/sweep.js': 'import "../shared.js";\nimport "viem";',
+      'dist/shared.js': 'import "@noble/hashes/sha2.js";',
+    });
+    expect(findUndeclaredImports(sdkDir)).toEqual([]);
+  });
+
+  it.each([
+    ['a static import', 'import { a } from "viem"; console.log(a);', 'viem'],
+    ['a subpath import', 'export { base } from "viem/chains";', 'viem/chains'],
+    ['a side-effect import', 'import "viem";', 'viem'],
+    ['a dynamic import', 'await import(/* @vite-ignore */ "viem");', 'viem'],
+    ['a minified dynamic import', 'await import(`viem`);', 'viem'],
+    ['a Node builtin', 'import "node:fs";', 'node:fs'],
+  ])('refuses %s in a file that an adapter shares', (_, code, specifier) => {
+    write({
+      'dist/evm/index.js': 'import "../shared.js";',
+      'dist/evm/sweep.js': '',
+      'dist/shared.js': code,
+    });
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      `@zkpay/sdk: "./evm" loads ${specifier}, which is not a dependency`,
+    ]);
+  });
+
+  it('refuses an adapter that loads its own sweep file', () => {
+    write({ 'dist/evm/index.js': 'import "./sweep.js";', 'dist/evm/sweep.js': 'import "viem";' });
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      '@zkpay/sdk: "./evm" loads viem, which is not a dependency',
+    ]);
+  });
+
+  it('names an export that is not built', () => {
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      '@zkpay/sdk: "./evm" is not built',
+      '@zkpay/sdk: "./evm/sweep" is not built',
+    ]);
+  });
+});

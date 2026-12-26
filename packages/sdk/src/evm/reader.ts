@@ -1,87 +1,73 @@
-import type { Eip155Reader, Eip155StateOverrideEntry } from '@zkpay/core';
-import { createJsonRpcClient } from '../rpc-client.js';
-import { bytesToHex, hexToBytes } from './crypto.js';
+import type { Eip155Call, Eip155Reader } from '@zkpay/core';
+import { hexToBytes, toPrefixedHex } from '@zkpay/core/bytes';
+import { createJsonRpcClient, type JsonRpcClient } from '../rpc-client.js';
 
-export interface FetchEip155Reader extends Eip155Reader {
-  /** Cached per-reader-instance & chainId Multicall3 code availability lookup (`SDK-03`). */
-  hasMulticall3(multicall3Address: string): Promise<boolean>;
-  /** Reads `eth_chainId` (cached for the reader instance). */
-  getChainId(): Promise<bigint>;
+export interface Eip155ReaderOptions {
+  readonly timeoutMs?: number;
+  /** The reader refuses every endpoint that serves another chain. */
+  readonly chainId?: bigint;
+  /** The newest block that counts. The network can still drop a `latest` one. */
+  readonly blockTag?: 'latest' | 'safe' | 'finalized';
 }
 
-function toQuantityHex(value: bigint): string {
+export type FetchEip155Reader = Eip155Reader & JsonRpcClient;
+
+function toQuantity(value: bigint): string {
   return `0x${value.toString(16)}`;
 }
 
-/**
- * Pure `fetch` JSON-RPC reader for `eip155` (zero `viem` dependency in root entry, `D-174`).
- * Supports multi-URL failover and caches `eth_chainId` and Multicall3 `getCode` per reader instance
- * and chain ID for the reader's lifetime (`SDK-03`).
- */
+function encodeStateOverride(override: NonNullable<Eip155Call['stateOverride']>): unknown {
+  return Object.fromEntries(
+    Object.entries(override).map(([address, { balance, code }]) => [
+      address,
+      {
+        ...(balance === undefined ? {} : { balance: toQuantity(balance) }),
+        ...(code === undefined ? {} : { code: toPrefixedHex(code) }),
+      },
+    ]),
+  );
+}
+
+/** Reads over `fetch`, without a chain library. Several URLs are asked in turn until one answers. */
 export function createEip155Reader(
   endpoint: string | readonly string[],
-  opts?: { readonly timeoutMs?: number },
+  { chainId, blockTag = 'latest', ...options }: Eip155ReaderOptions = {},
 ): FetchEip155Reader {
-  const rpc = createJsonRpcClient(endpoint, opts);
+  const { request } = createJsonRpcClient(endpoint, {
+    ...options,
+    network:
+      chainId === undefined
+        ? undefined
+        : {
+            expected: `eip155:${String(chainId)}`,
+            method: 'eth_chainId',
+            toNetwork: (id) => `eip155:${String(BigInt(id as string))}`,
+          },
+  });
 
-  let cachedChainId: bigint | undefined;
-  const multicall3Cache = new Map<string, boolean>();
-
-  async function getChainId(): Promise<bigint> {
-    if (cachedChainId !== undefined) return cachedChainId;
-    const hex = (await rpc.call('eth_chainId', [])) as string;
-    cachedChainId = BigInt(hex);
-    return cachedChainId;
-  }
-
-  async function getCode(address: string): Promise<Uint8Array> {
-    const hex = (await rpc.call('eth_getCode', [address, 'latest'])) as string;
-    return hexToBytes(hex);
+  async function read(method: string, params: readonly unknown[]): Promise<string> {
+    return (await request({ method, params })) as string;
   }
 
   return {
-    getChainId,
+    request,
 
-    async getBalance(address: string): Promise<bigint> {
-      const hex = (await rpc.call('eth_getBalance', [address, 'latest'])) as string;
-      return BigInt(hex);
+    async getBalance(address) {
+      return BigInt(await read('eth_getBalance', [address, blockTag]));
     },
 
-    getCode,
+    async getCode(address) {
+      return hexToBytes(await read('eth_getCode', [address, blockTag]));
+    },
 
-    async call(params: {
-      readonly to: string;
-      readonly data: Uint8Array;
-      readonly stateOverride?: Readonly<Record<string, Eip155StateOverrideEntry>>;
-    }): Promise<Uint8Array> {
-      const txObj: Record<string, string> = {
-        to: params.to,
-        data: bytesToHex(params.data),
+    async call({ to, data, gas, stateOverride }) {
+      const call = {
+        to,
+        data: toPrefixedHex(data),
+        ...(gas === undefined ? {} : { gas: toQuantity(gas) }),
       };
-      const rpcParams: unknown[] = [txObj, 'latest'];
-      if (params.stateOverride !== undefined) {
-        const serializedOverride: Record<string, Record<string, string>> = {};
-        for (const [addr, entry] of Object.entries(params.stateOverride)) {
-          const item: Record<string, string> = {};
-          if (entry.balance !== undefined) item['balance'] = toQuantityHex(entry.balance);
-          if (entry.code !== undefined) item['code'] = bytesToHex(entry.code);
-          serializedOverride[addr] = item;
-        }
-        rpcParams.push(serializedOverride);
-      }
-      const hex = (await rpc.call('eth_call', rpcParams)) as string;
-      return hexToBytes(hex);
-    },
-
-    async hasMulticall3(multicall3Address: string): Promise<boolean> {
-      const chainId = await getChainId();
-      const cacheKey = `${chainId.toString(10)}:${multicall3Address.toLowerCase()}`;
-      const hit = multicall3Cache.get(cacheKey);
-      if (hit !== undefined) return hit;
-      const code = await getCode(multicall3Address);
-      const present = code.length > 0;
-      multicall3Cache.set(cacheKey, present);
-      return present;
+      const override = stateOverride === undefined ? [] : [encodeStateOverride(stateOverride)];
+      return hexToBytes(await read('eth_call', [call, blockTag, ...override]));
     },
   };
 }

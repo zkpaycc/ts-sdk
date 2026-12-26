@@ -32,77 +32,74 @@ export type AnchorFailure =
   | 'not-immutable'
   | 'not-deployed';
 
-/** Base error class for every programmatic error thrown by `@zkpay/*` packages. */
+/** The base of every error that a `@zkpay/*` package throws. `code` never changes for the same cause. */
 export class ZkpayError extends Error {
+  override readonly name: string = 'ZkpayError';
   readonly code: string;
 
   constructor(code: string, message: string, options?: ErrorOptions) {
     super(message, options);
-    this.name = new.target.name;
     this.code = code;
   }
 }
 
-/** Thrown when encoding, decoding, or parsing a zkpay format 0x02 payment ID fails a spec rule. */
+/** A text or a payload is not a valid payment id. */
 export class IdError extends ZkpayError {
+  override readonly name = 'IdError';
   declare readonly code: IdErrorCode;
+  /** The rule of the id specification that it breaks. */
   readonly rule?: string;
 
   constructor(code: IdErrorCode, message: string, rule?: string) {
     super(code, message);
-    this.code = code;
-    if (rule !== undefined) {
-      this.rule = rule;
-    }
+    if (rule !== undefined) this.rule = rule;
   }
 }
 
-/** Thrown when no registered family adapter handles a decoded ID's family code or name. */
+/** No adapter is there for a chain family. */
 export class UnsupportedFamilyError extends ZkpayError {
+  override readonly name = 'UnsupportedFamilyError';
   declare readonly code: 'UNSUPPORTED_FAMILY';
   readonly family: number | string;
 
   constructor(family: number | string, message?: string) {
     super('UNSUPPORTED_FAMILY', message ?? `Unsupported family: ${String(family)}`);
-    this.code = 'UNSUPPORTED_FAMILY';
     this.family = family;
   }
 }
 
-/** Thrown when a family adapter does not support a decoded ID's contract scheme byte. */
+/** The adapter does not know this version of the zkpay contract. */
 export class UnsupportedSchemeError extends ZkpayError {
+  override readonly name = 'UnsupportedSchemeError';
   declare readonly code: 'UNSUPPORTED_SCHEME';
   readonly family: string;
   readonly scheme: number;
 
   constructor(family: string, scheme: number, message?: string) {
     super('UNSUPPORTED_SCHEME', message ?? `Unsupported scheme: ${family}/${String(scheme)}`);
-    this.code = 'UNSUPPORTED_SCHEME';
     this.family = family;
     this.scheme = scheme;
   }
 }
 
-/** Thrown when an anchor fails verification or does not match the ID passed to `deriveDeposit`. */
+/** The contract is not the zkpay one, or it cannot be used for this payment. */
 export class UnsupportedAnchorError extends ZkpayError {
+  override readonly name = 'UnsupportedAnchorError';
   declare readonly code: 'UNSUPPORTED_ANCHOR';
   readonly reason?: AnchorFailure;
 
   constructor(message: string, reason?: AnchorFailure) {
     super('UNSUPPORTED_ANCHOR', message);
-    this.code = 'UNSUPPORTED_ANCHOR';
-    if (reason !== undefined) {
-      this.reason = reason;
-    }
+    if (reason !== undefined) this.reason = reason;
   }
 }
 
-/** Thrown by `FamilyAdapter.parseAddress` on malformed, bad-checksum, or zero addresses. */
+/** An address is malformed, has a wrong checksum or is the zero address. */
 export class AddressError extends ZkpayError {
+  override readonly name = 'AddressError';
   declare readonly code: AddressErrorCode;
 
-  constructor(code: AddressErrorCode, message: string) {
+  public constructor(code: AddressErrorCode, message: string) {
     super(code, message);
-    this.code = code;
   }
 }

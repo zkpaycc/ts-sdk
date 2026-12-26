@@ -29,6 +29,10 @@
       "types": "./dist/adapter-internal.d.ts",
       "default": "./dist/adapter-internal.js"
     },
+    "./bytes": {
+      "types": "./dist/bytes.d.ts",
+      "default": "./dist/bytes.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
@@ -36,7 +40,7 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
-    "bundle:browser": "esbuild ./dist/index.js --bundle --minify --format=iife --global-name=zkpayCore --outfile=test/browser/.out/core.js",
+    "bundle:browser": "esbuild ./test/browser/page.ts --bundle --format=iife --outfile=test/browser/.out/page.js",
     "clean": "rm -rf dist test/browser/.out *.tsbuildinfo",
     "test:browser": "pnpm run bundle:browser && playwright test",
     "typecheck": "tsc --noEmit"

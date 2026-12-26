@@ -1,40 +1,33 @@
-import fs from 'node:fs';
-import os from 'node:os';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import * as codama from 'codama';
 import { renderVisitor } from '@codama/renderers-js';
+import { createFromRoot, type RootNode } from 'codama';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WORKSPACE_ROOT = path.resolve(__dirname, '..');
-const DEFAULT_IDL_PATH = path.resolve(WORKSPACE_ROOT, 'packages/sdk/src/solana/idl/zkpay.json');
-const GENERATED_DIR = path.resolve(WORKSPACE_ROOT, 'packages/sdk/src/solana/generated');
+const SOLANA_DIR = path.resolve(import.meta.dirname, '..', 'packages', 'sdk', 'src', 'solana');
+const IDL = path.join(SOLANA_DIR, 'idl', 'zkpay.json');
+const CLIENT_DIR = path.join(SOLANA_DIR, 'generated');
 
-function walkFiles(rootDir: string, baseDir: string = rootDir): string[] {
-  if (!fs.existsSync(rootDir)) {
-    return [];
+const OPTIONAL_ADDRESS = 'instructionConfig?.programAddress ?? config.programAddress,';
+const DEFAULT_ADDRESS =
+  'instructionConfig?.programAddress ?? config.programAddress ?? ZKPAY_PROGRAM_ADDRESS,';
+
+/** The renderer passes an address that can be undefined, which `exactOptionalPropertyTypes` refuses. */
+function nameDefaultAddress(programFile: string): void {
+  const source = readFileSync(programFile, 'utf8');
+  if (!source.includes(OPTIONAL_ADDRESS)) {
+    throw new Error(
+      `${programFile} has no "${OPTIONAL_ADDRESS}". Remove the patch in this tool if the client type-checks without it.`,
+    );
   }
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
-    const fullPath = path.join(rootDir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...walkFiles(fullPath, baseDir));
-    } else if (entry.isFile()) {
-      results.push(path.relative(baseDir, fullPath));
-    }
-  }
-  return results.sort();
+  writeFileSync(programFile, source.replaceAll(OPTIONAL_ADDRESS, DEFAULT_ADDRESS));
 }
 
-async function renderToDirectory(idlPath: string, targetDir: string): Promise<void> {
-  const raw = JSON.parse(fs.readFileSync(idlPath, 'utf8')) as codama.RootNode;
-  const tree = codama.createFromRoot(raw);
-  const parentPkgDir = path.dirname(path.dirname(targetDir));
-  const relGenerated = path.relative(parentPkgDir, targetDir);
-
-  await tree.accept(
-    renderVisitor(parentPkgDir, {
-      generatedFolder: relGenerated,
+async function renderClient(targetDir: string): Promise<void> {
+  const codama = createFromRoot(JSON.parse(readFileSync(IDL, 'utf8')) as RootNode);
+  await codama.accept(
+    renderVisitor(path.dirname(targetDir), {
+      generatedFolder: path.basename(targetDir),
       deleteFolderBeforeRendering: true,
       syncPackageJson: false,
       formatCode: true,
@@ -43,98 +36,40 @@ async function renderToDirectory(idlPath: string, targetDir: string): Promise<vo
       kitImportStrategy: 'rootOnly',
     }),
   );
-
-  // @codama/renderers-js 2.9.1 emits `{ programAddress?: ... }` without `| undefined`
-  // in instruction helpers while programs/zkpay.ts forwards `... ?? config.programAddress`.
-  // Patch the generated program plugin helper deterministically so all 7 D-153 strict
-  // TypeScript flags (including exactOptionalPropertyTypes: true) pass cleanly.
-  const programPluginPath = path.join(targetDir, 'programs', 'zkpay.ts');
-  if (fs.existsSync(programPluginPath)) {
-    const src = fs.readFileSync(programPluginPath, 'utf8');
-    const patched = src.replaceAll(
-      'instructionConfig?.programAddress ?? config.programAddress,',
-      'instructionConfig?.programAddress ?? config.programAddress ?? ZKPAY_PROGRAM_ADDRESS,',
-    );
-    fs.writeFileSync(programPluginPath, patched);
-  }
+  nameDefaultAddress(path.join(targetDir, 'programs', 'zkpay.ts'));
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  let idlPath = DEFAULT_IDL_PATH;
-  let checkOnly = false;
+function readFiles(dir: string): ReadonlyMap<string, string> {
+  const entries = readdirSync(dir, { recursive: true, withFileTypes: true });
+  return new Map(
+    entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .map((file) => [path.relative(dir, file), readFileSync(file, 'utf8')]),
+  );
+}
 
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === undefined) {
-      continue;
-    }
-    if (arg === '--check') {
-      checkOnly = true;
-    } else if (arg === '--idl') {
-      const next = args[i + 1];
-      if (!next) {
-        throw new Error('Missing value for --idl');
-      }
-      idlPath = path.resolve(process.cwd(), next);
-      i += 1;
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  if (!fs.existsSync(idlPath)) {
-    throw new Error(`Codama IDL not found at ${idlPath}`);
-  }
-
-  if (!checkOnly) {
-    await renderToDirectory(idlPath, GENERATED_DIR);
-    console.log(`Generated Codama Kit client into ${path.relative(WORKSPACE_ROOT, GENERATED_DIR)}`);
-    return;
-  }
-
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'zkpay-codama-check-'));
+async function findOutdatedFiles(): Promise<string[]> {
+  const workDir = mkdtempSync(path.join(tmpdir(), 'zkpay-solana-client-'));
   try {
-    const tmpGen = path.join(tmpRoot, 'src', 'generated');
-    fs.mkdirSync(tmpGen, { recursive: true });
-    await renderToDirectory(idlPath, tmpGen);
-
-    const committedFiles = walkFiles(GENERATED_DIR);
-    const freshFiles = walkFiles(tmpGen);
-    const diffs: string[] = [];
-
-    for (const rel of freshFiles) {
-      if (!committedFiles.includes(rel)) {
-        diffs.push(`missing in committed: ${rel}`);
-      } else {
-        const a = fs.readFileSync(path.join(GENERATED_DIR, rel), 'utf8');
-        const b = fs.readFileSync(path.join(tmpGen, rel), 'utf8');
-        if (a !== b) {
-          diffs.push(`content differs: ${rel}`);
-        }
-      }
-    }
-    for (const rel of committedFiles) {
-      if (!freshFiles.includes(rel)) {
-        diffs.push(`extra in committed: ${rel}`);
-      }
-    }
-
-    if (diffs.length > 0) {
-      console.error('Codama generated client is out of date with packages/sdk/src/solana/idl/zkpay.json:');
-      for (const diff of diffs) {
-        console.error(`  - ${diff}`);
-      }
-      process.exitCode = 1;
-      return;
-    }
-
-    console.log(
-      `OK: ${String(committedFiles.length)} Codama generated files match ${path.basename(idlPath)} byte-for-byte.`,
-    );
+    const freshDir = path.join(workDir, 'generated');
+    await renderClient(freshDir);
+    const fresh = readFiles(freshDir);
+    const committed = readFiles(CLIENT_DIR);
+    const names = new Set([...fresh.keys(), ...committed.keys()]);
+    return [...names].filter((name) => fresh.get(name) !== committed.get(name));
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSync(workDir, { recursive: true, force: true });
   }
 }
 
-await main();
+if (process.argv.includes('--check')) {
+  const outdated = await findOutdatedFiles();
+  if (outdated.length > 0) {
+    throw new Error(`Run pnpm gen:solana-client. These files are out of date:\n${outdated.join('\n')}`);
+  }
+  console.log('OK: the Solana client matches its IDL');
+} else {
+  await renderClient(CLIENT_DIR);
+  console.log('Wrote the Solana client');
+}

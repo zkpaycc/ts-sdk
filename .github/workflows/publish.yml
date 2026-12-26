@@ -112,44 +112,19 @@ jobs:
           pnpm typecheck
           pnpm lint
           pnpm test
-          pnpm test:vectors
           pnpm check:packaging
           pnpm check:exports
           pnpm check:size
           pnpm check:registry-anchors
 
-      - name: Build publish plan with verified dist-tags and pack deterministic tarballs
+      - name: Pack the packages that npm does not have yet
         env:
           DIST_TAG: ${{ needs.verify-tag-and-ci.outputs.dist_tag }}
         run: |
           pnpm exec changeset publish-plan --output release-plan.json
-          node -e '
-            const fs = require("node:fs");
-            const distTag = process.env.DIST_TAG;
-            const doc = JSON.parse(fs.readFileSync("release-plan.json", "utf8"));
-            let publishCount = 0;
-            for (const group of doc.plan) {
-              for (const rel of group) {
-                if (rel.kind !== "publish") continue;
-                publishCount++;
-                const expectedTag = rel.version.includes("-") ? "next" : "latest";
-                if (expectedTag !== distTag) {
-                  throw new Error(
-                    `Tag mismatch for ${rel.name}@${rel.version}: git tag implies "${distTag}" but package version requires "${expectedTag}"`,
-                  );
-                }
-                rel.tag = expectedTag;
-              }
-            }
-            if (publishCount === 0) {
-              throw new Error("No unpublished packages found in publish plan");
-            }
-            fs.writeFileSync("release-plan.json", JSON.stringify(doc, null, 2));
-          '
           pnpm exec changeset pack --from-publish-plan release-plan.json --out-dir release-pack
-          rm -f release-plan.json
-          (cd release-pack && find . -maxdepth 2 -type f \( -name '*.tgz' -o -name 'publish-plan.json' \) | sort | xargs sha256sum > SHA256SUMS)
-          cat release-pack/SHA256SUMS
+          node tools/release-pack.ts check release-pack --dist-tag "$DIST_TAG"
+          (cd release-pack && sha256sum packages/*.tgz publish-plan.json | tee SHA256SUMS)
 
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -187,32 +162,12 @@ jobs:
           name: release-pack
           path: release-pack
 
-      - name: Verify tarball SHA256SUMS and publish-plan integrity before staging
+      - name: Check the downloaded tarballs
+        env:
+          DIST_TAG: ${{ needs.verify-tag-and-ci.outputs.dist_tag }}
         run: |
-          (cd release-pack && sha256sum -c SHA256SUMS)
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const crypto = require("node:crypto");
-            const doc = JSON.parse(fs.readFileSync("release-pack/publish-plan.json", "utf8"));
-            const entries = (Array.isArray(doc.plan) ? doc.plan.flat() : []).filter(
-              (r) => r && r.kind === "publish" && r.tarball && r.tarball.path,
-            );
-            if (entries.length === 0) {
-              throw new Error("release-pack/publish-plan.json contains no publish entries");
-            }
-            for (const rel of entries) {
-              const tgzPath = path.resolve("release-pack", rel.tarball.path);
-              const bytes = fs.readFileSync(tgzPath);
-              const expectedSha256 = "sha256-" + crypto.createHash("sha256").update(bytes).digest("base64");
-              if (rel.tarball.integrity !== expectedSha256) {
-                throw new Error(
-                  `Packed integrity mismatch for ${rel.name}@${rel.version}: plan=${rel.tarball.integrity} computed=${expectedSha256}`,
-                );
-              }
-              console.log(`OK: ${rel.name}@${rel.version} (${rel.tag}) packed sha256 verified`);
-            }
-          '
+          (cd release-pack && sha256sum --check SHA256SUMS)
+          node tools/release-pack.ts check release-pack --dist-tag "$DIST_TAG"
 
       - name: Attest SLSA build provenance for packed tarballs and SHA256SUMS
         uses: actions/attest-build-provenance@v4.2.2
@@ -247,41 +202,8 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/npm-stage-auth.npmrc"
 
-      - name: Write staged release integrity summary for 2FA approval
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const crypto = require("node:crypto");
-            const doc = JSON.parse(fs.readFileSync("release-pack/publish-plan.json", "utf8"));
-            const entries = (Array.isArray(doc.plan) ? doc.plan.flat() : []).filter(
-              (r) => r && r.kind === "publish" && r.tarball && r.tarball.path,
-            );
-            const lines = [
-              "## Staged npm Release (Awaiting Maintainer 2FA Approval)",
-              "",
-              "| Package | Version | Dist-Tag | Tarball SHA-512 Integrity |",
-              "| --- | --- | --- | --- |",
-            ];
-            for (const rel of entries) {
-              const bytes = fs.readFileSync(path.resolve("release-pack", rel.tarball.path));
-              const sha512 = "sha512-" + crypto.createHash("sha512").update(bytes).digest("base64");
-              lines.push(`| \`${rel.name}\` | \`${rel.version}\` | \`${rel.tag}\` | \`${sha512}\` |`);
-            }
-            lines.push(
-              "",
-              "### Approve with 2FA",
-              "```bash",
-              "npm stage list",
-              "npm stage approve <stage-id>",
-              "```",
-            );
-            const summary = lines.join("\n") + "\n";
-            if (process.env.GITHUB_STEP_SUMMARY) {
-              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-            }
-            process.stdout.write(summary);
-          '
+      - name: Write the summary for the person who approves
+        run: node tools/release-pack.ts summary release-pack | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Attach SHA256SUMS and publish-plan.json to GitHub Release
         env:

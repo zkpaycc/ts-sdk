@@ -1,6 +1,3 @@
-export const CORE_PACKAGE_NAME = '@zkpay/core' as const;
-export const CORE_PROTOCOL_FORMAT = 0x02 as const;
-
 export {
   AddressError,
   IdError,
@@ -14,46 +11,24 @@ export {
 } from './errors.js';
 
 export {
-  CORE_TERM_TAGS,
-  FAMILIES,
   FAMILY_CODES,
-  FAMILY_CODES_BY_NAME,
-  FAMILY_NAMES_BY_CODE,
   familyNameByCode,
-  type Candidate,
+  type FamilyName,
+  type KnownFamilyName,
+} from './id/families/codes.js';
+
+export {
+  CORE_TERM_TAGS,
   type DecodedId,
   type DecodedTerms,
-  type FamilyName,
-  type FamilyStatus,
-  type FamilyTableEntry,
   type IdFields,
-  type KnownFamilyName,
-  type ParseResult,
   type Term,
   type UnknownTerm,
 } from './id/types.js';
 
-export {
-  FORMAT_VERSION_V2,
-  MAX_PAYLOAD_BYTES,
-  NONCE_BYTES,
-  decodePayload,
-  encodePayload,
-  encodeTerms,
-} from './id/payload.js';
-
-export {
-  ID_HRP,
-  MAX_ID_TEXT_LENGTH,
-  MIN_ID_TEXT_LENGTH,
-  decodeId,
-  encodeId,
-} from './id/text.js';
-
-export {
-  MAX_PARSE_INPUT_BYTES,
-  parse,
-} from './id/parse.js';
+export { decodePayload, encodePayload } from './id/payload.js';
+export { encodeTerms } from './id/terms.js';
+export { MAX_ID_TEXT_LENGTH, decodeId, encodeId } from './id/text.js';
 
 export {
   digest,
@@ -70,8 +45,12 @@ export {
   toCaip19,
   toCaip2,
   type ParsedCaip2,
-  type SuiNetworkRefMap,
 } from './id/caip.js';
+
+export type { SuiNetworkRefMap } from './id/families/rules.js';
+
+export { parse } from './parse/parse.js';
+export type { Candidate, ParseResult } from './parse/types.js';
 
 export {
   DESTINATION_REFUSAL_CODES,
@@ -84,13 +63,16 @@ export {
   type Deposit,
   type DepositExtras,
   type DestinationCheck,
+  type Eip155Call,
   type Eip155Reader,
   type Eip155StateOverrideEntry,
   type FamilyAdapter,
   type FamilyReader,
   type FamilyReaderMap,
   type KnownDestinationRefusalCode,
+  type ListedDeployment,
   type PaymentRequest,
+  type ReaderOptions,
   type SchemeConstants,
   type SolanaAccountInfo,
   type SolanaReader,
@@ -99,10 +81,15 @@ export {
   type SuiObjectInfo,
   type SuiPackageInfo,
   type SuiReader,
-  type SweepAssetSummary,
-  type SweepBatchItem,
-  type SweepOptions,
-  type UnsignedSweep,
   type VerifiedAnchor,
   type VerifiedAnchorFields,
 } from './adapter.js';
+
+export type {
+  SweepAssetSummary,
+  SweepOptions,
+  SweepOutcome,
+  UnconfirmedAsset,
+  UnconfirmedReason,
+  UnsignedSweep,
+} from './sweep.js';

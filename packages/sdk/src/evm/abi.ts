@@ -1,9 +1,8 @@
-import { parseAbi } from 'viem';
+import type { AssetRef } from '@zkpay/core';
+import { parseAbi, zeroAddress, type Address } from 'viem';
+import { formatEip55Address } from './address.js';
 
-/**
- * Hand-written viem ABIs matching `ZkpayDepositFactory` and `ZkpayDeposit` in `04-contracts/evm.md`
- * (`SDK-03`, `D-93`). `address(0)` in `assets` represents the native coin.
- */
+/** The factory, and the events that a deposit writes. The zero address stands for the native coin. */
 export const ZKPAY_DEPOSIT_FACTORY_ABI = parseAbi([
   'function SCHEME_ID() view returns (uint8)',
   'function IMPLEMENTATION() view returns (address)',
@@ -22,3 +21,7 @@ export const ZKPAY_DEPOSIT_FACTORY_ABI = parseAbi([
   'error DeployFailed()',
   'error FeeGasTooLow()',
 ]);
+
+export function toTokenAddress({ raw }: AssetRef): Address {
+  return raw === null ? zeroAddress : formatEip55Address(raw);
+}

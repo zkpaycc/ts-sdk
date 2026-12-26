@@ -1,4 +1,9 @@
 export {
+  AddressError,
+  IdError,
+  UnsupportedAnchorError,
+  UnsupportedFamilyError,
+  UnsupportedSchemeError,
   ZkpayError,
   type AnchorCheck,
   type Balance,
@@ -12,46 +17,52 @@ export type {
   ForwardLedgerItem,
   ForwardListResponse,
   ListPaymentsResponse,
-  OpenApiComponents,
-  OpenApiPaths,
-  OpenApiWebhooks,
+  PayerPayment,
   Payment,
   PaymentOwner,
   PaymentSettlement,
   PaymentTransfer,
   RegisterPaymentRequest,
 } from './api/types.js';
-export {
-  createZkpay,
-  type ByNetwork,
-  type CreatePaymentParams,
-  type CreatedPayment,
-  type PaymentDetails,
-  type PaymentPage,
-  type ReadDepositResult,
-  type RpcSource,
-  type ZkpayClient,
-  type ZkpayConfig,
-} from './client.js';
-export type { Destinations } from './destinations.js';
+export type { AssetInfo, AssetInput, CustomAssetInput } from './assets.js';
+export type { ByNetwork } from './by-network.js';
+export { createZkpay, type ZkpayClient } from './client.js';
+export type { ZkpayConfig } from './config.js';
+export type { ReadDepositOptions, ReadDepositResult } from './deposits.js';
+export type { Destination, Destinations } from './destinations.js';
 export {
   API_ERROR_CODES,
   AmountError,
+  BalanceUnreadableError,
   DestinationMismatchError,
   DestinationRefusedError,
+  RpcError,
   SdkConfigError,
+  TransportError,
   WebhookVerificationError,
+  WrongNetworkError,
   ZkpayApiError,
   type KnownApiErrorCode,
   type WebhookVerificationErrorCode,
 } from './errors.js';
-export type { AssetInput, CustomAssetInput, MintParams, MintedId } from './mint.js';
 export type { NetworkInput, NetworkName } from './networks.js';
+export type { MintParams, MintedId } from './payment-ids.js';
+export { parsePayment } from './payment-parser.js';
 export { isPaid } from './payment-status.js';
+export type {
+  CreatePaymentParams,
+  CreatedPayment,
+  ListPaymentsParams,
+  PaymentDetails,
+  PaymentPage,
+  UnverifiedPayment,
+} from './payments.js';
+export type { RpcSource } from './readers.js';
 export type {
   VerifiedWebhook,
   VerifyWebhookExpectedTerms,
   VerifyWebhookOptions,
+  WebhookChecks,
   WebhookEvent,
-  WebhookPaymentPayload,
+  WebhookHeaders,
 } from './webhooks.js';

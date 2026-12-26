@@ -1,20 +1,17 @@
-/**
- * API v2 request and response types derived exclusively from the OpenAPI 3.1.0 generated file
- * (`./types.gen.ts`, `SDK-11`). Zero hand-written DTOs; open enums stay `string`.
- */
-import type { components, paths, webhooks } from './types.gen.js';
+import type { components } from './types.gen.js';
 
-export type OpenApiPaths = paths;
-export type OpenApiComponents = components;
-export type OpenApiWebhooks = webhooks;
+type Schemas = components['schemas'];
 
-export type PaymentTransfer = components['schemas']['PayerTransferDto'];
-export type PaymentSettlement = components['schemas']['PayerSettlementDto'];
-export type PaymentOwner = components['schemas']['PaymentOwnerBlockDto'];
-export type Payment = components['schemas']['PaymentResponseDto'];
-export type RegisterPaymentRequest = components['schemas']['RegisterPaymentRequestDto'];
-export type ListPaymentsResponse = components['schemas']['PaymentListResponseDto'];
-export type ForwardLedgerItem = components['schemas']['ForwardLedgerItemDto'];
-export type ForwardListResponse = components['schemas']['ForwardListResponseDto'];
-export type ApiErrorBody = components['schemas']['ApiErrorBodyDto'];
-export type ApiErrorEnvelope = Partial<components['schemas']['ApiErrorEnvelopeDto']>;
+/** A payment as its payer sees it: in webhooks, in live updates and without your `apiKey`. */
+export type PayerPayment = Schemas['PaymentEventPaymentDto'];
+export type Payment = Schemas['PaymentResponseDto'] & PayerPayment;
+export type PaymentTransfer = Schemas['PayerTransferDto'];
+export type PaymentSettlement = Schemas['PayerSettlementDto'];
+export type PaymentOwner = Schemas['PaymentOwnerBlockDto'];
+export type RegisterPaymentRequest = Schemas['RegisterPaymentRequestDto'];
+export type ListPaymentsResponse = Omit<Schemas['PaymentListResponseDto'], 'data'> & {
+  readonly data: readonly Payment[];
+};
+export type ForwardLedgerItem = Schemas['ForwardLedgerItemDto'];
+export type ForwardListResponse = Schemas['ForwardListResponseDto'];
+export type ApiErrorBody = Schemas['ApiErrorBodyDto'];

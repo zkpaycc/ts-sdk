@@ -1,34 +1,53 @@
-# zkpay TypeScript SDK (v2)
+# zkpay TypeScript SDK
 
 zkpay is software for taking crypto payments. Your customer pays a contract that can only pay you, and zkpay never holds or controls the money.
 
-This repo holds the merchant SDK with its chain adapters, the libraries it is built on, and the recovery command that works without zkpay, as one pnpm workspace.
+These are its npm packages. To take payments, start with [`@zkpay/sdk`](packages/sdk/README.md).
 
-## Packages
+| Package | What it is for |
+| --- | --- |
+| [`@zkpay/sdk`](packages/sdk/README.md) | Create payments, read them back and check webhooks. Holds the adapters for EVM chains, Solana and Sui |
+| [`zkpay-recover`](packages/recover/README.md) | A command that moves the money of a payment to its merchant without any zkpay server |
+| [`@zkpay/core`](packages/core/README.md) | Read and write payment ids, and what a chain adapter has to do |
+| [`@zkpay/registry`](packages/registry/README.md) | The networks, assets, contracts and webhook signers that zkpay knows |
 
-| Package | Path | Role |
+## Working on it
+
+You need Node 26 and pnpm. All packages are ES modules only.
+
+```bash
+pnpm install
+pnpm build
+pnpm test
+```
+
+`pnpm test` also runs the test vectors of [`zkpaycc/spec`](https://github.com/zkpaycc/spec), which lie in [`spec-vectors`](spec-vectors/README.md). The type check and the linter read the built packages, so build before you run `pnpm typecheck` and `pnpm lint`.
+
+These suites run against a real chain or browser. Without the program they need, the chain suites are skipped, and `ZKPAY_REQUIRE_ANVIL=1` or `ZKPAY_REQUIRE_SUI=1` makes them fail instead.
+
+| Command | Needs |
+| --- | --- |
+| `pnpm --filter @zkpay/sdk --filter zkpay-recover test:anvil` | [Foundry](https://getfoundry.sh) |
+| `pnpm --filter @zkpay/sdk --filter zkpay-recover test:localnet` | The [Sui CLI](https://docs.sui.io/getting-started/onboarding/sui-install) |
+| `pnpm --filter @zkpay/core test:browser` | `pnpm --filter @zkpay/core exec playwright install` |
+
+Four files or folders are generated. Change their source and run the command:
+
+| Command | Writes | From |
 | --- | --- | --- |
-| `@zkpay/core` | `packages/core` | Payment id codec, bech32m text layer, `parse(input)`, digest, payment ref, CAIP mapping, error types, and `FamilyAdapter` interface |
-| `@zkpay/registry` | `packages/registry` | Hash-pinned registry snapshot (`SNAPSHOT_SHA256`, `SPEC_REF`) and keyless fallback RPC hints (`./public-rpcs`) |
-| `@zkpay/sdk` | `packages/sdk` | Merchant SDK: local minting (`./mint`), webhook verification (`./webhooks`), the typed API client, and the chain adapters (`./evm`, `./solana`, `./sui`) with their sweep builders (`./evm/sweep`, `./solana/sweep`, `./sui/sweep`) and the Sui gRPC reader (`./sui/grpc`) |
-| `zkpay-recover` | `packages/recover` | Permissionless recovery CLI requiring no zkpay server |
+| `pnpm gen:openapi-types` | `packages/sdk/src/api/types.gen.ts` | `packages/sdk/openapi/openapi.json`, a copy from `zkpaycc/app` |
+| `pnpm gen:registry-types` | `packages/registry/src/types.gen.ts` | `spec-vectors/registry-schema` |
+| `pnpm gen:schemes` | `packages/sdk/src/{evm,solana,sui}/schemes` | A checkout of `zkpaycc/contracts` at the scheme's commit in `packages/sdk/schemes.lock` |
+| `pnpm gen:solana-client` | `packages/sdk/src/solana/generated` | `packages/sdk/src/solana/idl/zkpay.json` |
 
-## Toolchain and Build System
+The commit of `eip155-1` is older than the file layout that `gen:schemes` reads, so its files can only be generated from the next EVM contract.
 
-- **Runtime**: Node.js `>= 26` (`.nvmrc` pinned to `26`), `pnpm@12.30.1`.
-- **Output format**: ESM-only (`"type": "module"`, no CommonJS build, `sideEffects: false`).
-- **Bundler**: `tsdown` `0.23.11` (configured with `dts: false` so JavaScript bundles come from `tsdown` and `.d.ts` declarations are emitted strictly by TypeScript `7.1.2` via `tsc -p tsconfig.build.json --emitDeclarationOnly`, per `D-153`).
-- **TypeScript**: Side-by-side TypeScript `7.1.2` (`@typescript/native`) for typechecking and shipped declarations, with TypeScript `6.0.2` (`@typescript/typescript6`) solely for `typescript-eslint` `8.76.0` (`strictTypeChecked`).
-- **Verification**: `publint` (`0.3.25`), `@arethetypeswrong/cli` (`0.18.6`, `--profile esm-only`), `size-limit` (`14.3.0`), `tools/check-tsconfigs.ts`, and `tools/check-packaging.ts`.
+## Releases
 
-## Versioning and Releases
+A pull request that changes a package brings a changeset (`pnpm changeset`). `@zkpay/sdk` and `zkpay-recover` always have the same version.
 
-- Managed per package with Changesets (`@changesets/cli` `3.2.0`).
-- Releases run exclusively in `.github/workflows/publish.yml` from **signed git tags** via npm Trusted Publishing over OIDC (`--provenance`, zero `NPM_TOKEN` secret), gated on passing CI for the tagged commit.
-- Dist-tag policy: prereleases (`-next.N`) publish under `--tag next` until v2.0 mainnet launch (`OPS-15`); stable releases publish under `latest`.
+`publish.yml` starts from a signed tag on `main` whose CI passed. It builds and packs the packages without any npm rights, then stages the tarballs on npm with provenance. Nothing is public until a person approves it with 2FA. A version such as `3.0.0-next.1` goes to the tag `next`, every other one to `latest`.
 
 ## License
 
-All TypeScript sources and packages in this repository are licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE)).
-
-**Contract artifact notice (`D-148`)**: Generated contract bytecode and deployment artifacts committed under `packages/sdk/src/{evm,solana,sui}/schemes/` originate from `zkpaycc/contracts` and remain subject to the contracts repository license (`BUSL-1.1` with canonical-deployment and permissionless-recovery grants).
+Apache-2.0, see [LICENSE](LICENSE). The contract bytes in `packages/sdk/src/{evm,solana,sui}/schemes` stay under the BUSL-1.1 license of `zkpaycc/contracts`.

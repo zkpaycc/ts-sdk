@@ -1,98 +1,137 @@
-import { describe, expect, it } from 'vitest';
-import { eip155Adapter } from './evm/index.js';
-import { decodeId } from '@zkpay/core';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { WALLETS } from '../test/merchant.js';
+import { OTHER_KEY } from '../test/webhook-delivery.js';
+import { createZkpay, isPaid, type VerifiedWebhook } from './index.js';
 import {
   TEST_WEBHOOK_SIGNER,
   createWebhookFixtures,
   signTestEvent,
+  type SignedTestWebhook,
+  type WebhookFixtureSuite,
 } from './testing.js';
-import { WebhookVerificationError, verifyWebhook } from './webhooks.js';
+import { verifyWebhook } from './webhooks.js';
 
-describe('@zkpay/sdk/testing webhook fixtures and signTestEvent (WH-06)', () => {
-  it('signs custom events and verifies all 8 WH-06 fixture scenarios cleanly', async () => {
-    const suite = await createWebhookFixtures();
-    const baseOpts = {
-      signers: [TEST_WEBHOOK_SIGNER],
-      nowSeconds: suite.timestamp,
-      pinnedDestinations: { eip155: suite.pinnedDestination },
-      isMyPayment: (id: string) => id === suite.paymentId,
-    };
+const EVENT = {
+  object: 'event',
+  id: 'evt_1',
+  type: 'webhook.ping',
+  version: 2,
+  created_at: '2025-12-31T10:22:31Z',
+  data: { merchant_id: 'mer_1' },
+};
 
-    const [r1, r2] = suite.replay;
-    const v1 = await verifyWebhook(r1.rawBody, r1.headers, baseOpts);
-    const v2 = await verifyWebhook(r2.rawBody, r2.headers, { ...baseOpts, nowSeconds: suite.timestamp + 30 });
-    expect(v1.webhookId).toBe(v2.webhookId);
-    expect(v1.signer).toBe(TEST_WEBHOOK_SIGNER);
+describe('signTestEvent', () => {
+  const verify = (
+    { rawBody, headers }: SignedTestWebhook,
+    signers = [TEST_WEBHOOK_SIGNER],
+  ): Promise<VerifiedWebhook> =>
+    verifyWebhook(rawBody, headers, {
+      signers,
+      expectedMerchantId: 'mer_1',
+      pinnedDestinations: {},
+    });
 
-    const newer = await verifyWebhook(
-      suite.outOfOrderSequence.newer.rawBody,
-      suite.outOfOrderSequence.newer.headers,
-      baseOpts,
-    );
-    const older = await verifyWebhook(
-      suite.outOfOrderSequence.older.rawBody,
-      suite.outOfOrderSequence.older.headers,
-      baseOpts,
-    );
+  it('signs an event so that verifyWebhook accepts it', async () => {
+    await expect(verify(await signTestEvent(EVENT))).resolves.toMatchObject({ event: EVENT });
+  });
+
+  it('signs with another key, and names its address', async () => {
+    const signed = await signTestEvent(EVENT, { privateKeyHex: OTHER_KEY });
+
+    expect(signed.signer).toBe('0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
+    await expect(verify(signed, [signed.signer])).resolves.toMatchObject({ signer: signed.signer });
+    await expect(verify(signed)).rejects.toMatchObject({ code: 'bad_signature' });
+  });
+
+  it('signs with several keys, as zkpay does while it changes its key', async () => {
+    const signed = await signTestEvent(EVENT, { extraSigners: [OTHER_KEY] });
+
+    await expect(verify(signed)).resolves.toMatchObject({ signer: TEST_WEBHOOK_SIGNER });
+    await expect(verify(signed, ['0x70997970C51812dc3A010C7d01b50e0d17dc79C8'])).resolves.toBeDefined();
+  });
+
+  it('signs for another time', async () => {
+    const signed = await signTestEvent(EVENT, { timestamp: 1_600_000_000 });
+
+    expect(signed.headers['webhook-timestamp']).toBe('1600000000');
+    await expect(verify(signed)).rejects.toMatchObject({ code: 'stale_timestamp' });
+  });
+});
+
+describe('createWebhookFixtures', () => {
+  const zkpay = createZkpay({
+    destinations: { evm: WALLETS.evm },
+    webhookSigners: [TEST_WEBHOOK_SIGNER],
+  });
+  let fixtures: WebhookFixtureSuite;
+
+  beforeAll(async () => {
+    fixtures = await createWebhookFixtures({ destination: WALLETS.evm });
+  });
+
+  const verify = ({ rawBody, headers }: SignedTestWebhook): Promise<VerifiedWebhook> =>
+    zkpay.verifyWebhook(rawBody, headers, { isMyPayment: (id) => id === fixtures.paymentId });
+
+  it('delivers one event twice under one id', async () => {
+    const [first, second] = await Promise.all(fixtures.replay.map(verify));
+
+    expect(second?.webhookId).toBe(first?.webhookId);
+    expect(second?.timestamp).not.toBe(first?.timestamp);
+    expect(isPaid(first?.event.data.payment ?? {})).toBe(true);
+  });
+
+  it('has a newer and an older event of one payment', async () => {
+    const newer = await verify(fixtures.outOfOrderSequence.newer);
+    const older = await verify(fixtures.outOfOrderSequence.older);
+
+    expect(newer.event.type).toBe('payment.forwarded');
     expect(newer.event.data.payment?.sequence).toBeGreaterThan(
-      older.event.data.payment?.sequence ?? 0,
+      older.event.data.payment?.sequence ?? Number.POSITIVE_INFINITY,
     );
+  });
 
-    const underpaid = await verifyWebhook(suite.underpaid.rawBody, suite.underpaid.headers, baseOpts);
-    expect(underpaid.event.data.payment?.status).toBe('partial');
+  it.each([
+    ['underpaid', 'payment.partial', 'partial'],
+    ['wrongAsset', 'payment.wrong_asset', 'wrong_asset'],
+    ['wrongNetwork', 'payment.wrong_network', 'wrong_network'],
+  ] as const)('has a payment that is %s', async (name, type, status) => {
+    const { event } = await verify(fixtures[name]);
 
-    const twoTx = await verifyWebhook(
-      suite.twoTransfersInOneTx.rawBody,
-      suite.twoTransfersInOneTx.headers,
-      baseOpts,
-    );
-    expect((twoTx.event.data.payment?.['transfers'] as unknown[]).length).toBe(2);
+    expect(event).toMatchObject({ type, data: { payment: { amount_status: status } } });
+    expect(isPaid(event.data.payment ?? {})).toBe(false);
+  });
 
-    const wrongAsset = await verifyWebhook(suite.wrongAsset.rawBody, suite.wrongAsset.headers, baseOpts);
-    expect(wrongAsset.event.type).toBe('payment.exception');
+  it('has a payment in two transfers of one transaction', async () => {
+    const { event } = await verify(fixtures.twoTransfersInOneTx);
 
-    const wrongNet = await verifyWebhook(suite.wrongNetwork.rawBody, suite.wrongNetwork.headers, baseOpts);
-    expect(wrongNet.event.type).toBe('payment.exception');
+    const transfers = event.data.payment?.transfers ?? [];
+    expect(transfers).toHaveLength(2);
+    expect(new Set(transfers.map(({ tx_hash: hash }) => hash)).size).toBe(1);
+    expect(transfers.reduce((sum, { amount }) => sum + BigInt(amount), 0n)).toBe(100_000_000n);
+  });
+
+  it.each([
+    ['foreignDestination', 'destination_not_pinned'],
+    ['foreignAnchor', 'body_mismatch'],
+  ] as const)('has a %s that the client refuses', async (name, code) => {
+    const { rawBody, headers } = fixtures[name];
 
     await expect(
-      verifyWebhook(suite.foreignDestination.rawBody, suite.foreignDestination.headers, {
-        ...baseOpts,
-        isMyPayment: (id: string) => id === suite.foreignDestination.event.data.payment?.id,
+      zkpay.verifyWebhook(rawBody, headers, { isMyPayment: () => true }),
+    ).rejects.toMatchObject({ code });
+  });
+
+  it('works with the standalone verifier and its defaults', async () => {
+    const { paymentId, pinnedDestination, replay } = await createWebhookFixtures();
+    const [{ rawBody, headers }] = replay;
+
+    await expect(
+      verifyWebhook(rawBody, headers, {
+        signers: [TEST_WEBHOOK_SIGNER],
+        isMyPayment: (id) => id === paymentId,
+        pinnedDestinations: { eip155: pinnedDestination },
+        expected: { network: 'base-sepolia', asset: 'USDC', amount: '100000000' },
       }),
-    ).rejects.toMatchObject({
-      name: WebhookVerificationError.name,
-      code: 'destination_not_pinned',
-    });
-
-    const foreignAnchorVerified = await verifyWebhook(
-      suite.foreignAnchor.rawBody,
-      suite.foreignAnchor.headers,
-      {
-        ...baseOpts,
-        isMyPayment: (id: string) => id === suite.foreignAnchor.event.data.payment?.id,
-      },
-    );
-    const decodedForeignAnchor = decodeId(foreignAnchorVerified.event.data.payment?.id ?? '');
-    const anchorCheck = await eip155Adapter.checkAnchor(decodedForeignAnchor);
-    expect(anchorCheck.status).toBe('unsupported');
-
-    const ping = await signTestEvent(
-      {
-        object: 'event',
-        id: 'evt_01KDSYWEJRNZNVM0JSY01JJQ99',
-        type: 'webhook.ping',
-        version: 2,
-        created_at: '2025-12-31T10:22:31Z',
-        data: { merchant_id: 'mer_test' },
-      },
-      { timestamp: suite.timestamp },
-    );
-    const verifiedPing = await verifyWebhook(ping.rawBody, ping.headers, {
-      signers: [TEST_WEBHOOK_SIGNER],
-      nowSeconds: suite.timestamp,
-      pinnedDestinations: {},
-      expectedMerchantId: 'mer_test',
-    });
-    expect(verifiedPing.event.type).toBe('webhook.ping');
+    ).resolves.toMatchObject({ signer: TEST_WEBHOOK_SIGNER });
   });
 });

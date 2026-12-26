@@ -1,64 +1,49 @@
-import { bytesToUtf8Strict } from '../../bytes.js';
-import { IdError } from '../../errors.js';
+import { bytesToUtf8Strict, utf8ToBytes } from '../../bytes.js';
+import { fieldRule, ofLength, type FamilyRules } from './rules.js';
 
-const NEAR_NETWORK_REF_RE = /^[a-z0-9-]{1,32}$/;
-const NEAR_ACCOUNT_ID_RE = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
+const NETWORK_NAME = /^[a-z0-9-]{1,32}$/;
+const ACCOUNT_ID = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 
-/**
- * Validates a NEAR account ID matching `near-account-id` 3.0.0 (`F-near-3` / `F-near-4`,
- * verified empirically in `docs/research/evidence/near-account-id/`).
- */
+/** The same rule as `near-account-id` 3.0.0. */
 export function isValidNearAccountId(accountId: string): boolean {
-  if (accountId.length < 2 || accountId.length > 64) return false;
-  return NEAR_ACCOUNT_ID_RE.test(accountId);
+  return accountId.length >= 2 && accountId.length <= 64 && ACCOUNT_ID.test(accountId);
 }
 
-export function validateNearNetworkRef(bytes: Uint8Array): void {
-  if (bytes.length < 1 || bytes.length > 32) {
-    throw new IdError(
-      'ID_NETWORK',
-      `near network ref must be 1..32 ASCII bytes (got ${String(bytes.length)})`,
-      'F-near-1',
-    );
-  }
-  const text = bytesToUtf8Strict(bytes);
-  if (text === null || !NEAR_NETWORK_REF_RE.test(text)) {
-    throw new IdError(
-      'ID_NETWORK',
-      'near network ref must match lowercase ASCII [a-z0-9-]+',
-      'F-near-1',
-    );
-  }
+function isAccountId(bytes: Uint8Array): boolean {
+  return isValidNearAccountId(bytesToUtf8Strict(bytes) ?? '');
 }
 
-export function validateNearScheme1Anchor(bytes: Uint8Array): void {
-  if (bytes.length !== 32) {
-    throw new IdError(
-      'ID_ANCHOR',
-      `near/1 anchor must be the 32-byte global contract code hash (got ${String(bytes.length)})`,
-      'F-near-2',
-    );
-  }
-}
-
-export function validateNearScheme1Destination(bytes: Uint8Array): void {
-  const text = bytesToUtf8Strict(bytes);
-  if (text === null || !isValidNearAccountId(text)) {
-    throw new IdError(
-      'ID_DESTINATION',
-      'near/1 destination must be a valid NEAR account ID (2..64 bytes, near-account-id 3.0.0)',
-      'F-near-3',
-    );
-  }
-}
-
-export function validateNearScheme1Asset(bytes: Uint8Array): void {
-  const text = bytesToUtf8Strict(bytes);
-  if (text === null || !isValidNearAccountId(text)) {
-    throw new IdError(
-      'ID_TERM_VALUE',
-      'near/1 asset term must be a valid NEP-141 NEAR account ID (2..64 bytes, near-account-id 3.0.0)',
-      'F-near-4',
-    );
-  }
-}
+export const near: FamilyRules = {
+  networkRef: fieldRule(
+    'F-near-1',
+    'ID_NETWORK',
+    'near network ref must be 1..32 bytes of lowercase ASCII [a-z0-9-]',
+    (bytes) => NETWORK_NAME.test(bytesToUtf8Strict(bytes) ?? ''),
+  ),
+  schemes: {
+    1: {
+      anchor: fieldRule(
+        'F-near-2',
+        'ID_ANCHOR',
+        'near/1 anchor must be the 32-byte global contract code hash',
+        ofLength(32),
+      ),
+      destination: fieldRule(
+        'F-near-3',
+        'ID_DESTINATION',
+        'near/1 destination must be a valid NEAR account ID of 2..64 characters',
+        isAccountId,
+      ),
+      asset: fieldRule(
+        'F-near-4',
+        'ID_TERM_VALUE',
+        'near/1 asset term must be the NEAR account ID of a NEP-141 token, 2..64 characters',
+        isAccountId,
+      ),
+    },
+  },
+  slip44: 397,
+  toCaip2: (networkRef) => `near:${bytesToUtf8Strict(networkRef) ?? ''}`,
+  fromCaip2: utf8ToBytes,
+  tokenToCaip19: (asset) => `nep141:${bytesToUtf8Strict(asset) ?? ''}`,
+};
