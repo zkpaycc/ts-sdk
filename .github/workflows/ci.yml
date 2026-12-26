@@ -237,3 +237,27 @@ jobs:
         env:
           ZKPAY_REQUIRE_SUI: "1"
         run: pnpm --filter zkpay-recover test:localnet
+
+  registry-release-check:
+    name: Verify registry spec-ref against zkpaycc/spec release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Compare spec-ref.json sha256 against zkpaycc/spec release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(node -p "JSON.parse(require('node:fs').readFileSync('packages/registry/spec-ref.json', 'utf8')).tag")"
+          EXPECTED="$(node -p "JSON.parse(require('node:fs').readFileSync('packages/registry/spec-ref.json', 'utf8')).sha256")"
+          if [ -z "$TAG" ] || [ -z "$EXPECTED" ]; then
+            echo "ERROR: packages/registry/spec-ref.json must define tag and sha256" >&2
+            exit 1
+          fi
+          gh release download "$TAG" --repo zkpaycc/spec --pattern snapshot.sha256 --output /tmp/spec-snapshot.sha256 --clobber
+          RELEASE_SHA="$(tr -d '[:space:]' < /tmp/spec-snapshot.sha256 | tr '[:upper:]' '[:lower:]')"
+          if [ "$RELEASE_SHA" != "$EXPECTED" ]; then
+            echo "ERROR: spec-ref.json sha256 ($EXPECTED) does not match zkpaycc/spec@$TAG snapshot.sha256 ($RELEASE_SHA)" >&2
+            exit 1
+          fi
+          echo "OK: packages/registry/spec-ref.json matches zkpaycc/spec@$TAG ($RELEASE_SHA)"
