@@ -1,6 +1,6 @@
 import { createAdapterSet, decodeId, encodeId, type AnyFamilyAdapter } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
-import { getSnapshot, type SchemeDeployment, type Snapshot } from '@zkpay/registry';
+import { getSnapshot, isOpen, type SchemeDeployment, type Snapshot } from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { createEip155Reader, eip155Adapter, schemeConstants } from '@zkpay/sdk/evm';
 import { solanaAdapter } from '@zkpay/sdk/solana';
@@ -64,7 +64,7 @@ export function checkActiveDeployments(
   snapshot: Snapshot,
   findRpcs: FindRpcs = getPublicRpcs,
 ): Promise<readonly DeploymentCheck[]> {
-  const active = snapshot.schemeDeployments.filter(({ status }) => status === 'active');
+  const active = snapshot.schemeDeployments.filter(isOpen);
   return Promise.all(
     active.map(async (deployment) => {
       const entry = { network: deployment.caip2, scheme: deployment.scheme };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDeployed, isOpen, isServed } from './deployments.js';
+import { isDeployed, isOpen, isServed } from './index.js';
 
 describe('what the status of a contract means', () => {
   it.each([
