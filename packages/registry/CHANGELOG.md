@@ -1,5 +1,11 @@
 # @zkpay/registry
 
+## 2.2.0
+
+### Minor Changes
+
+- Add shared atomic pay-and-sweep helpers (`@zkpay/sdk/pay`, `@zkpay/sdk/evm/pay`, `@zkpay/sdk/solana/pay`, `@zkpay/sdk/sui/pay`), Sui package linkage verification (`SuiPackageInfo.linkage`), and update the bundled registry snapshot (`registry-v0.1.0-next.5`) and scheme artifacts for the live testnet deployments across Sepolia, Base Sepolia, BNB Testnet, Solana Devnet, and Sui Testnet.
+
 ## 2.1.0
 
 ### Minor Changes
