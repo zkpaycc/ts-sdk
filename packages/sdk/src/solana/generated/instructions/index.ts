@@ -6,5 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./payNative.js";
+export * from "./payToken.js";
 export * from "./sweepNative.js";
 export * from "./sweepToken.js";

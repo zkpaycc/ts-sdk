@@ -163,11 +163,8 @@ export interface SuiObjectInfo {
 export interface SuiPackageInfo {
   readonly packageId: string;
   readonly modules: Readonly<Record<string, Uint8Array>>;
-  /**
-   * `true` only when the transaction that published the package proves that nobody can upgrade it.
-   * `SuiReader.getPackage` throws when it cannot read that transaction.
-   */
   readonly immutable: boolean;
+  readonly linkage?: readonly string[];
 }
 
 export interface SuiBalanceBreakdown {

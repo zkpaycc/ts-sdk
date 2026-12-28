@@ -28,25 +28,37 @@ import {
   type SelfPlanAndSendFunctions,
 } from "@solana/kit/program-client-core";
 import {
+  getPayNativeInstruction,
+  getPayTokenInstruction,
   getSweepNativeInstruction,
   getSweepTokenInstruction,
+  parsePayNativeInstruction,
+  parsePayTokenInstruction,
   parseSweepNativeInstruction,
   parseSweepTokenInstruction,
+  type ParsedPayNativeInstruction,
+  type ParsedPayTokenInstruction,
   type ParsedSweepNativeInstruction,
   type ParsedSweepTokenInstruction,
+  type PayNativeInput,
+  type PayTokenInput,
   type SweepNativeInput,
   type SweepTokenInput,
 } from "../instructions/index.js";
 import { findDepositPda } from "../pdas/index.js";
 
 export const ZKPAY_PROGRAM_ADDRESS =
-  "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41" as Address<"4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41">;
+  "GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c" as Address<"GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c">;
 
 export const ZkpayInstruction = {
   0: "SweepNative",
   1: "SweepToken",
+  2: "PayNative",
+  3: "PayToken",
   SweepNative: 0,
   SweepToken: 1,
+  PayNative: 2,
+  PayToken: 3,
 } as const;
 
 export type ZkpayInstruction = (typeof ZkpayInstruction)[Exclude<
@@ -64,6 +76,12 @@ export function identifyZkpayInstruction(
   if (containsBytes(data, getU8Encoder().encode(1), 0)) {
     return ZkpayInstruction.SweepToken;
   }
+  if (containsBytes(data, getU8Encoder().encode(2), 0)) {
+    return ZkpayInstruction.PayNative;
+  }
+  if (containsBytes(data, getU8Encoder().encode(3), 0)) {
+    return ZkpayInstruction.PayToken;
+  }
   throw new SolanaError(
     SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION,
     { instructionData: data, programName: "zkpay" },
@@ -71,14 +89,20 @@ export function identifyZkpayInstruction(
 }
 
 export type ParsedZkpayInstruction<
-  TProgram extends string = "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41",
+  TProgram extends string = "GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c",
 > =
   | ({
       instructionType: typeof ZkpayInstruction.SweepNative;
     } & ParsedSweepNativeInstruction<TProgram>)
   | ({
       instructionType: typeof ZkpayInstruction.SweepToken;
-    } & ParsedSweepTokenInstruction<TProgram>);
+    } & ParsedSweepTokenInstruction<TProgram>)
+  | ({
+      instructionType: typeof ZkpayInstruction.PayNative;
+    } & ParsedPayNativeInstruction<TProgram>)
+  | ({
+      instructionType: typeof ZkpayInstruction.PayToken;
+    } & ParsedPayTokenInstruction<TProgram>);
 
 export function parseZkpayInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
@@ -97,6 +121,20 @@ export function parseZkpayInstruction<TProgram extends string>(
       return {
         instructionType: ZkpayInstruction.SweepToken,
         ...parseSweepTokenInstruction(instruction),
+      };
+    }
+    case ZkpayInstruction.PayNative: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: ZkpayInstruction.PayNative,
+        ...parsePayNativeInstruction(instruction),
+      };
+    }
+    case ZkpayInstruction.PayToken: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: ZkpayInstruction.PayToken,
+        ...parsePayTokenInstruction(instruction),
       };
     }
     default:
@@ -123,6 +161,14 @@ export type ZkpayPluginInstructions = {
     input: SweepTokenInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSweepTokenInstruction> & SelfPlanAndSendFunctions;
+  payNative: (
+    input: PayNativeInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getPayNativeInstruction> & SelfPlanAndSendFunctions;
+  payToken: (
+    input: PayTokenInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getPayTokenInstruction> & SelfPlanAndSendFunctions;
 };
 
 export type ZkpayPluginPdas = { deposit: typeof findDepositPda };
@@ -151,6 +197,22 @@ export function zkpayProgram(
             addSelfPlanAndSendFunctions(
               client,
               getSweepTokenInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress ?? ZKPAY_PROGRAM_ADDRESS,
+              }),
+            ),
+          payNative: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getPayNativeInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress ?? ZKPAY_PROGRAM_ADDRESS,
+              }),
+            ),
+          payToken: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getPayTokenInstruction(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress ?? ZKPAY_PROGRAM_ADDRESS,
               }),

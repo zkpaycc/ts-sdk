@@ -137,6 +137,11 @@ describe.each([
     await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
   });
 
+  it('rejects a package that links to a dependency other than 0x1 or 0x2', async () => {
+    node.chain.linkage = ['0x1', '0x2', OTHER_ID];
+    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
+  });
+
   it.each<[string, () => Transaction]>([
     ['only publishes', () => publishOnly().tx],
     [

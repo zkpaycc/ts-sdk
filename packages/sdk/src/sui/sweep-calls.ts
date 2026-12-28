@@ -12,6 +12,8 @@ export interface SweepTarget {
 export interface SweepCalls {
   readonly sweepCoins: (coinType: string, coins: readonly SuiCoinObject[]) => void;
   readonly sweepBalance: (coinType: string) => void;
+  readonly pay: (coinType: string, coin: TransactionArgument) => void;
+  readonly payBalance: (coinType: string, balance: TransactionArgument) => void;
 }
 
 export function createSweepCalls(
@@ -46,6 +48,12 @@ export function createSweepCalls(
     sweepBalance(coinType) {
       const accumulatorRoot = transaction.object(accumulatorRootObjectId);
       call('sweep_balance', coinType, [...contracts, accumulatorRoot, ...payment]);
+    },
+    pay(coinType, coin) {
+      call('pay', coinType, [...contracts, ...payment, coin]);
+    },
+    payBalance(coinType, balance) {
+      call('pay_balance', coinType, [...contracts, ...payment, balance]);
     },
   };
 }

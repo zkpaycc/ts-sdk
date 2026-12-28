@@ -30,7 +30,7 @@ export async function findDepositPda(
 ): Promise<ProgramDerivedAddress> {
   const {
     programAddress:
-      programAddressInput = "4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41" as Address<"4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41">,
+      programAddressInput = "GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c" as Address<"GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c">,
   } = config;
   const programAddress =
     typeof programAddressInput === "string"

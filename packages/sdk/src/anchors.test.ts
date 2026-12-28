@@ -109,14 +109,14 @@ describe('the contract of a payment that exists already', () => {
 describe('anchorFromRegistry', () => {
   it('returns what a sweep on Solana needs', () => {
     expect(anchorFromRegistry(getSnapshot(), 'solana', 1, SOLANA_DEVNET).constants).toMatchObject({
-      programId: '4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41',
+      programId: 'GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c',
     });
   });
 
   it('returns what a sweep on Sui needs', () => {
     expect(anchorFromRegistry(getSnapshot(), 'sui', 1, SUI_TESTNET).constants).toMatchObject({
-      registryId: '0xde1a7eacbcca75e0f76839f32c2294a7a6cce094fd28332002e99ade26677085',
-      packageId: '0xcee897da1500e2d074dc6561252e54232b4e40cb60b40f2383b588c601aa8f45',
+      registryId: '0x8f27f0a48991e6dfd3a507e49e30a02153bccb0fd6645b40eab6c45259310bc3',
+      packageId: '0x90fe35776b4e42ffc69dd1ec32bdd6ead79b67c9f1a5ab0e9ac06e7a880cb574',
     });
   });
 

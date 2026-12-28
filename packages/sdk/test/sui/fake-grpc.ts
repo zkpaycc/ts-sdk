@@ -77,10 +77,15 @@ function readPackage(chain: FakeSuiChain, mask?: ReadMask) {
   if (chain.packageRead === null) return objectError(GrpcStatusCode.NOT_FOUND);
   if (chain.packageRead !== undefined) return toFailure(chain.packageRead);
   const modules = Object.entries(chain.modules).map(([name, contents]) => ({ name, contents }));
+  const linkage = chain.linkage.map((id) => ({
+    originalId: id,
+    upgradedId: id,
+    upgradedVersion: 1n,
+  }));
   const object = GrpcTypes.Object.create({
     objectId: PACKAGE_ID,
     ...(chain.publishDigest === undefined ? {} : { previousTransaction: chain.publishDigest }),
-    package: { storageId: PACKAGE_ID, modules },
+    package: { storageId: PACKAGE_ID, modules, linkage },
   });
   return toObject(object, mask);
 }

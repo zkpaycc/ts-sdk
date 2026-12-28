@@ -1,5 +1,14 @@
 # zkpay-recover
 
+## 2.4.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/core@2.4.0
+  - @zkpay/registry@2.4.0
+  - @zkpay/sdk@2.4.0
+
 ## 2.3.0
 
 ### Minor Changes
