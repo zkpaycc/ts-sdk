@@ -2,17 +2,19 @@ import { encodeAbiParameters, encodeEventTopics, zeroAddress, type Address, type
 import { describe, expect, it } from 'vitest';
 import { MERCHANT, makeEvmPayment, nativeAsset, tokenAsset } from '../../test/evm/payment.js';
 import { ZKPAY_DEPOSIT_FACTORY_ABI } from './abi.js';
-import { buildSweep, readSweepOutcome } from './sweep.js';
+import { buildSweep, readSweepOutcome, type EvmUnsignedSweepPayload } from './sweep.js';
 
 const COIN = nativeAsset();
 const TOKEN = tokenAsset('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913');
 const TOKEN_ADDRESS: Address = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const DIGEST = `0x${'11'.repeat(32)}` as const;
 
 const { id, anchor, deposit } = await makeEvmPayment();
 const unsigned = await buildSweep(id, anchor, [COIN, TOKEN], {
   sender: MERCHANT,
   balances: { [COIN.caip19]: 1_000n, [TOKEN.caip19]: 2_000n },
 });
+const FACTORY = (unsigned.payload as EvmUnsignedSweepPayload).to;
 
 function toLog(address: string, topics: readonly unknown[], data: `0x${string}`): RpcLog {
   return {
@@ -28,27 +30,27 @@ function toLog(address: string, topics: readonly unknown[], data: `0x${string}`)
   } as unknown as RpcLog;
 }
 
-function sweptLog(asset: Address, amount: bigint, fee: bigint, from = deposit.address): RpcLog {
+function sweptLog(asset: Address, amount: bigint, fee: bigint, from: string = FACTORY): RpcLog {
   const topics = encodeEventTopics({
     abi: ZKPAY_DEPOSIT_FACTORY_ABI,
     eventName: 'Swept',
-    args: { asset, destination: MERCHANT },
+    args: { deposit: deposit.address as Address, asset, destination: MERCHANT },
   });
-  const types = [{ type: 'uint256' }, { type: 'uint256' }, { type: 'bool' }] as const;
-  return toLog(from, topics, encodeAbiParameters(types, [amount, fee, fee > 0n]));
+  const types = [{ type: 'bytes32' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bool' }] as const;
+  return toLog(from, topics, encodeAbiParameters(types, [DIGEST, amount, fee, fee > 0n]));
 }
 
-function deferredLog(asset: Address, amount: bigint): RpcLog {
+function deferredLog(asset: Address, amount: bigint, from: string = FACTORY): RpcLog {
   const topics = encodeEventTopics({
     abi: ZKPAY_DEPOSIT_FACTORY_ABI,
     eventName: 'PayoutDeferred',
-    args: { asset },
+    args: { deposit: deposit.address as Address, asset },
   });
-  return toLog(deposit.address, topics, encodeAbiParameters([{ type: 'uint256' }], [amount]));
+  return toLog(from, topics, encodeAbiParameters([{ type: 'uint256' }], [amount]));
 }
 
 describe('readSweepOutcome', () => {
-  it('takes the amounts from the records and not from the balances before', () => {
+  it('takes the amounts from the factory records and not from the balances before', () => {
     const logs = [sweptLog(zeroAddress, 900n, 5n), sweptLog(TOKEN_ADDRESS, 1_990n, 10n)];
     expect(readSweepOutcome(unsigned, logs)).toEqual({
       swept: [
@@ -78,7 +80,7 @@ describe('readSweepOutcome', () => {
   });
 
   it('ignores the same record from another contract', () => {
-    const logs = [sweptLog(zeroAddress, 995n, 5n, MERCHANT)];
+    const logs = [sweptLog(zeroAddress, 995n, 5n, MERCHANT), sweptLog(TOKEN_ADDRESS, 1_990n, 10n, deposit.address)];
     expect(readSweepOutcome(unsigned, logs).swept).toEqual([]);
   });
 });

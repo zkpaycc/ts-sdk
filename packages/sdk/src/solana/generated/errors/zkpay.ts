@@ -31,11 +31,20 @@ export const ZKPAY_ERROR__MISSING_SIGNER = 0xc; // 12
 export const ZKPAY_ERROR__NOT_WRITABLE = 0xd; // 13
 export const ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS = 0xe; // 14
 export const ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS = 0xf; // 15
+export const ZKPAY_ERROR__AMOUNT_TOO_SMALL = 0x10; // 16
+export const ZKPAY_ERROR__DESTINATION_BELOW_RENT = 0x11; // 17
+export const ZKPAY_ERROR__DESTINATION_FROZEN = 0x12; // 18
+export const ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT = 0x13; // 19
+export const ZKPAY_ERROR__INSUFFICIENT_BALANCE = 0x14; // 20
 
 export type ZkpayError =
+  | typeof ZKPAY_ERROR__AMOUNT_TOO_SMALL
   | typeof ZKPAY_ERROR__BAD_INSTRUCTION_DATA
   | typeof ZKPAY_ERROR__BALANCE_MISMATCH
+  | typeof ZKPAY_ERROR__DESTINATION_BELOW_RENT
+  | typeof ZKPAY_ERROR__DESTINATION_FROZEN
   | typeof ZKPAY_ERROR__EXTRAS_NOT_ALLOWED
+  | typeof ZKPAY_ERROR__INSUFFICIENT_BALANCE
   | typeof ZKPAY_ERROR__MISSING_SIGNER
   | typeof ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS
   | typeof ZKPAY_ERROR__NOT_WRITABLE
@@ -45,6 +54,7 @@ export type ZkpayError =
   | typeof ZKPAY_ERROR__WRONG_DEPOSIT
   | typeof ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT
   | typeof ZKPAY_ERROR__WRONG_DESTINATION_ATA
+  | typeof ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT
   | typeof ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_TOKEN_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_TREASURY
@@ -53,9 +63,13 @@ export type ZkpayError =
 let zkpayErrorMessages: Record<ZkpayError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   zkpayErrorMessages = {
+    [ZKPAY_ERROR__AMOUNT_TOO_SMALL]: `Direct payment amount must be at least 2 base units.`,
     [ZKPAY_ERROR__BAD_INSTRUCTION_DATA]: `Instruction data must be 33 bytes with a known discriminator.`,
     [ZKPAY_ERROR__BALANCE_MISMATCH]: `Deposit token account balance did not decrease by the exact merchant amount.`,
+    [ZKPAY_ERROR__DESTINATION_BELOW_RENT]: `Destination account would remain below rent exemption after payment.`,
+    [ZKPAY_ERROR__DESTINATION_FROZEN]: `Destination token account is frozen.`,
     [ZKPAY_ERROR__EXTRAS_NOT_ALLOWED]: `Trailing hook extra accounts are not allowed with classic SPL Token.`,
+    [ZKPAY_ERROR__INSUFFICIENT_BALANCE]: `Payer balance is less than the requested payment amount.`,
     [ZKPAY_ERROR__MISSING_SIGNER]: `Sweeper account must sign sweep_token.`,
     [ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS]: `Instruction received fewer accounts than required.`,
     [ZKPAY_ERROR__NOT_WRITABLE]: `A required writable account was passed read-only.`,
@@ -65,6 +79,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [ZKPAY_ERROR__WRONG_DEPOSIT]: `Deposit account does not match canonical PDA for (destination, digest).`,
     [ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT]: `Deposit token account is not an initialized account of the mint, held by the token program and owned by the deposit.`,
     [ZKPAY_ERROR__WRONG_DESTINATION_ATA]: `Destination ATA does not match ATA(destination, mint, token_program).`,
+    [ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT]: `Payer token account is not an initialized account of the mint owned by the token program.`,
     [ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM]: `System program account does not match 11111111111111111111111111111111.`,
     [ZKPAY_ERROR__WRONG_TOKEN_PROGRAM]: `Token program must be classic SPL Token or Token-2022.`,
     [ZKPAY_ERROR__WRONG_TREASURY]: `Treasury account does not match fixed TREASURY.`,

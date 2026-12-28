@@ -26,7 +26,15 @@ function findAny(inputs: readonly string[], parts: readonly string[]): readonly 
 }
 
 describe('an entry point', () => {
-  it.each(['index.ts', 'mint.ts', 'webhooks.ts', 'evm/index.ts', 'solana/index.ts', 'sui/index.ts'])(
+  it.each([
+    'index.ts',
+    'mint.ts',
+    'webhooks.ts',
+    'pay.ts',
+    'evm/index.ts',
+    'solana/index.ts',
+    'sui/index.ts',
+  ])(
     'needs no chain library: %s',
     async (entry) => {
       const libraries = CHAIN_LIBRARIES.map((name) => `node_modules/${name}/`);

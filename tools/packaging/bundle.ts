@@ -3,7 +3,15 @@ import path from 'node:path';
 import { buildSync } from 'esbuild';
 
 /** Only these exports of `@zkpay/sdk` may load a chain library. */
-const NEEDS_CHAIN_LIBRARY = ['./evm/sweep', './solana/sweep', './sui/sweep', './sui/grpc'];
+const NEEDS_CHAIN_LIBRARY = [
+  './evm/pay',
+  './evm/sweep',
+  './solana/pay',
+  './solana/sweep',
+  './sui/pay',
+  './sui/sweep',
+  './sui/grpc',
+];
 
 interface SdkManifest {
   readonly exports: Readonly<Record<string, { readonly default: string }>>;

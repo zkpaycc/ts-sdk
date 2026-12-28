@@ -82,7 +82,10 @@ function toPackage(chain: FakeSuiChain) {
   }));
   return {
     address: PACKAGE_ID,
-    asMovePackage: { modules: (page: PageArguments) => toPage(modules, page) },
+    asMovePackage: {
+      modules: (page: PageArguments) => toPage(modules, page),
+      linkage: chain.linkage.map((id) => ({ originalId: id, upgradedId: id })),
+    },
     previousTransaction:
       chain.publishDigest === undefined ? null : { kind: toTransactionKind(chain) },
   };

@@ -60,6 +60,7 @@ export class FakeSuiChain {
       parseSuiAddress(PACKAGE_ID),
     ),
   };
+  linkage: readonly string[] = ['0x1', '0x2'];
   /** The digest that the package names, and what the full node answers for it. */
   publishDigest: string | undefined;
   publish: FakeTransaction = 'genesis';

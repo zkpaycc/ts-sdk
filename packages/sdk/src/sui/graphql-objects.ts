@@ -27,6 +27,9 @@ interface PackageNode {
     readonly modules?: Nullable<{
       readonly nodes: readonly { readonly name: string; readonly bytes: string }[];
     }>;
+    readonly linkage?: Nullable<
+      readonly { readonly originalId: string; readonly upgradedId: string }[]
+    >;
   }>;
   readonly previousTransaction?: Nullable<{
     readonly kind?: Nullable<{
@@ -54,7 +57,10 @@ query ($id: SuiAddress!) {
 const PACKAGE_QUERY = `
 query ($id: SuiAddress!) {
   object(address: $id) {
-    asMovePackage { modules(first: 50) { nodes { name bytes } } }
+    asMovePackage {
+      modules(first: 50) { nodes { name bytes } }
+      linkage { originalId upgradedId }
+    }
     previousTransaction {
       kind {
         ... on ProgrammableTransaction {
@@ -109,6 +115,10 @@ function toPackageInfo(
 ): SuiPackageInfo | null {
   if (!asMovePackage) return null;
   const modules = asMovePackage.modules?.nodes ?? [];
+  const linkage = asMovePackage.linkage?.flatMap(({ originalId, upgradedId }) => [
+    normalizeSuiAddress(originalId),
+    normalizeSuiAddress(upgradedId),
+  ]);
   const commands = previousTransaction?.kind?.commands;
   return {
     packageId,
@@ -116,6 +126,7 @@ function toPackageInfo(
     immutable:
       isImmutablePublish(commands?.nodes.map(toTransactionCommand)) &&
       commands?.pageInfo.hasNextPage === false,
+    ...(linkage === undefined ? {} : { linkage }),
   };
 }
 

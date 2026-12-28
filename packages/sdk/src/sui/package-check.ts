@@ -17,12 +17,24 @@ export function parseRegistryPackageId(type: string): string | null {
     : null;
 }
 
-/** Compares the published code with the code of the scheme, byte by byte. */
+const ALLOWED_LINKAGE = new Set([
+  normalizeSuiAddress('0x1'),
+  normalizeSuiAddress('0x2'),
+]);
+
 export function findPackageFailure(
   packageId: string,
-  { modules, immutable }: SuiPackageInfo,
+  { modules, immutable, linkage }: SuiPackageInfo,
 ): AnchorFailure | undefined {
   if (!immutable) return 'not-immutable';
+  if (linkage !== undefined) {
+    const self = normalizeSuiAddress(packageId);
+    const hasUnexpectedLink = linkage.some((entry) => {
+      const normalized = normalizeSuiAddress(entry);
+      return normalized !== self && !ALLOWED_LINKAGE.has(normalized);
+    });
+    if (hasUnexpectedLink) return 'code-mismatch';
+  }
   const expected = patchMoveModuleSelfAddress(COMPILED_MODULE, parseSuiAddress(packageId));
   const { [registryModule]: actual, ...others } = modules;
   return actual !== undefined && Object.keys(others).length === 0 && bytesEqual(actual, expected)

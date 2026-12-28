@@ -59,11 +59,19 @@ export async function readPackage(
     'object_id',
     'previous_transaction',
     'package.modules',
+    'package.linkage',
   ]);
   if (!object?.package) return null;
   const modules = object.package.modules.map(
     ({ name = '', contents = new Uint8Array() }) => [name, contents] as const,
   );
+  const linkage =
+    object.package.linkage.length === 0
+      ? undefined
+      : object.package.linkage.flatMap(({ originalId, upgradedId }) => [
+          ...(originalId === undefined ? [] : [originalId]),
+          ...(upgradedId === undefined ? [] : [upgradedId]),
+        ]);
   const { previousTransaction: digest } = object;
   const commands =
     digest === undefined ? undefined : await readPublishCommands(node, history, digest);
@@ -71,5 +79,6 @@ export async function readPackage(
     packageId,
     modules: Object.fromEntries(modules),
     immutable: isImmutablePublish(commands),
+    ...(linkage === undefined ? {} : { linkage }),
   };
 }
