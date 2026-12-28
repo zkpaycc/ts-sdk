@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -79,5 +79,61 @@ describe('findWorkflowProblems', () => {
     expect(findProblems('publish.yml', withToken)).toEqual([
       'publish.yml: NODE_AUTH_TOKEN turns off trusted publishing',
     ]);
+  });
+
+  it('pins the browser-vectors Playwright container image to @playwright/test in packages/core', () => {
+    const ci = parse(readFileSync(path.join(WORKFLOWS_DIR, 'ci.yml'), 'utf8')) as {
+      readonly jobs: {
+        readonly 'browser-vectors': {
+          readonly container: { readonly image: string };
+        };
+      };
+    };
+    const corePkg = JSON.parse(
+      readFileSync(path.resolve(WORKFLOWS_DIR, '..', '..', 'packages', 'core', 'package.json'), 'utf8'),
+    ) as { readonly devDependencies: Readonly<Record<string, string>> };
+    const playwrightVersion = corePkg.devDependencies['@playwright/test'];
+    expect(ci.jobs['browser-vectors'].container.image).toBe(
+      `mcr.microsoft.com/playwright:v${String(playwrightVersion)}-resolute`,
+    );
+  });
+
+  it('matches ci.yml anvil and localnet commands to every package test:anvil and test:localnet script', () => {
+    const ci = parse(readFileSync(path.join(WORKFLOWS_DIR, 'ci.yml'), 'utf8')) as {
+      readonly jobs: {
+        readonly 'evm-anvil': { readonly steps: readonly { readonly run?: string }[] };
+        readonly 'sui-localnet': { readonly steps: readonly { readonly run?: string }[] };
+      };
+    };
+    const rootDir = path.resolve(WORKFLOWS_DIR, '..', '..');
+    const pkgFiles = globSync('packages/*/package.json', { cwd: rootDir });
+
+    const anvilPkgs: string[] = [];
+    const localnetPkgs: string[] = [];
+    for (const pkgFile of pkgFiles) {
+      const pkg = JSON.parse(readFileSync(path.join(rootDir, pkgFile), 'utf8')) as {
+        readonly name: string;
+        readonly scripts?: Readonly<Record<string, string>>;
+      };
+      if (pkg.scripts?.['test:anvil'] !== undefined) {
+        expect(pkg.scripts['test:anvil'], pkg.name).toContain('.anvil.test.ts');
+        anvilPkgs.push(pkg.name);
+      }
+      if (pkg.scripts?.['test:localnet'] !== undefined) {
+        expect(pkg.scripts['test:localnet'], pkg.name).toContain('.localnet.test.ts');
+        localnetPkgs.push(pkg.name);
+      }
+    }
+
+    expect(anvilPkgs.length).toBeGreaterThan(0);
+    expect(localnetPkgs.length).toBeGreaterThan(0);
+    expect(
+      ci.jobs['evm-anvil'].steps.some((step) => step.run === 'pnpm exec vitest run .anvil.test.ts'),
+    ).toBe(true);
+    expect(
+      ci.jobs['sui-localnet'].steps.some(
+        (step) => step.run === 'pnpm exec vitest run .localnet.test.ts',
+      ),
+    ).toBe(true);
   });
 });

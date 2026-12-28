@@ -16,18 +16,12 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build packages (for typed workspace imports)
         run: pnpm build
@@ -38,18 +32,12 @@ jobs:
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Show toolchain versions
         run: |
@@ -69,18 +57,12 @@ jobs:
   package-verify:
     name: Build, packaging, publint, attw, and size-limit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build all packages
         run: pnpm build
@@ -114,18 +96,12 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build packages
         run: pnpm build
@@ -136,61 +112,46 @@ jobs:
   browser-vectors:
     name: Browser format vectors (Chromium, Firefox, WebKit)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
+      options: --init --ipc=host
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build @zkpay/core
         run: pnpm --filter @zkpay/core build
 
-      - name: Install Playwright browsers
-        run: pnpm --filter @zkpay/core exec playwright install --with-deps chromium firefox webkit
-
       - name: Run format vectors in Chromium, Firefox, and WebKit
+        env:
+          HOME: /root
         run: pnpm --filter @zkpay/core test:browser
 
   evm-anvil:
     name: EVM Foundry v1.11.0 Anvil tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
 
       - name: Install Foundry v1.11.0
         uses: foundry-rs/foundry-toolchain@v1.9.2
         with:
           version: v1.11.0
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build workspace packages for EVM & recover Anvil tests
         run: pnpm build
 
-      - name: Run the EVM adapter against Anvil
+      - name: Run the EVM adapter and zkpay-recover against Anvil
         env:
-          ZKPAY_REQUIRE_ANVIL: "1"
-        run: pnpm --filter @zkpay/sdk test:anvil
-
-      - name: Run zkpay-recover against Anvil
-        env:
-          ZKPAY_REQUIRE_ANVIL: "1"
-        run: pnpm --filter zkpay-recover test:anvil
+          ZKPAY_REQUIRE_ANVIL: '1'
+        run: pnpm exec vitest run .anvil.test.ts
 
       - name: Build and smoke-test the linux-x64 zkpay-recover binary
         run: |
@@ -201,46 +162,50 @@ jobs:
   sui-localnet:
     name: Sui local validator (mainnet-v1.86.1) end-to-end tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUI_VERSION: mainnet-v1.86.1
+      SUI_SHA256: 9a632333709e0b61703e0cf63def76082ebec2b14dbc33aedf734107d41139f0
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.2.0
+      - name: Cache Sui CLI mainnet-v1.86.1
+        id: sui-cache
+        uses: actions/cache@v6.1.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          path: ~/.local/bin/sui
+          key: ${{ runner.os }}-${{ runner.arch }}-sui-${{ env.SUI_VERSION }}-${{ env.SUI_SHA256 }}
 
       - name: Install checksum-pinned Sui CLI mainnet-v1.86.1
+        if: steps.sui-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/.local/bin" /tmp/sui-bin
-          curl -fsSL https://github.com/MystenLabs/sui/releases/download/mainnet-v1.86.1/sui-mainnet-v1.86.1-ubuntu-x86_64.tgz \
+          curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" \
             -o /tmp/sui-bin/sui.tgz
-          echo "9a632333709e0b61703e0cf63def76082ebec2b14dbc33aedf734107d41139f0  /tmp/sui-bin/sui.tgz" | sha256sum -c -
+          echo "${SUI_SHA256}  /tmp/sui-bin/sui.tgz" | sha256sum -c -
           tar -xzf /tmp/sui-bin/sui.tgz -C /tmp/sui-bin
           find /tmp/sui-bin -type f -name sui -exec install -m 0755 {} "$HOME/.local/bin/sui" \;
+
+      - name: Add Sui CLI to PATH
+        run: |
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/sui" --version
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup
 
       - name: Build workspace packages for Sui & recover localnet tests
         run: pnpm build
 
-      - name: Run the Sui adapter against a local network
+      - name: Run the Sui adapter and zkpay-recover against local networks
         env:
-          ZKPAY_REQUIRE_SUI: "1"
-        run: pnpm --filter @zkpay/sdk test:localnet
-
-      - name: Run zkpay-recover against a local Sui network
-        env:
-          ZKPAY_REQUIRE_SUI: "1"
-        run: pnpm --filter zkpay-recover test:localnet
+          ZKPAY_REQUIRE_SUI: '1'
+        run: pnpm exec vitest run .localnet.test.ts
 
   registry-release-check:
     name: Verify registry spec-ref against zkpaycc/spec release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
 
