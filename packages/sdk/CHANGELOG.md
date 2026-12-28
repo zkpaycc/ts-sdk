@@ -9,8 +9,8 @@
 ### Patch Changes
 
 - Updated dependencies
-  - @zkpay/core@2.3.0
-  - @zkpay/registry@2.2.0
+  - @zkpay/core@2.4.0
+  - @zkpay/registry@2.4.0
 
 ## 2.3.0
 

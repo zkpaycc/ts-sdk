@@ -44,7 +44,12 @@ The commit of `eip155-1` is older than the file layout that `gen:schemes` reads,
 
 ## Releases
 
-A pull request that changes a package brings a changeset (`pnpm changeset`). `@zkpay/sdk` and `zkpay-recover` always have the same version.
+A pull request that changes a package brings a changeset (`pnpm changeset`).
+
+Versioning policy (synchronized starting at `2.4.0`):
+- All four packages (`@zkpay/core`, `@zkpay/registry`, `@zkpay/sdk`, `zkpay-recover`) share `x.y.0` on coordinated releases.
+- **Single-package update:** increment only that package's patch version (e.g. `2.4.0` -> `2.4.1`, `2.4.2`, ...).
+- **All-package update:** increment the minor version across all four packages together (e.g. `2.4.x` -> `2.5.0`, `2.6.0`, ...).
 
 `publish.yml` starts from a signed tag on `main` whose CI passed. It builds and packs the packages without any npm rights, then stages the tarballs on npm with provenance. Nothing is public until a person approves it with 2FA. A version such as `3.0.0-next.1` goes to the tag `next`, every other one to `latest`.
 

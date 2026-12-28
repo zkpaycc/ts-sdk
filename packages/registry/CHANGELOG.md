@@ -1,6 +1,6 @@
 # @zkpay/registry
 
-## 2.2.0
+## 2.4.0
 
 ### Minor Changes
 
