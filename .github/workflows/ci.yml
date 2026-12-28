@@ -128,6 +128,8 @@ jobs:
         run: pnpm --filter @zkpay/core build
 
       - name: Run format vectors in Chromium, Firefox, and WebKit
+        env:
+          HOME: /root
         run: pnpm --filter @zkpay/core test:browser
 
   evm-anvil:
