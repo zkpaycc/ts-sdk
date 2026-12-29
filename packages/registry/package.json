@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/registry",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "The networks, assets, contracts and webhook signers that zkpay knows",
   "type": "module",
   "license": "Apache-2.0",

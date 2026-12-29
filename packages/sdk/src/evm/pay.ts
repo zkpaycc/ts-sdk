@@ -60,6 +60,7 @@ export interface SendEvmPaymentOptions {
   readonly walletClient?: WalletClient;
   readonly pollIntervalMs?: number;
   readonly pollTimeoutMs?: number;
+  readonly onSubmitted?: (() => void) | undefined;
 }
 
 export interface DecodedEvmReceiptTransfer {
@@ -325,6 +326,7 @@ export async function sendEvmPayment({
   walletClient,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   pollTimeoutMs = DEFAULT_POLL_TIMEOUT_MS,
+  onSubmitted,
 }: SendEvmPaymentOptions): Promise<{ readonly hash: Hex; readonly kind: EvmPaymentPlan['kind'] }> {
   const sendSingle = async (call: EvmCallSpec): Promise<Hex> => {
     if (walletClient !== undefined) {
@@ -373,6 +375,7 @@ export async function sendEvmPayment({
       if (typeof batchId !== 'string') {
         throw new Error('Wallet did not return a batch identifier');
       }
+      onSubmitted?.();
       const hash = await resolveCallsStatusTxHash(eip1193, batchId, pollIntervalMs, pollTimeoutMs);
       return { hash, kind: 'eip5792-batch' };
     } catch (err: unknown) {

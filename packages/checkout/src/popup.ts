@@ -1,10 +1,11 @@
-export type CheckoutMode = 'auto' | 'popup' | 'redirect';
+export type CheckoutMode = 'redirect' | 'popup';
 
 export interface CheckoutEventMessage {
   readonly type:
     | 'zkpay:checkout:ready'
     | 'zkpay:checkout:seen'
     | 'zkpay:checkout:paid'
+    | 'zkpay:checkout:done'
     | 'zkpay:checkout:cancelled';
   readonly paymentId: string;
   readonly status?: string;
@@ -22,6 +23,7 @@ export interface OpenZkpayCheckoutOptions {
   readonly onReady?: ((event: CheckoutEventMessage) => void) | undefined;
   readonly onSeen?: ((event: CheckoutEventMessage) => void) | undefined;
   readonly onPaid?: ((event: CheckoutEventMessage) => void) | undefined;
+  readonly onDone?: ((event: CheckoutEventMessage) => void) | undefined;
   readonly onCancel?: ((event: CheckoutEventMessage) => void) | undefined;
   readonly onClose?: (() => void) | undefined;
 }
@@ -82,6 +84,7 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'zkpay:checkout:ready',
   'zkpay:checkout:seen',
   'zkpay:checkout:paid',
+  'zkpay:checkout:done',
   'zkpay:checkout:cancelled',
 ]);
 
@@ -97,10 +100,8 @@ function isCheckoutMessage(data: unknown): data is CheckoutEventMessage {
 
 export function openZkpayCheckout(options: OpenZkpayCheckoutOptions): CheckoutHandle {
   const { paymentId, url } = resolveCheckoutTarget(options);
-  const requestedMode = options.mode ?? 'auto';
-  const useRedirect =
-    requestedMode === 'redirect' ||
-    (requestedMode === 'auto' && window.innerWidth < MOBILE_BREAKPOINT);
+  const requestedMode = options.mode ?? 'redirect';
+  const useRedirect = requestedMode === 'redirect' || window.innerWidth < MOBILE_BREAKPOINT;
 
   if (useRedirect) {
     window.location.assign(url.href);
@@ -161,6 +162,11 @@ export function openZkpayCheckout(options: OpenZkpayCheckoutOptions): CheckoutHa
         break;
       case 'zkpay:checkout:paid':
         options.onPaid?.(event.data);
+        break;
+      case 'zkpay:checkout:done':
+        options.onDone?.(event.data);
+        if (!popup.closed) popup.close();
+        cleanup();
         break;
       case 'zkpay:checkout:cancelled':
         options.onCancel?.(event.data);
