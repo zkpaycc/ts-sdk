@@ -55,19 +55,37 @@ describe('openZkpayCheckout', () => {
     return { fakeWindow, assign, listeners };
   }
 
-  it('opens popup with fragment mode/opener and only accepts matching origin + paymentId', async () => {
+  it('defaults to full-page redirect without opening a popup', () => {
+    const open = vi.fn();
+    const { assign } = setupWindow({ width: 1280, open });
+
+    const handle = openZkpayCheckout({
+      checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1abc',
+    });
+
+    expect(handle.mode).toBe('redirect');
+    expect(assign).toHaveBeenCalledWith('https://pay.zkpay.cc/p/zkpay1abc');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('opens popup with fragment mode/opener when mode is popup and only accepts matching origin + paymentId', async () => {
     const popup = { closed: false, close: vi.fn() };
     const open = vi.fn(() => popup);
     const { fakeWindow } = setupWindow({ open });
+    const onReady = vi.fn();
     const onSeen = vi.fn();
     const onPaid = vi.fn();
+    const onDone = vi.fn();
     const onCancel = vi.fn();
     const onClose = vi.fn();
 
     const handle = openZkpayCheckout({
       checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1abc',
+      mode: 'popup',
+      onReady,
       onSeen,
       onPaid,
+      onDone,
       onCancel,
       onClose,
     });
@@ -92,6 +110,12 @@ describe('openZkpayCheckout', () => {
 
     fakeWindow.dispatchMessage({
       origin: 'https://pay.zkpay.cc',
+      data: { type: 'zkpay:checkout:ready', paymentId: 'zkpay1abc' },
+    });
+    expect(onReady).toHaveBeenCalledOnce();
+
+    fakeWindow.dispatchMessage({
+      origin: 'https://pay.zkpay.cc',
       data: { type: 'zkpay:checkout:seen', paymentId: 'zkpay1abc', sequence: 1 },
     });
     expect(onSeen).toHaveBeenCalledOnce();
@@ -104,18 +128,34 @@ describe('openZkpayCheckout', () => {
 
     fakeWindow.dispatchMessage({
       origin: 'https://pay.zkpay.cc',
+      data: { type: 'zkpay:checkout:done', paymentId: 'zkpay1abc', sequence: 2 },
+    });
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    await handle.closed;
+    expect(onClose).toHaveBeenCalledOnce();
+
+    const cancelPopup = { closed: false, close: vi.fn() };
+    const cancelWindow = setupWindow({ open: vi.fn(() => cancelPopup) });
+    const cancelHandle = openZkpayCheckout({
+      checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1abc',
+      mode: 'popup',
+      onCancel,
+    });
+    cancelWindow.fakeWindow.dispatchMessage({
+      origin: 'https://pay.zkpay.cc',
       data: { type: 'zkpay:checkout:cancelled', paymentId: 'zkpay1abc' },
     });
     expect(onCancel).toHaveBeenCalledOnce();
-    expect(popup.close).toHaveBeenCalledOnce();
-    await handle.closed;
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(cancelPopup.close).toHaveBeenCalledOnce();
+    await cancelHandle.closed;
   });
 
-  it('falls back to redirect on narrow mobile viewports or blocked popups', () => {
+  it('falls back to redirect on narrow mobile viewports or blocked popups when mode is popup', () => {
     const mobile = setupWindow({ width: 390 });
     const mobileHandle = openZkpayCheckout({
       checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1abc',
+      mode: 'popup',
     });
     expect(mobileHandle.mode).toBe('redirect');
     expect(mobile.assign).toHaveBeenCalledWith('https://pay.zkpay.cc/p/zkpay1abc');
@@ -123,6 +163,7 @@ describe('openZkpayCheckout', () => {
     const blocked = setupWindow({ width: 1280, open: () => null });
     const blockedHandle = openZkpayCheckout({
       checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1abc',
+      mode: 'popup',
     });
     expect(blockedHandle.mode).toBe('redirect');
     expect(blocked.assign).toHaveBeenCalledWith('https://pay.zkpay.cc/p/zkpay1abc');
@@ -448,7 +489,8 @@ describe('custom elements', () => {
     bad.disconnectedCallback();
   });
 
-  it('launches direct checkout or opens network picker on ZkpayPayButtonElement', async () => {
+  it('defaults to redirect and launches popup when mode="popup" on ZkpayPayButtonElement', async () => {
+    const assign = vi.fn();
     const open = vi.fn(() => ({ closed: false, close: vi.fn() }));
     vi.stubGlobal('window', {
       innerWidth: 1280,
@@ -456,7 +498,7 @@ describe('custom elements', () => {
       outerHeight: 800,
       screenX: 0,
       screenY: 0,
-      location: { origin: 'https://shop.example', assign: vi.fn() },
+      location: { origin: 'https://shop.example', assign },
       open,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -471,12 +513,23 @@ describe('custom elements', () => {
     direct.setAttribute('payment-id', 'zkpay1direct');
     direct.connectedCallback();
     (direct.shadow.querySelector('[data-trigger]') as FakeButton).click();
+    expect(assign).toHaveBeenCalledWith('https://pay.zkpay.cc/p/zkpay1direct');
+    expect(open).not.toHaveBeenCalled();
+
+    const popupBtn = new ZkpayPayButtonElement() as unknown as FakeHTMLElement & {
+      connectedCallback(): void;
+    };
+    popupBtn.setAttribute('payment-id', 'zkpay1popup');
+    popupBtn.setAttribute('mode', 'popup');
+    popupBtn.connectedCallback();
+    (popupBtn.shadow.querySelector('[data-trigger]') as FakeButton).click();
     expect(open).toHaveBeenCalledTimes(1);
-    expect(String((open.mock.calls[0] as unknown[])[0])).toContain('/p/zkpay1direct');
+    expect(String((open.mock.calls[0] as unknown[])[0])).toContain('/p/zkpay1popup');
 
     const picker = new ZkpayPayButtonElement() as unknown as FakeHTMLElement & {
       connectedCallback(): void;
     };
+    picker.setAttribute('mode', 'popup');
     picker.setAttribute(
       'options',
       JSON.stringify([

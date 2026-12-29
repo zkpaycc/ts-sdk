@@ -1,8 +1,8 @@
-import { isAddressEqual, zeroAddress, type Address } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { isAddressEqual, zeroAddress, type Address, type Hex } from 'viem';
+import { describe, expect, it, vi } from 'vitest';
 import { MERCHANT, makeEvmPayment } from '../../test/evm/payment.js';
 import { schemeConstants } from './index.js';
-import { planEvmPayment } from './pay.js';
+import { planEvmPayment, sendEvmPayment, type Eip1193Like } from './pay.js';
 
 const { factory } = schemeConstants();
 
@@ -89,5 +89,44 @@ describe('planEvmPayment native priorDepositBalance guard', () => {
     expect(isAddressEqual(plan.calls[0]?.to as Address, payment.deposit.address as Address)).toBe(
       true,
     );
+  });
+});
+
+describe('sendEvmPayment onSubmitted', () => {
+  it('fires onSubmitted after wallet_sendCalls returns a batch id and before wallet_getCallsStatus resolves', async () => {
+    const payment = await makeEvmPayment({ destination: MERCHANT });
+    const plan = planEvmPayment({
+      id: payment.id,
+      anchor: payment.anchor,
+      amount: 100_000n,
+      priorDepositBalance: 50n,
+      atomicSupport: 'supported',
+    });
+    const order: string[] = [];
+    const txHash: Hex = `0x${'ab'.repeat(32)}`;
+    const provider: Eip1193Like = {
+      request: vi.fn(({ method }: { readonly method: string }) => {
+        order.push(method);
+        if (method === 'wallet_sendCalls') return Promise.resolve({ id: 'batch-1' });
+        if (method === 'wallet_getCallsStatus') {
+          return Promise.resolve({ status: 200, receipts: [{ transactionHash: txHash }] });
+        }
+        return Promise.reject(new Error(`Unexpected method ${method}`));
+      }),
+    };
+
+    const result = await sendEvmPayment({
+      plan,
+      from: MERCHANT,
+      chainId: 84532,
+      provider,
+      pollIntervalMs: 1,
+      onSubmitted: () => {
+        order.push('onSubmitted');
+      },
+    });
+
+    expect(result).toEqual({ hash: txHash, kind: 'eip5792-batch' });
+    expect(order).toEqual(['wallet_sendCalls', 'onSubmitted', 'wallet_getCallsStatus']);
   });
 });

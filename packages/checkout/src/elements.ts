@@ -739,7 +739,8 @@ export class ZkpayPayButtonElement extends BaseElement {
   }
 
   private launch(target: { readonly checkoutUrl?: string | undefined; readonly paymentId?: string | undefined }): void {
-    const mode = (this.getAttribute('mode') as CheckoutMode | null) ?? 'auto';
+    const rawMode = this.getAttribute('mode');
+    const mode: CheckoutMode = rawMode === 'popup' ? 'popup' : 'redirect';
     openZkpayCheckout({
       checkoutUrl: target.checkoutUrl,
       paymentId: target.paymentId,
@@ -750,6 +751,9 @@ export class ZkpayPayButtonElement extends BaseElement {
       },
       onPaid: (detail) => {
         this.dispatchEvent(new CustomEvent('zkpay-paid', { detail, bubbles: true, composed: true }));
+      },
+      onDone: (detail) => {
+        this.dispatchEvent(new CustomEvent('zkpay-done', { detail, bubbles: true, composed: true }));
       },
       onCancel: (detail) => {
         this.dispatchEvent(new CustomEvent('zkpay-cancel', { detail, bubbles: true, composed: true }));
