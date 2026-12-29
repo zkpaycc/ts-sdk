@@ -35,6 +35,33 @@ describe('getNetwork', () => {
   });
 });
 
+describe('getNetworkBySlug', () => {
+  const withSlugs = createRegistryClient({
+    ...snapshot,
+    networks: snapshot.networks.map((network) =>
+      network.caip2 === BASE ? { ...network, slug: 'base' } : network,
+    ),
+  });
+
+  it('finds a network by its slug', () => {
+    expect(withSlugs.getNetworkBySlug('base')?.caip2).toBe(BASE);
+  });
+
+  it.each(['', 'unknown', 'constructor'])('gives undefined for "%s"', (slug) => {
+    expect(withSlugs.getNetworkBySlug(slug)).toBeUndefined();
+  });
+});
+
+describe('getNativeAsset', () => {
+  it('finds the native asset for a network', () => {
+    expect(registry.getNativeAsset(BASE)?.id).toBe(`${BASE}/slip44:60`);
+  });
+
+  it('gives undefined for a network without a native asset', () => {
+    expect(registry.getNativeAsset('eip155:999999999')).toBeUndefined();
+  });
+});
+
 describe('getNetworkByRef', () => {
   it.each([
     ['eip155', hexToBytes('2105'), BASE],

@@ -12,7 +12,7 @@ import {
   type VerifiedAnchor,
 } from '@zkpay/core';
 import { encodeMinimalUint } from '@zkpay/core/bytes';
-import type { Snapshot } from '@zkpay/registry';
+import { DEFAULT_ENDPOINTS, type Snapshot } from '@zkpay/registry';
 import { toAtomicAmount, type AmountInput } from './amounts.js';
 import { anchorForNewPayment } from './anchors.js';
 import { resolveAsset, type AssetInput } from './assets.js';
@@ -22,7 +22,7 @@ import { assertOptions, type OptionNames } from './options.js';
 import { toUnixSeconds } from './quote-expiry.js';
 import { parseBaseUrl } from './urls.js';
 
-export const DEFAULT_CHECKOUT_ORIGIN = 'https://pay.zkpay.cc' as const;
+export const DEFAULT_CHECKOUT_ORIGIN = DEFAULT_ENDPOINTS.pay;
 
 export interface MintParams {
   readonly network: NetworkInput;

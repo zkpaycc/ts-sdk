@@ -70,7 +70,7 @@ describe('readDeposit', () => {
     const tags = node.calls
       .filter(({ method }) => ['eth_getBalance', 'eth_call'].includes(method))
       .map(({ params }) => params[1]);
-    expect(new Set(tags)).toEqual(new Set(['safe']));
+    expect(new Set(tags)).toEqual(new Set(['0x384']));
   });
 
   it('never reports an empty deposit when the RPC does not answer', async () => {

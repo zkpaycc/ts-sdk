@@ -41,11 +41,19 @@ export {
 
 export {
   fromCaip2,
+  nativeAssetId,
   toCaip10,
   toCaip19,
   toCaip2,
   type ParsedCaip2,
 } from './id/caip.js';
+
+export {
+  PROTOCOL_FEE_BPS,
+  PROTOCOL_FEE_BPS_DENOMINATOR,
+  computeProtocolFee,
+  type ProtocolFeeSplit,
+} from './fee.js';
 
 export type { SuiNetworkRefMap } from './id/families/rules.js';
 
@@ -72,6 +80,7 @@ export {
   type KnownDestinationRefusalCode,
   type ListedDeployment,
   type PaymentRequest,
+  type ReaderFinality,
   type ReaderOptions,
   type SchemeConstants,
   type SolanaAccountInfo,

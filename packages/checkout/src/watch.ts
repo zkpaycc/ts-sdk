@@ -1,3 +1,4 @@
+import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
 import { isDetectedInFull, isPaid, type Payment, type PaymentTransfer } from '@zkpay/sdk';
 
 export interface WatchZkpayPaymentOptions {
@@ -14,8 +15,8 @@ export interface WatchZkpayPaymentOptions {
   readonly onError?: ((error: unknown) => void) | undefined;
 }
 
-const DEFAULT_API_BASE_URL = 'https://api.zkpay.cc';
-const DEFAULT_REALTIME_BASE_URL = 'wss://rt.zkpay.cc';
+const DEFAULT_API_BASE_URL = DEFAULT_ENDPOINTS.api;
+const DEFAULT_REALTIME_BASE_URL = DEFAULT_ENDPOINTS.realtime;
 const DEFAULT_POLL_MS = 5_000;
 const PING_MS = 25_000;
 

@@ -32,8 +32,14 @@ export {
 export const EIP7708_SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
 
 function toReaderOptions({ network, finality }: ReaderOptions): Eip155ReaderOptions {
+  if (typeof finality === 'object') {
+    return {
+      blockDepth: finality.depth,
+      ...(network === undefined ? {} : { chainId: decodeMinimalUint(network) }),
+    };
+  }
   return {
-    blockTag: finality ?? 'latest',
+    blockTag: finality === 'safe' || finality === 'finalized' ? finality : 'latest',
     ...(network === undefined ? {} : { chainId: decodeMinimalUint(network) }),
   };
 }

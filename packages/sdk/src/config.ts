@@ -1,6 +1,6 @@
 import { UnsupportedAnchorError, type AnyFamilyAdapter, type VerifiedAnchor } from '@zkpay/core';
 import { bytesEqual, hexToBytes } from '@zkpay/core/bytes';
-import type { Network, Snapshot } from '@zkpay/registry';
+import { DEFAULT_ENDPOINTS, type Network, type Snapshot } from '@zkpay/registry';
 import type { ApiClientOptions, SdkLogger } from './api/client.js';
 import { parseByNetwork, type ByNetwork } from './by-network.js';
 import { DEFAULT_LAUNCH_ADAPTERS, createChains } from './chains.js';
@@ -52,7 +52,7 @@ export interface ClientSettings {
   readonly webhookSigners: WebhookSigners;
 }
 
-const DEFAULT_API_URL = 'https://api.zkpay.cc';
+const DEFAULT_API_URL = DEFAULT_ENDPOINTS.api;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 const CONFIG_OPTIONS: OptionNames<ZkpayConfig> = {

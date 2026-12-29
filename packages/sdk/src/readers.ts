@@ -36,10 +36,15 @@ function parseSource(source: RpcSource, _network: Network, entry: string): Parse
 }
 
 function toReaderOptions({ networkRef, finality }: Network): ReaderOptions {
-  const { value } = finality;
+  const { kind, value } = finality;
+  if (kind === 'depth' && typeof value === 'number') {
+    return { network: hexToBytes(networkRef), finality: { depth: value } };
+  }
   return {
     network: hexToBytes(networkRef),
-    ...(value === 'safe' || value === 'finalized' ? { finality: value } : {}),
+    ...(value === 'confirmed' || value === 'safe' || value === 'finalized'
+      ? { finality: value }
+      : {}),
   };
 }
 

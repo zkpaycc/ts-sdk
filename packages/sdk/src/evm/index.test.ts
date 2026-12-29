@@ -78,6 +78,33 @@ describe('eip155Adapter', () => {
       server.close();
     }
   });
+
+  it.each([6, 100])('creates a reader for confirmation depth %i', async (depth) => {
+    const head = 500n;
+    const expectedBlock = `0x${(head - BigInt(depth)).toString(16)}`;
+    const server = await startJsonRpcServer(({ method }) => ({
+      result:
+        method === 'eth_chainId'
+          ? '0x2105'
+          : method === 'eth_blockNumber'
+            ? `0x${head.toString(16)}`
+            : '0x1',
+    }));
+    try {
+      const reader = eip155Adapter.createReader(server.url, {
+        network: BASE,
+        finality: { depth },
+      });
+      await reader.getBalance(CHECKSUMMED);
+      expect(server.calls).toEqual([
+        { method: 'eth_chainId', params: [] },
+        { method: 'eth_blockNumber', params: [] },
+        { method: 'eth_getBalance', params: [CHECKSUMMED, expectedBlock] },
+      ]);
+    } finally {
+      server.close();
+    }
+  });
 });
 
 describe('the @zkpay/sdk/evm entry', () => {

@@ -34,13 +34,27 @@ describe('createChainReaders', () => {
   }
 
   it.each([
-    ['base-sepolia', 84_532, 'safe'],
-    ['sepolia', 11_155_111, 'finalized'],
-  ] as const)('reads %s where the network can no longer drop it', async (network, chainId, tag) => {
-    const node = await startNode({ chainId, balances: { native: 5n } });
+    ['base-sepolia', 84_532, 100],
+    ['sepolia', 11_155_111, 6],
+  ] as const)('reads %s at confirmation depth %i', async (network, chainId, depth) => {
+    const blockNumber = 1_000n;
+    const node = await startNode({ chainId, blockNumber, balances: { native: 5n } });
+    const expectedTag = `0x${(blockNumber - BigInt(depth)).toString(16)}`;
 
     await expect(readerOn(network, { [network]: node.url }).getBalance(FOREIGN_WALLET)).resolves.toBe(5n);
-    expect(node.calls.at(-1)).toEqual({ method: 'eth_getBalance', params: [FOREIGN_WALLET, tag] });
+    expect(node.calls.at(-1)).toEqual({ method: 'eth_getBalance', params: [FOREIGN_WALLET, expectedTag] });
+  });
+
+  it('reads bnb-testnet at finalized tag', async () => {
+    const node = await startNode({ chainId: 97, balances: { native: 5n } });
+
+    await expect(
+      readerOn('bnb-testnet', { 'bnb-testnet': node.url }).getBalance(FOREIGN_WALLET),
+    ).resolves.toBe(5n);
+    expect(node.calls.at(-1)).toEqual({
+      method: 'eth_getBalance',
+      params: [FOREIGN_WALLET, 'finalized'],
+    });
   });
 
   it('refuses an RPC that serves another network', async () => {

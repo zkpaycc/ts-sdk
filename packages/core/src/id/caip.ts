@@ -40,6 +40,11 @@ export function toCaip10(
   return caip2 === undefined || address === '' ? undefined : `${caip2}:${address}`;
 }
 
+export function nativeAssetId(family: FamilyName | number, caip2: string): string | undefined {
+  const rules = familyRules(family);
+  return rules === undefined ? undefined : `${caip2}/slip44:${String(rules.slip44)}`;
+}
+
 export function toCaip19(
   family: FamilyName | number,
   networkRef: Uint8Array,

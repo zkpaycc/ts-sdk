@@ -1,15 +1,18 @@
 export {
   AddressError,
   IdError,
+  PROTOCOL_FEE_BPS,
   UnsupportedAnchorError,
   UnsupportedFamilyError,
   UnsupportedSchemeError,
   ZkpayError,
+  computeProtocolFee,
   type AnchorCheck,
   type Balance,
   type DecodedId,
   type Deposit,
   type DestinationCheck,
+  type ProtocolFeeSplit,
 } from '@zkpay/core';
 export { formatAssetAmount, parseAssetAmount, type AmountInput } from './amounts.js';
 export type { SdkLogger } from './api/client.js';
