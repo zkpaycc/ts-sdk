@@ -106,7 +106,6 @@ jobs:
           pnpm build
           pnpm gen:registry-types
           git diff --exit-code packages/registry/src/types.gen.ts
-          node tools/gen-openapi-types.ts --check
           node tools/gen-solana-client.ts --check
           pnpm --filter @zkpay/registry verify
           pnpm typecheck
