@@ -14,8 +14,6 @@ export {
 export type { AmountInput } from './amounts.js';
 export type { SdkLogger } from './api/client.js';
 export type {
-  ForwardLedgerItem,
-  ForwardListResponse,
   ListPaymentsResponse,
   PayerPayment,
   Payment,

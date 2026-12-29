@@ -83,10 +83,10 @@ describe('payments', () => {
       const anonymous = createZkpay({ destinations: WALLETS, baseUrl: api.url });
       const webhookUrl = 'https://shop.example/zkpay';
 
-      await anonymous.createPayment({ ...USDC, kind: 'reusable', webhookUrl });
+      await anonymous.createPayment({ ...USDC, kind: 'per_customer', webhookUrl });
 
       expect(api.requests[0]?.headers).not.toHaveProperty('authorization');
-      expect(api.requests[0]?.body).toMatchObject({ kind: 'reusable', webhook_url: webhookUrl });
+      expect(api.requests[0]?.body).toMatchObject({ kind: 'per_customer', webhook_url: webhookUrl });
     });
 
     it('creates another payment on every call, also with the same reference', async () => {

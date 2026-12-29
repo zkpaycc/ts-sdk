@@ -48,6 +48,8 @@ export interface PlanEvmPaymentParams {
   readonly anchor: VerifiedAnchor;
   readonly amount: bigint;
   readonly atomicSupport?: EvmAtomicCapability;
+  /** Existing balance sitting on the deposit contract for this asset; when > 0 for native coin, payNative would leave it stranded. */
+  readonly priorDepositBalance?: bigint;
 }
 
 export interface SendEvmPaymentOptions {
@@ -113,6 +115,7 @@ export function planEvmPayment({
   anchor,
   amount,
   atomicSupport = 'unsupported',
+  priorDepositBalance = 0n,
 }: PlanEvmPaymentParams): EvmPaymentPlan {
   if (amount <= 0n) throw new RangeError('Payment amount must be positive');
   const factory = formatEip55Address(anchor.anchor);
@@ -150,6 +153,43 @@ export function planEvmPayment({
   }
 
   if (token === null) {
+    if (priorDepositBalance > 0n) {
+      if (atomicSupport === 'supported' || atomicSupport === 'ready') {
+        const sweepCall: EvmCallSpec = {
+          to: factory,
+          data: encodeFunctionData({
+            abi: ZKPAY_DEPOSIT_FACTORY_ABI,
+            functionName: 'sweep',
+            args: [destination, idDigest, [zeroAddress]],
+          }),
+          value: 0n,
+        };
+        return {
+          kind: 'eip5792-batch',
+          executionMode: 'direct-settle',
+          factory,
+          deposit,
+          destination,
+          digest: idDigest,
+          asset: null,
+          amount,
+          calls: [fallback, sweepCall],
+          fallback,
+        };
+      }
+      return {
+        kind: 'plain-transfer',
+        executionMode: 'plain-transfer',
+        factory,
+        deposit,
+        destination,
+        digest: idDigest,
+        asset: null,
+        amount,
+        calls: [fallback],
+        fallback,
+      };
+    }
     const directCall: EvmCallSpec = {
       to: factory,
       data: encodeFunctionData({

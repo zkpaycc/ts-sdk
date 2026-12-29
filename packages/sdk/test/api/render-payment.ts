@@ -39,7 +39,7 @@ export function renderPayment(
       terms.quoteExpiry === undefined
         ? null
         : new Date(Number(terms.quoteExpiry) * 1000).toISOString().replace('.000Z', 'Z'),
-    kind: terms.amount === undefined ? 'reusable' : 'single',
+    kind: terms.amount === undefined ? 'per_customer' : 'single',
     livemode: false,
     status: 'waiting',
     amount_status: 'waiting',
