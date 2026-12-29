@@ -25,7 +25,7 @@ export interface PaymentDetails {
 }
 
 export interface CreatePaymentParams extends MintParams, PaymentDetails {
-  readonly kind?: 'single' | 'reusable' | 'per_customer' | (string & {});
+  readonly kind?: 'single' | 'per_customer' | (string & {});
 }
 
 export interface CreatedPayment {
@@ -69,7 +69,7 @@ const DIGEST_RE = /^[0-9a-f]{64}$/i;
 function toRequestBody(
   { id, deposit }: MintedId,
   { kind, metadata, referenceId, redirectUrl, webhookUrl }: CreatePaymentParams,
-): OrUndefined<RegisterPaymentRequest> {
+): Omit<OrUndefined<RegisterPaymentRequest>, 'kind'> & { readonly kind: CreatePaymentParams['kind'] } {
   return {
     id,
     deposit_address: deposit.address,

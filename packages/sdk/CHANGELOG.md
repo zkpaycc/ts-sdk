@@ -1,5 +1,12 @@
 # @zkpay/sdk
 
+## 2.4.1
+
+### Patch Changes
+
+- Sync OpenAPI types with API v2 (remove `GET /v2/forwards`, `ForwardLedgerItem`, `ForwardListResponse`, `refund_tx_hash`, and `'refunded'`; narrow `kind` to `'single' | 'per_customer'`).
+- Guard `planEvmPayment` against stranding existing native deposit balances: when `priorDepositBalance > 0n` on native coin payments, route through an EIP-5792 `[transfer, sweep([zeroAddress])]` batch when supported or fall back to `plain-transfer` instead of calling `payNative`.
+
 ## 2.4.0
 
 ### Minor Changes

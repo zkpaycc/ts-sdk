@@ -88,6 +88,31 @@ describe.skipIf(!HAS_ANVIL)('EVM atomic pay on Anvil', () => {
     );
   });
 
+  it('avoids payNative when native priorDepositBalance > 0n', async () => {
+    const payment = await newEvmPayment();
+    const plainPlan = planEvmPayment({
+      id: payment.id,
+      anchor: payment.anchor,
+      amount: 100_000n,
+      priorDepositBalance: 1n,
+      atomicSupport: 'unsupported',
+    });
+    expect(plainPlan.kind).toBe('plain-transfer');
+    expect(isAddressEqual(plainPlan.calls[0]?.to as Address, payment.deposit.address as Address)).toBe(true);
+
+    const batchPlan = planEvmPayment({
+      id: payment.id,
+      anchor: payment.anchor,
+      amount: 100_000n,
+      priorDepositBalance: 50n,
+      atomicSupport: 'supported',
+    });
+    expect(batchPlan.kind).toBe('eip5792-batch');
+    expect(batchPlan.calls).toHaveLength(2);
+    expect(isAddressEqual(batchPlan.calls[0]?.to as Address, payment.deposit.address as Address)).toBe(true);
+    expect(isAddressEqual(batchPlan.calls[1]?.to as Address, factory as Address)).toBe(true);
+  });
+
   it('supports EIP-5792 batching, pre-submission fallback on 5700/-32601, and rethrows 4001', async () => {
     const asset = tokenAsset(token);
     const payment = await newEvmPayment(asset.raw === null ? undefined : asset.raw);
