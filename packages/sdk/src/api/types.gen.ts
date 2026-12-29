@@ -8,7 +8,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Tells whether the API is running */
+        /**
+         * Check that the API runs
+         * @description Answers as long as the API runs, without asking the databases.
+         */
         readonly get: operations["HealthController_livez"];
         readonly put?: never;
         readonly post?: never;
@@ -25,7 +28,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Tells whether the API and its databases can take requests */
+        /**
+         * Check that the API is ready
+         * @description Says whether the API can take requests. It also asks the databases. The answer is a 503 if one of them fails or the API is shutting down.
+         */
         readonly get: operations["HealthController_readyz"];
         readonly put?: never;
         readonly post?: never;
@@ -42,10 +48,16 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List your API keys. The secrets are never returned */
+        /**
+         * List API keys
+         * @description Returns every key of your account with its name, prefix and scopes, but never the whole key.
+         */
         readonly get: operations["ApiKeysController_listApiKeys"];
         readonly put?: never;
-        /** Create an API key, test or live. The secret is shown only this once */
+        /**
+         * Create an API key
+         * @description Creates a key for your server, either for testnets or for mainnets. The whole key is only in this answer. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["ApiKeysController_createApiKey"];
         readonly delete?: never;
         readonly options?: never;
@@ -63,7 +75,10 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post?: never;
-        /** Revoke an API key. It stops working immediately */
+        /**
+         * Revoke an API key
+         * @description The key stops working immediately and for good.
+         */
         readonly delete: operations["ApiKeysController_revokeApiKey"];
         readonly options?: never;
         readonly head?: never;
@@ -79,7 +94,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Get the text that the owner wallet signs before a change such as a new destination. It works once */
+        /**
+         * Get a text to sign
+         * @description The owner wallet signs changes to destinations, API keys, webhook endpoints and the team. Send the change here, let the wallet sign the `text` you get, then send the change to its own route with `action_nonce` and `action_signature`. A `DELETE` takes them as headers. The nonce works once, within 5 minutes.
+         */
         readonly post: operations["AuthController_createActionChallenge"];
         readonly delete?: never;
         readonly options?: never;
@@ -94,7 +112,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Get a nonce for a wallet sign-in message (CAIP-122). It works once */
+        /**
+         * Get a sign-in nonce
+         * @description Returns a nonce for a CAIP-122 sign-in message, which works once, within 5 minutes. For `eip155` you write the message yourself, in the EIP-4361 format. For `solana` and `sui` the answer holds what the wallet signs.
+         */
         readonly get: operations["AuthController_getNonce"];
         readonly put?: never;
         readonly post?: never;
@@ -113,9 +134,15 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Sign in: send the signed CAIP-122 message and get a token */
+        /**
+         * Sign in
+         * @description Signs you in with a wallet: checks the message it signed and returns a session token that works for at most 12 hours. The nonce is used up even if the sign-in fails.
+         */
         readonly post: operations["AuthController_createSession"];
-        /** Sign out. The token stops working */
+        /**
+         * Sign out
+         * @description The token of this request stops working.
+         */
         readonly delete: operations["AuthController_deleteSession"];
         readonly options?: never;
         readonly head?: never;
@@ -129,10 +156,16 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List your destinations */
+        /**
+         * List destinations
+         * @description Returns every wallet you signed for, with the text and the signature, so that you can check them yourself.
+         */
         readonly get: operations["DestinationsController_listDestinations"];
         readonly put?: never;
-        /** Add or replace a destination. The owner signs it, and it applies immediately */
+        /**
+         * Set a destination
+         * @description Adds your wallet for a network family, or puts it in the place of the one that is there. It takes effect immediately for new payments. Payments you already created keep paying the wallet they were created with. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["DestinationsController_setDestination"];
         readonly delete?: never;
         readonly options?: never;
@@ -149,7 +182,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Retire a destination immediately. Payments to it show destination_retired_at from then on */
+        /**
+         * Retire a destination
+         * @description New payments can no longer go to this wallet, and the checkout page of existing ones shows a warning. Those still pay it, because a payment id cannot change, so the answer lists the payment channels to replace. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["DestinationsController_retireDestination"];
         readonly delete?: never;
         readonly options?: never;
@@ -164,7 +200,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List every change to your destinations */
+        /**
+         * List destination changes
+         * @description Returns every change to your destinations: the wallet that was added, replaced or retired, who signed it and when.
+         */
         readonly get: operations["DestinationsController_listDestinationChanges"];
         readonly put?: never;
         readonly post?: never;
@@ -181,7 +220,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List your events with their delivery status */
+        /**
+         * List events
+         * @description Returns your events, newest first, each with the status of its deliveries.
+         */
         readonly get: operations["EventsController_listEvents"];
         readonly put?: never;
         readonly post?: never;
@@ -198,7 +240,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read one event, with the exact bodies we sent and its delivery attempts */
+        /**
+         * Get an event
+         * @description Returns the event with the exact body that zkpay signed and the delivery attempts for each endpoint.
+         */
         readonly get: operations["EventsController_getEvent"];
         readonly put?: never;
         readonly post?: never;
@@ -217,7 +262,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Send an event again, with another 72 hours of retries */
+        /**
+         * Resend an event
+         * @description Sends an event again. Its deliveries start over, each with up to 20 attempts over about 7.6 hours, or one attempt if the endpoint is `failing`. If they are all still being tried, the request fails with `delivery_in_progress`. You can do this 60 times an hour.
+         */
         readonly post: operations["EventsController_resendEvent"];
         readonly delete?: never;
         readonly options?: never;
@@ -232,7 +280,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Export your payments as CSV or JSON */
+        /**
+         * Export payments
+         * @description Returns a CSV or JSON file with every payment of yours that was created between `from` and `to`, which can be at most 366 days apart.
+         */
         readonly get: operations["ExportsController_exportPayments"];
         readonly put?: never;
         readonly post?: never;
@@ -249,14 +300,20 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read checkout speed, default return links, and underpayment allowance */
+        /**
+         * Get payment settings
+         * @description Returns what new payments start with: the tolerance, the return links and when the checkout page lets a payer return.
+         */
         readonly get: operations["MerchantsController_getSettings"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
-        /** Change checkout speed, default return links, or underpayment allowance */
+        /**
+         * Update payment settings
+         * @description Changes the settings you send and keeps the others. They apply to payments you create from now on.
+         */
         readonly patch: operations["MerchantsController_patchSettings"];
         readonly trace?: never;
     };
@@ -269,7 +326,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Create an account for the wallet you signed in with */
+        /**
+         * Create an account
+         * @description Creates an account for the wallet you signed in with. That wallet becomes the owner for good, and it can belong to one account only.
+         */
         readonly post: operations["MerchantsController_createMerchant"];
         readonly delete?: never;
         readonly options?: never;
@@ -284,14 +344,20 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read your account, and whether you signed in as the owner or as staff */
+        /**
+         * Get the account
+         * @description Returns your account, and whether the wallet you signed in with is the owner or staff.
+         */
         readonly get: operations["MerchantsController_getMe"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
-        /** Change the name of your account */
+        /**
+         * Rename the account
+         * @description Changes the name of your business, which wallets show when they sign a change.
+         */
         readonly patch: operations["MerchantsController_renameMerchant"];
         readonly trace?: never;
     };
@@ -304,7 +370,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Set your destinations, and create starter API keys if you want them, with one signature */
+        /**
+         * Set up the account
+         * @description Adds your first destinations and, if you ask for them, a test key and a live key, all with one signature. It fails with `destination_already_active` for a network family that has a destination already. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["MerchantsController_completeOnboarding"];
         readonly delete?: never;
         readonly options?: never;
@@ -319,10 +388,16 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List the wallets that can sign in to your account */
+        /**
+         * List team members
+         * @description Returns the wallets that can sign in to your account: the owner and the staff.
+         */
         readonly get: operations["TeamController_listWallets"];
         readonly put?: never;
-        /** Invite a staff wallet. The invite works once, within 24 hours */
+        /**
+         * Invite a team member
+         * @description Creates an invite for one staff wallet, with a link for the person who owns it. It works once, within 24 hours. Staff can work with payments but cannot change the account. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["TeamController_inviteWallet"];
         readonly delete?: never;
         readonly options?: never;
@@ -340,7 +415,10 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post?: never;
-        /** Remove a staff wallet */
+        /**
+         * Remove a team member
+         * @description Removes a staff wallet. It loses access to your account immediately. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly delete: operations["TeamController_removeWallet"];
         readonly options?: never;
         readonly head?: never;
@@ -354,7 +432,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** This OpenAPI document */
+        /**
+         * Get the OpenAPI document
+         * @description Returns the document that describes this API, for your tools to read.
+         */
         readonly get: operations["HealthController_getOpenApiDocument"];
         readonly put?: never;
         readonly post?: never;
@@ -371,10 +452,16 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List your payments. An API key sees only its own mode, live or test */
+        /**
+         * List payments
+         * @description Returns your payments, newest first. A payment has to match every filter you send. An API key only reads its own mode, test or live.
+         */
         readonly get: operations["PaymentsController_listPayments"];
         readonly put?: never;
-        /** Create a payment from plain terms, or register an id you created yourself */
+        /**
+         * Create a payment
+         * @description Send plain terms and zkpay creates the id, or send an `id` you created yourself. The terms are the `network`, the `asset` and the `amount` you want to be paid. The answer holds the payment address and a `checkout_url` for your customer. Without a token, send your wallet as `destination` too.
+         */
         readonly post: operations["PaymentsController_createPayment"];
         readonly delete?: never;
         readonly options?: never;
@@ -389,7 +476,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read a payment by its id */
+        /**
+         * Get a payment
+         * @description Returns the payment and what has arrived for it so far. Anyone who has the id can read it, but only your own account gets the `owner` part.
+         */
         readonly get: operations["PaymentsController_getPayment"];
         readonly put?: never;
         readonly post?: never;
@@ -408,7 +498,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Note how you closed a payment by hand: marked as paid or ignored */
+        /**
+         * Resolve a payment
+         * @description Closes a payment by hand: `marked_paid` or `ignored` notes how you dealt with it yourself. It is only a note: it moves no money, sends no event and does not change `status`. The `exception` filter leaves the payment out from then on.
+         */
         readonly post: operations["PaymentsController_setResolution"];
         readonly delete?: never;
         readonly options?: never;
@@ -423,7 +516,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** The networks, coins, minimums and contracts that zkpay knows, with a SHA-256 of the file in a header */
+        /**
+         * Get the registry
+         * @description Returns the networks, assets, minimums and contracts that zkpay knows, as one JSON file. The `x-zkpay-registry-sha256` header holds the SHA-256 hash of the file.
+         */
         readonly get: operations["HealthController_getRegistry"];
         readonly put?: never;
         readonly post?: never;
@@ -440,7 +536,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Look up the transfers we recorded for a transaction hash. It names a payment only by its short reference */
+        /**
+         * Look up a transaction
+         * @description Returns the transfers that zkpay recorded for a transaction hash, for example when a customer says that they paid. A payment is named only by its `ref`, never by its id.
+         */
         readonly get: operations["TransfersController_findTransfers"];
         readonly put?: never;
         readonly post?: never;
@@ -457,7 +556,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read an invite for the wallet you signed in with */
+        /**
+         * Get an invite
+         * @description Returns the invite with the text to sign. Only the invited wallet can read it.
+         */
         readonly get: operations["TeamController_getWalletInvite"];
         readonly put?: never;
         readonly post?: never;
@@ -476,7 +578,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Accept an invite. The invited wallet signs it */
+        /**
+         * Accept an invite
+         * @description Adds the wallet you signed in with to the account as staff. Sign the `text` of the invite with it first.
+         */
         readonly post: operations["TeamController_acceptWalletInvite"];
         readonly delete?: never;
         readonly options?: never;
@@ -491,10 +596,16 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List your webhook endpoints with their status */
+        /**
+         * List endpoints
+         * @description Returns every webhook endpoint with its URL, event types and status.
+         */
         readonly get: operations["WebhookEndpointsController_listEndpoints"];
         readonly put?: never;
-        /** Register a webhook endpoint. zkpay verifies it with a signed webhook.ping within 5s */
+        /**
+         * Add an endpoint
+         * @description Adds a webhook endpoint, a URL that your events go to. zkpay sends a signed `webhook.ping` to it first, which has 5 seconds to answer 2xx. If it does not, the endpoint is not added and the request fails with `endpoint_unreachable`. An account can have 20 endpoints. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly post: operations["WebhookEndpointsController_createEndpoint"];
         readonly delete?: never;
         readonly options?: never;
@@ -512,11 +623,17 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post?: never;
-        /** Delete a webhook endpoint. Nothing more is sent to it */
+        /**
+         * Delete an endpoint
+         * @description Deletes a webhook endpoint. Nothing more is sent to it, not even events that are waiting for another attempt. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly delete: operations["WebhookEndpointsController_deleteEndpoint"];
         readonly options?: never;
         readonly head?: never;
-        /** Change the URL or the event types of an endpoint */
+        /**
+         * Update an endpoint
+         * @description Changes the URL, the event types or both. Your events go to the old URL until the new one has answered a signed `webhook.ping` with 2xx. If it does not within 5 seconds, the old URL stays and the request fails with `endpoint_unreachable`, but new event types are kept. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         */
         readonly patch: operations["WebhookEndpointsController_changeEndpoint"];
         readonly trace?: never;
     };
@@ -529,7 +646,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Send a test webhook.ping event. A 2xx answer turns a failing or disabled endpoint back on */
+        /**
+         * Ping an endpoint
+         * @description Tests the endpoint with one signed `webhook.ping`, without retries. A 2xx answer also makes a `failing` endpoint `active` again.
+         */
         readonly post: operations["WebhookEndpointsController_sendTestPing"];
         readonly delete?: never;
         readonly options?: never;
@@ -548,7 +668,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** The owner wallet added, changed or retired a destination. It applies immediately */
+        /**
+         * A destination was added, replaced or retired
+         * @description The owner wallet signed the change, and it took effect immediately. If you did not expect it, check your destinations at once.
+         */
         readonly post: operations["WebhooksDocsController_destinationChanged"];
         readonly delete?: never;
         readonly options?: never;
@@ -566,8 +689,8 @@ export type webhooks = {
         readonly get?: never;
         readonly put?: never;
         /**
-         * The payment is paid and confirmed. A payment that can be paid many times sends one for each confirmed transfer
-         * @description What confirmed means depends on the network. On Base, a confirmed transfer is final about 20 minutes later: https://docs.zkpay.cc/glossary
+         * The payment is paid and confirmed
+         * @description A one-time payment sends this once, also if it was paid after `quote_expiry`: its `status` is `paid_late` then. A payment channel sends it for each confirmed transfer, and `data.transfer` is the one to credit. What confirmed means depends on the network. On Base, a confirmed transfer is final about 20 minutes later: https://docs.zkpay.cc/glossary.
          */
         readonly post: operations["WebhooksDocsController_paymentConfirmed"];
         readonly delete?: never;
@@ -585,7 +708,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** The money could not be forwarded. It is still at the payment address */
+        /**
+         * Your destination refused the money
+         * @description The money could not be forwarded and is still at the payment address. `data.settlement` has the transaction.
+         */
         readonly post: operations["WebhooksDocsController_paymentDeferred"];
         readonly delete?: never;
         readonly options?: never;
@@ -602,7 +728,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** A previously detected transfer was dropped by a reorg before confirmation */
+        /**
+         * A detected transfer was undone before it was confirmed
+         * @description The network undid a transfer before it was confirmed, so it no longer counts. `data.transfer` is the transfer.
+         */
         readonly post: operations["WebhooksDocsController_paymentDropped"];
         readonly delete?: never;
         readonly options?: never;
@@ -619,7 +748,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** The money reached your destination */
+        /**
+         * Money reached your destination
+         * @description The contract forwarded money from the payment address to your wallet. `data.settlement` has the transaction, what you got and the fee. A payment can be forwarded more than once.
+         */
         readonly post: operations["WebhooksDocsController_paymentForwarded"];
         readonly delete?: never;
         readonly options?: never;
@@ -636,7 +768,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** More than the asked amount arrived */
+        /**
+         * More than the asked amount was confirmed
+         * @description A one-time payment sends this once, when the confirmed total passes `amount`. `data.payment.received` has the total.
+         */
         readonly post: operations["WebhooksDocsController_paymentOverpaid"];
         readonly delete?: never;
         readonly options?: never;
@@ -655,7 +790,7 @@ export type webhooks = {
         readonly put?: never;
         /**
          * A confirmed transfer left the payment short
-         * @description While the total is below the minimum for the coin, this event is not sent and `amount_status` is `below_minimum`
+         * @description More money has to arrive before the payment is paid. This event is not sent while the total is below the least that is forwarded automatically, and `amount_status` is `below_minimum` then.
          */
         readonly post: operations["WebhooksDocsController_paymentPartial"];
         readonly delete?: never;
@@ -673,7 +808,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** A transfer was detected but is not confirmed yet (once per payment on single payments, once per transfer on channels) */
+        /**
+         * A transfer was detected but is not confirmed yet
+         * @description Money is on the network but not confirmed, so do not deliver anything yet. A one-time payment sends this once, a payment channel for each transfer. `data.transfer` is the transfer.
+         */
         readonly post: operations["WebhooksDocsController_paymentSeen"];
         readonly delete?: never;
         readonly options?: never;
@@ -690,7 +828,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Another coin from the registry arrived. A token that the registry does not list sends no event */
+        /**
+         * Money arrived in another asset
+         * @description The money does not count towards the amount. `data.transfer` is the transfer. A token that zkpay does not list sends no event.
+         */
         readonly post: operations["WebhooksDocsController_paymentWrongAsset"];
         readonly delete?: never;
         readonly options?: never;
@@ -707,7 +848,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** The money arrived on another network of the same family */
+        /**
+         * Money arrived on another network
+         * @description The money is at the same address on another network of the same family, and does not count towards the amount. `data.transfer` is the transfer.
+         */
         readonly post: operations["WebhooksDocsController_paymentWrongNetwork"];
         readonly delete?: never;
         readonly options?: never;
@@ -724,7 +868,10 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Endpoint verification, or a test ping from the dashboard */
+        /**
+         * zkpay tests your endpoint
+         * @description zkpay sends this when you add an endpoint, change its URL or ask for a test ping. Any 2xx answer passes. It is sent only once.
+         */
         readonly post: operations["WebhooksDocsController_webhookPing"];
         readonly delete?: never;
         readonly options?: never;
@@ -736,153 +883,272 @@ export type webhooks = {
 export type components = {
     schemas: {
         readonly AcceptWalletInviteRequestDto: {
-            /** @description The invited wallet's signature of the invite's `text` */
+            /**
+             * @description The invited wallet's signature of the `text` of the invite.
+             * @example 0x874772d43ef1f8050ddf48dd51a31ebabd2c7701f20ac4acbf9f182b0042e26c5b3f044d46d69e64ec119c76edd6f065ab079b9bdf05d903f369da0fef27e5491b
+             */
             readonly signature: string;
         };
         readonly ActionChallengeDto: {
-            /** @example 2026-12-18T14:05:00Z */
+            /**
+             * @description When the nonce stops working, in UTC.
+             * @example 2026-12-27T09:09:30Z
+             */
             readonly expires_at: string;
-            /** @description Works once, for 5 minutes */
+            /**
+             * @description Send it with the change, as `action_nonce`. It works once, within 5 minutes.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly nonce: string;
-            /** @description The text that the owner wallet has to sign */
+            /**
+             * @description The exact text that the owner wallet signs.
+             * @example zkpay: add a destination
+             *
+             *     Merchant: Acme Ltd (7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e)
+             *     Origin: https://app.zkpay.cc
+             *     Network family: eip155
+             *     New destination: 0x1111111111111111111111111111111111111111
+             *     Applies to: new ids only; issued ids keep paying their own destination
+             *     Nonce: a38caa2e82d26142e6ec0f4bda813be4
+             *     Issued At: 2026-12-27T09:04:30Z
+             */
             readonly text: string;
         };
         readonly ApiErrorBodyDto: {
             /**
-             * @description Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`, `webhook_url_requires_endpoint`
+             * @description What went wrong, for your software to act on. Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`, `webhook_url_requires_endpoint`.
              * @example invalid_id
              */
             readonly code: string;
+            /**
+             * @description More about the error. What it holds depends on `code`.
+             * @example {
+             *       "reason": "ID_TEXT_CASE"
+             *     }
+             */
             readonly details?: {
                 readonly [key: string]: unknown;
             };
-            /** @example The id text mixes upper and lower case. */
+            /**
+             * @description What went wrong, in a sentence for people. The wording can change.
+             * @example Payment ID must not mix upper and lower case
+             */
             readonly message: string;
-            /** @example id */
+            /**
+             * @description The field, parameter or header that caused the error, if there is one.
+             * @example id
+             */
             readonly param?: string;
-            /** @example req_01JF9Q2Z8K3M4N5P6R7S8T9V0W */
+            /**
+             * @description The id of this request, also in the `X-Request-Id` header. Send it along when you write to support.
+             * @example req_01MAYGA11XDPDPND84JG3C0TGB
+             */
             readonly request_id: string;
         };
         readonly ApiErrorEnvelopeDto: {
             readonly error: components["schemas"]["ApiErrorBodyDto"];
         };
         readonly ApiKeyDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the key was created, in UTC.
+             * @example 2026-12-27T09:10:00Z
+             */
             readonly created_at: string;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of the key, which `DELETE /v2/api-keys/{id}` takes.
+             * @example 2c5e8a17-6d4f-4b3a-9c1e-8f7a6b5c4d3e
+             */
             readonly id: string;
             /**
-             * @description Written at most once a minute
-             * @example 2026-12-18T14:00:00Z
+             * @description When the key was last used, in UTC. It is updated at most once a minute, and `null` if the key was never used.
+             * @example 2026-12-28T14:20:00Z
              */
             readonly last_used_at: string | null;
-            /** @example Shop server */
+            /**
+             * @description The name you gave the key.
+             * @example Shop server
+             */
             readonly name: string;
             /**
-             * @description The part of the key after `zk_live_` or `zk_test_`
+             * @description The part of the key after `zk_live_` or `zk_test_`. It tells your keys apart and is not secret.
              * @example Ab3dE6gH
              */
             readonly prefix: string;
-            /** @example null */
+            /**
+             * @description When you revoked the key, in UTC. `null` while the key works.
+             * @example null
+             */
             readonly revoked_at: string | null;
             /**
+             * @description What the key may do: `payments:read`, `payments:write` or both.
              * @example [
              *       "payments:read",
              *       "payments:write"
              *     ]
              */
             readonly scopes: readonly string[];
-            /** @example true */
+            /**
+             * @description `true` if the key works with testnets, `false` if it works with mainnets.
+             * @example true
+             */
             readonly test_mode: boolean;
         };
         readonly ApiKeyListDto: {
-            /** @description Newest first */
+            /** @description Your API keys, newest first, including revoked ones. */
             readonly data: readonly components["schemas"]["ApiKeyDto"][];
-            /** @description Always null, this list has one page */
+            /**
+             * @description Always `null`, because this list has one page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly ChangeWebhookEndpointRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly action_signature?: string;
-            /** @description The events that you want, or `null` for all of them */
+            /**
+             * @description The event types that the endpoint gets, or `null` for all of them.
+             * @example [
+             *       "payment.confirmed",
+             *       "payment.forwarded"
+             *     ]
+             */
             readonly types?: readonly ("payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
             /**
-             * @description Where your events go. It starts with `https://` and names a server that is public
+             * @description The URL that your events go to. It has to start with `https://` and name a public server.
              * @example https://shop.example/webhooks/zkpay
              */
             readonly url?: string;
         };
         readonly ChannelPaymentDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the payment was created, in UTC.
+             * @example 2026-12-28T15:00:00Z
+             */
             readonly created_at: string;
-            /** @example zkpay1... */
+            /**
+             * @description The payment id.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyv0ckkg3u8vd7w38hg2nzympkxxqy2qxm9a2wzzc4pxvd88j225rmprrreaealq934d8k
+             */
             readonly id: string;
-            /** @example per_customer */
+            /**
+             * @description Always `per_customer`.
+             * @example per_customer
+             */
             readonly kind: string;
-            /** @example 7W301-Z651K */
+            /**
+             * @description The short code of the payment, for people to read out.
+             * @example EDA94-BDFND
+             */
             readonly ref: string;
-            /** @example Counter 1 */
+            /**
+             * @description Your own label for the payment, or `null`.
+             * @example Counter 1
+             */
             readonly reference_id: string | null;
         };
         readonly ChannelPaymentsDto: {
-            /** @description Newest first */
+            /** @description The newest payment channels, newest first. */
             readonly data: readonly components["schemas"]["ChannelPaymentDto"][];
             /**
-             * @description How many there are. `data` has at most the newest 100
+             * @description How many payment channels there are. `data` has at most 100 of them.
              * @example 1
              */
             readonly total: number;
         };
         readonly CreateActionChallengeRequestDto: {
             /**
-             * @description The change you want to make
+             * @description The change you want to make.
              * @example destination.set
              * @enum {string}
              */
             readonly action: "api_key.create" | "destination.retire" | "destination.set" | "onboarding.setup" | "wallet.link" | "wallet.remove" | "webhook_endpoint.create" | "webhook_endpoint.delete" | "webhook_endpoint.update";
-            /** @description The fields you will send to the route that makes the change, without the signature. An id that is in the path goes here too, as `destination_id`, `endpoint_id` or `wallet_id` */
+            /**
+             * @description The body that you will send to the route of the change, without the nonce and the signature. If the path of that route has an id, add it as `destination_id`, `endpoint_id` or `wallet_id`.
+             * @example {
+             *       "destination": "0x1111111111111111111111111111111111111111",
+             *       "family": "eip155"
+             *     }
+             */
             readonly params: {
                 readonly [key: string]: unknown;
             };
         };
         readonly CreateApiKeyRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly action_signature?: string;
             /**
-             * @description What the key is for
+             * @description Your own name for the key, at most 64 characters.
              * @example Shop server
              */
             readonly name: string;
+            /**
+             * @description What the key may do: `payments:read`, `payments:write` or both.
+             * @example [
+             *       "payments:read",
+             *       "payments:write"
+             *     ]
+             */
             readonly scopes: readonly ("payments:read" | "payments:write")[];
-            /** @description `true` for test networks, `false` for main networks */
+            /**
+             * @description `true` for a key that works with testnets, `false` for one that works with mainnets.
+             * @example true
+             */
             readonly test_mode: boolean;
         };
         readonly CreatedApiKeyDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the key was created, in UTC.
+             * @example 2026-12-27T09:10:00Z
+             */
             readonly created_at: string;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of the key, which `DELETE /v2/api-keys/{id}` takes.
+             * @example 2c5e8a17-6d4f-4b3a-9c1e-8f7a6b5c4d3e
+             */
             readonly id: string;
             /**
-             * @description The whole key. Keep it now, because it is never shown again
+             * @description The whole key. It is shown only in this answer, so store it now and keep it secret.
              * @example zk_test_Ab3dE6gH_...
              */
             readonly key: string;
-            /** @example Shop server */
+            /**
+             * @description The name you gave the key.
+             * @example Shop server
+             */
             readonly name: string;
-            /** @example Ab3dE6gH */
+            /**
+             * @description The part of the key after `zk_live_` or `zk_test_`. It tells your keys apart and is not secret.
+             * @example Ab3dE6gH
+             */
             readonly prefix: string;
             /**
+             * @description What the key may do: `payments:read`, `payments:write` or both.
              * @example [
              *       "payments:read",
              *       "payments:write"
              *     ]
              */
             readonly scopes: readonly string[];
-            /** @example true */
+            /**
+             * @description `true` if the key works with testnets, `false` if it works with mainnets.
+             * @example true
+             */
             readonly test_mode: boolean;
         };
         readonly CreatedWalletInviteDto: {
@@ -890,625 +1156,1058 @@ export type components = {
         };
         readonly CreateMerchantRequestDto: {
             /**
-             * @description The name of your business. Wallets show it when they sign a change
+             * @description The name of your business, at most 120 characters. Wallets show it when they sign a change.
              * @example Acme Ltd
              */
             readonly display_name: string;
         };
         readonly CreateSessionRequestDto: {
             /**
-             * @description The kind of wallet: `eip155`, `solana` or `sui`. It is `eip155` when you leave it out
+             * @description The network family of the wallet: `eip155`, `solana` or `sui`. The default is `eip155`.
              * @example eip155
              */
             readonly family?: string;
-            /** @description eip155: the EIP-4361 text you signed */
+            /**
+             * @description Only for `eip155`: the EIP-4361 message that the wallet signed, with the nonce in it.
+             * @example app.zkpay.cc wants you to sign in with your Ethereum account:
+             *     0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+             *
+             *     Sign in to zkpay.
+             *
+             *     URI: https://app.zkpay.cc
+             *     Version: 1
+             *     Chain ID: 84532
+             *     Nonce: 4aacebedb258e2151e6e108f2b373e28
+             *     Issued At: 2026-12-27T08:58:10.000Z
+             */
             readonly message?: string;
-            /** @description solana and sui: the nonce you asked for */
+            /**
+             * @description Only for `solana` and `sui`: the `nonce` from `GET /v2/auth/nonce`.
+             * @example 4aacebedb258e2151e6e108f2b373e28
+             */
             readonly nonce?: string;
+            /**
+             * @description What the wallet returned: hex for `eip155`, base64 for `solana` and `sui`.
+             * @example 0x6b16ee7160d31b5e699b640b9cdb468e9e450678904477b4547c617d3ea6449800e6974d819b7d80f93c2a81f68048a709072a66e8886fddd24c247dcb0d4d0c1b
+             */
             readonly signature: string;
-            /** @description solana: the bytes that the wallet signed, in base64 */
+            /**
+             * @description Only for `solana`: the bytes that the wallet signed, in base64.
+             * @example YXBwLnprcGF5LmNjIHdhbnRzIHlvdSB0byBzaWduIGluIHdpdGggeW91ciBTb2xhbmEgYWNjb3VudDoKRTFuQ2gyeUV1OXJUNnluQ2h0alV3eFV1VVdKQnl3ZWM5TmhZUEFzY0RxN2EKClNpZ24gaW4gdG8gemtwYXkuCgpVUkk6IGh0dHBzOi8vYXBwLnprcGF5LmNjClZlcnNpb246IDEKQ2hhaW4gSUQ6IG1haW5uZXQKTm9uY2U6IDRhYWNlYmVkYjI1OGUyMTUxZTZlMTA4ZjJiMzczZTI4Cklzc3VlZCBBdDogMjAyNi0xMi0yN1QwODo1ODoxMFo=
+             */
             readonly signed_message?: string;
         };
         readonly CreateWebhookEndpointRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly action_signature?: string;
-            /** @description The events that you want, or `null` for all of them */
+            /**
+             * @description The event types that the endpoint gets, or `null` for all of them.
+             * @example [
+             *       "payment.confirmed",
+             *       "payment.forwarded"
+             *     ]
+             */
             readonly types?: readonly ("payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
             /**
-             * @description Where your events go. It starts with `https://` and names a server that is public
+             * @description The URL that your events go to. It has to start with `https://` and name a public server.
              * @example https://shop.example/webhooks/zkpay
              */
             readonly url: string;
         };
         readonly DeliveryAttemptDto: {
-            /** @example 2025-12-31T10:22:32Z */
+            /**
+             * @description When the attempt was made, in UTC.
+             * @example 2026-12-28T14:24:59Z
+             */
             readonly at: string;
-            /** @example 1 */
+            /**
+             * @description The number of the attempt. The first one is 1.
+             * @example 1
+             */
             readonly attempt: number;
-            /** @example 312 */
+            /**
+             * @description How long the attempt took, in milliseconds.
+             * @example 312
+             */
             readonly duration_ms: number;
-            /** @example null */
+            /**
+             * @description Why the attempt failed, such as `http_500` or `timeout`. `null` if it did not fail.
+             * @example null
+             */
             readonly error: string | null;
             /**
-             * @description The zkpay key that signed it
+             * @description The address of the zkpay key that signed the event, as in the `webhook-signature` header. `null` if nothing was signed.
              * @example 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
              */
             readonly signer_address: string | null;
-            /** @example 204 */
+            /**
+             * @description The HTTP status your server answered with. `null` if it did not answer.
+             * @example 204
+             */
             readonly status_code: number | null;
         };
         readonly DestinationChangedWebhookEnvelopeDto: {
+            /**
+             * @description When the event was created, in UTC.
+             * @example 2026-12-27T09:05:00Z
+             */
             readonly created_at: string;
             readonly data: components["schemas"]["DestinationChangeEventDataDto"];
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
+             * @example evt_01MAVBXZSCBT9T1NXZ1XN5YJV0
+             */
             readonly id: string;
-            /** @example event */
+            /**
+             * @description Always `event`.
+             * @example event
+             */
             readonly object: string;
-            /** @example destination.changed */
+            /**
+             * @description Always `destination.changed`.
+             * @example destination.changed
+             */
             readonly type: string;
-            /** @example 2 */
+            /**
+             * @description The version of the event body.
+             * @example 2
+             */
             readonly version: number;
         };
         readonly DestinationChangeEventDataDto: {
             readonly change: components["schemas"]["DestinationChangeItemDto"];
+            /**
+             * @description The id of your account.
+             * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
+             */
             readonly merchant_id: string;
         };
         readonly DestinationChangeItemDto: {
-            /** @enum {string} */
+            /**
+             * @description `add`: the first active wallet of its family. `change`: a wallet that takes the place of another. `retire`: a wallet that takes no more new payments.
+             * @example add
+             * @enum {string}
+             */
             readonly action: "add" | "change" | "retire";
+            /**
+             * @description When the change took effect, in UTC.
+             * @example 2026-12-27T09:05:00Z
+             */
             readonly applied_at: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
+            /**
+             * @description The id of the change.
+             * @example d41a6f83-2b7c-4e95-b8d0-3c9e5f1a7b62
+             */
             readonly id: string;
+            /**
+             * @description The wallet that new payments go to, as a CAIP-10 account id. `null` for `retire`.
+             * @example eip155:1:0x1111111111111111111111111111111111111111
+             */
             readonly new: string | null;
+            /**
+             * @description The wallet that was replaced or retired, as a CAIP-10 account id. `null` for `add`.
+             * @example null
+             */
             readonly old: string | null;
+            /**
+             * @description The owner wallet that signed the change, as a CAIP-10 account id.
+             * @example eip155:84532:0x70997970c51812dc3a010c7d01b50e0d17dc79c8
+             */
             readonly signed_by: string;
         };
         readonly DestinationChangeListDto: {
-            /** @description Newest first */
+            /** @description The changes, newest first. */
             readonly data: readonly components["schemas"]["DestinationChangeItemDto"][];
-            /** @description Always null, this list has one page */
+            /**
+             * @description Always `null`, because this list has one page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly DestinationDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the destination was first added, in UTC.
+             * @example 2026-12-27T09:05:00Z
+             */
             readonly created_at: string;
             /**
-             * @description Your wallet, as a CAIP-10 id. It is paid on every network of its family
-             * @example eip155:1:0x52908400098527886E0F7030069857D2E4169EE7
+             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
+             * @example eip155:1:0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
-            /** @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b */
+            /**
+             * @description The id of the destination.
+             * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
+             */
             readonly id: string;
-            /** @description The owner wallet's signature of `signed_text` */
+            /**
+             * @description The owner wallet's signature of `signed_text`.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly owner_signature: string;
-            /** @description The wallet that signed it */
+            /**
+             * @description The wallet that signed the text, as a CAIP-10 account id.
+             * @example eip155:84532:0x70997970c51812dc3a010c7d01b50e0d17dc79c8
+             */
             readonly signed_by: string | null;
-            /** @description What the owner signed, so that you can check it without trusting zkpay */
+            /**
+             * @description The text that the owner wallet signed, so that you can check the signature yourself.
+             * @example zkpay: add a destination
+             *
+             *     Merchant: Acme Ltd (7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e)
+             *     Origin: https://app.zkpay.cc
+             *     Network family: eip155
+             *     New destination: 0x1111111111111111111111111111111111111111
+             *     Applies to: new ids only; issued ids keep paying their own destination
+             *     Nonce: a38caa2e82d26142e6ec0f4bda813be4
+             *     Issued At: 2026-12-27T09:04:30Z
+             */
             readonly signed_text: string | null;
             /**
-             * @description `active`, `replaced` or `retired`. New payments can only go to `active` ones
+             * @description `active`: new payments can go to it. `replaced`: another wallet took its place. `retired`: you retired it. Payments that already pay the wallet keep paying it in every case.
              * @example active
              */
             readonly status: string;
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the destination last changed, in UTC.
+             * @example 2026-12-27T09:05:00Z
+             */
             readonly updated_at: string;
         };
         readonly DestinationListDto: {
-            /** @description Newest first */
+            /** @description Your destinations, newest first. */
             readonly data: readonly components["schemas"]["DestinationDto"][];
-            /** @description Always null, this list has one page */
+            /**
+             * @description Always `null`, because this list has one page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly DetailedDeliveryDto: {
             /**
-             * @description Also counts those from before you sent it again
+             * @description How many attempts were made, including those from before you sent the event again.
              * @example 1
              */
             readonly attempt_count: number;
-            /** @description The last 50, oldest first */
+            /** @description The last 50 attempts, oldest first. */
             readonly attempts: readonly components["schemas"]["DeliveryAttemptDto"][];
-            /** @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the webhook endpoint that the event goes to.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly endpoint_id: string;
             /**
-             * @description The version of the body that the endpoint gets
+             * @description The version of the event body that the endpoint gets.
              * @example 2
              */
             readonly envelope_version: number;
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the delivery: the event id, a colon and the endpoint id.
+             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly id: string;
             /**
-             * @description Why the last attempt failed, such as `http_500` or `timeout`
+             * @description Why the last attempt failed, such as `http_500` or `timeout`. `null` if it did not fail or there was no attempt yet.
              * @example null
              */
             readonly last_error: string | null;
             /**
-             * @description What your server answered last. `null` when it did not answer
+             * @description The HTTP status your server answered the last attempt with. `null` if it did not answer or there was no attempt yet.
              * @example 204
              */
             readonly last_status_code: number | null;
             /**
-             * @description `pending` until an attempt has ended, `retrying` between attempts, and `delivered` or `failed` at the end
+             * @description `pending`: no attempt has ended yet. `retrying`: an attempt failed and another one follows. `delivered`: your server answered 2xx. `failed`: zkpay stopped trying.
              * @example delivered
              */
             readonly status: string;
         };
         readonly EventDeliveryDto: {
             /**
-             * @description Also counts those from before you sent it again
+             * @description How many attempts were made, including those from before you sent the event again.
              * @example 1
              */
             readonly attempt_count: number;
-            /** @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the webhook endpoint that the event goes to.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly endpoint_id: string;
             /**
-             * @description The version of the body that the endpoint gets
+             * @description The version of the event body that the endpoint gets.
              * @example 2
              */
             readonly envelope_version: number;
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the delivery: the event id, a colon and the endpoint id.
+             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly id: string;
             /**
-             * @description Why the last attempt failed, such as `http_500` or `timeout`
+             * @description Why the last attempt failed, such as `http_500` or `timeout`. `null` if it did not fail or there was no attempt yet.
              * @example null
              */
             readonly last_error: string | null;
             /**
-             * @description What your server answered last. `null` when it did not answer
+             * @description The HTTP status your server answered the last attempt with. `null` if it did not answer or there was no attempt yet.
              * @example 204
              */
             readonly last_status_code: number | null;
             /**
-             * @description `pending` until an attempt has ended, `retrying` between attempts, and `delivered` or `failed` at the end
+             * @description `pending`: no attempt has ended yet. `retrying`: an attempt failed and another one follows. `delivered`: your server answered 2xx. `failed`: zkpay stopped trying.
              * @example delivered
              */
             readonly status: string;
         };
         readonly EventDetailDto: {
             /**
-             * @description The exact bytes that we sign and send, by envelope version
+             * @description The exact body that zkpay signs and sends, by envelope version.
              * @example {
-             *       "2": "{\"object\":\"event\",\"id\":\"evt_01KDSYWEJRNZNVM0JSY01JJQXD\",...}"
+             *       "2": "{\"object\":\"event\",\"id\":\"evt_01MAYGMJYDD65SPFN87PB3KPRC\",\"type\":\"payment.forwarded\",\"version\":2,\"created_at\":\"2026-12-28T14:24:58Z\",\"data\":{\"payment\":{\"id\":\"zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx\",\"digest\":\"90b023655539336d8901a1d2cdacdddcb0ff608436ad5c507d11147ecb700d3c\",\"ref\":\"J2R26-SAN74\",\"scheme\":\"eip155/1\",\"network\":\"eip155:84532\",\"anchor\":\"eip155:84532:0x42358db42e7968Bfe6B98Cf1DEe48ee8D6c101f7\",\"destination\":\"eip155:84532:0x1111111111111111111111111111111111111111\",\"deposit_address\":\"0xB20Ef9B74Ce4FE638D368ab05D6cCF42F124C787\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"quote_expiry\":null,\"kind\":\"single\",\"livemode\":false,\"status\":\"paid\",\"amount_status\":\"paid\",\"settlement_status\":\"forwarded\",\"destination_retired_at\":null,\"tolerance_bps\":100,\"received\":{\"confirmed\":\"10000000\",\"pending\":\"0\"},\"transfers\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c\",\"source\":\"log:12\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"from\":\"eip155:84532:0x2222222222222222222222222222222222222222\",\"status\":\"confirmed\",\"block_number\":\"77729130\",\"block_time\":\"2026-12-28T14:21:34Z\",\"match\":\"expected\"}],\"settlements\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-28T14:23:30Z\"}],\"exceptions\":[],\"metadata\":{\"order\":\"4411\"},\"redirect_url\":\"https://shop.example/thanks\",\"created_at\":\"2026-12-28T14:20:00Z\",\"sequence\":4},\"settlement\":{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-28T14:23:30Z\"}}}"
              *     }
              */
             readonly bodies: {
                 readonly [key: string]: string;
             };
-            /** @example 2025-12-31T10:22:31Z */
+            /**
+             * @description When the event was created, in UTC.
+             * @example 2026-12-28T14:24:58Z
+             */
             readonly created_at: string;
-            /** @description One for each endpoint that it goes to */
+            /** @description One entry for each endpoint that the event goes to, with its attempts. */
             readonly deliveries: readonly components["schemas"]["DetailedDeliveryDto"][];
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
+             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             */
             readonly id: string;
             /**
-             * @description The id of its payment. `null` when the event is not about a payment
-             * @example zkpay1...
+             * @description The id of the payment that the event is about. `null` if it is not about a payment.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
              */
             readonly payment: string | null;
-            /** @example payment.confirmed */
+            /**
+             * @description What happened, such as `payment.confirmed`.
+             * @example payment.forwarded
+             */
             readonly type: string;
         };
         readonly EventDto: {
-            /** @example 2025-12-31T10:22:31Z */
+            /**
+             * @description When the event was created, in UTC.
+             * @example 2026-12-28T14:24:58Z
+             */
             readonly created_at: string;
-            /** @description One for each endpoint that it goes to */
+            /** @description One entry for each endpoint that the event goes to. */
             readonly deliveries: readonly components["schemas"]["EventDeliveryDto"][];
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
+             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             */
             readonly id: string;
             /**
-             * @description The id of its payment. `null` when the event is not about a payment
-             * @example zkpay1...
+             * @description The id of the payment that the event is about. `null` if it is not about a payment.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
              */
             readonly payment: string | null;
-            /** @example payment.confirmed */
+            /**
+             * @description What happened, such as `payment.confirmed`.
+             * @example payment.forwarded
+             */
             readonly type: string;
         };
         readonly EventListDto: {
-            /** @description Newest first */
+            /** @description Your events, newest first. */
             readonly data: readonly components["schemas"]["EventDto"][];
+            /**
+             * @description Send it as `cursor` to get the next page. `null` on the last page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly ExportedPaymentDto: {
-            /** @example 10000000 */
+            /**
+             * @description The asked amount in the smallest unit of `asset`, as digits. `null` if the payer chooses it.
+             * @example 10000000
+             */
             readonly amount: string | null;
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What has arrived so far. It has the value of `status`, unless that is `held`. Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`.
              * @example paid
              */
             readonly amount_status: string;
+            /**
+             * @description The zkpay contract that the payment address is derived from, as a CAIP-10 account id.
+             * @example eip155:84532:0x42358db42e7968Bfe6B98Cf1DEe48ee8D6c101f7
+             */
             readonly anchor: string;
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset to pay with, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
             /**
-             * @description How many of the last digits of an amount are decimals
+             * @description How many decimals the asset has. With 6, an amount of `10000000` is 10. `null` if zkpay does not list the asset.
              * @example 6
              */
             readonly asset_decimals: number | null;
             /**
-             * @description `null` for a token that zkpay does not list
+             * @description The symbol of the asset, or `null` if zkpay does not list it.
              * @example USDC
              */
             readonly asset_symbol: string | null;
-            /** @example 5 */
+            /**
+             * @description How many seconds the checkout page then waits before it sends the payer to `redirect_url`, from 0 to 60. 0 turns the automatic redirect off.
+             * @example 5
+             */
             readonly auto_redirect_seconds: number;
-            /** @example https://shop.example/cart */
+            /**
+             * @description Where the checkout page sends a payer who goes back without paying, or `null`.
+             * @example https://shop.example/cart
+             */
             readonly cancel_url: string | null;
             /**
-             * @description Send your customer here
-             * @example https://pay.zkpay.cc/p/zkpay1...
+             * @description The checkout page of the payment. Send your customer here.
+             * @example https://pay.zkpay.cc/p/zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
              */
             readonly checkout_url: string;
+            /**
+             * @description When the payment was created, in UTC.
+             * @example 2026-12-28T14:20:00Z
+             */
             readonly created_at: string;
+            /**
+             * @description The payment address, which your customer sends the money to.
+             * @example 0xB20Ef9B74Ce4FE638D368ab05D6cCF42F124C787
+             */
             readonly deposit_address: string;
-            /** @example 0x1111111111111111111111111111111111111111 */
+            /**
+             * @description Your wallet that the money is forwarded to, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
+             */
             readonly destination: string;
+            /**
+             * @description When you retired the destination, in UTC. `null` if you did not. The payment still pays that wallet.
+             * @example null
+             */
             readonly destination_retired_at: string | null;
+            /**
+             * @description The Keccak-256 hash of the bytes in the payment id, as 64 hex digits without `0x`. The payment address is derived from it.
+             * @example 90b023655539336d8901a1d2cdacdddcb0ff608436ad5c507d11147ecb700d3c
+             */
             readonly digest: string;
             /**
-             * @description Known values: `below_minimum`, `forward_failed`, `held`, `late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What needs your attention. `below_minimum`: too little arrived to be forwarded automatically. `forward_failed`: forwarding failed several times. `held`: the destination refused the money. `late`: it was paid after `quote_expiry`. `overpaid`: more than `amount` arrived. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network.
              * @example []
              */
             readonly exceptions: readonly string[];
             /**
-             * @description All fees for it
+             * @description The fees that the contract paid zkpay on those forwards, in the smallest unit of `asset`.
              * @example 50000
              */
             readonly fee_amount: string;
             /**
-             * @description When the newest forward was made
-             * @example 2025-12-31T10:23:00Z
+             * @description When money was last forwarded, in UTC. `null` if none was forwarded yet.
+             * @example 2026-12-28T14:23:30Z
              */
             readonly forwarded_at: string | null;
+            /**
+             * @description The payment id. It holds the terms of the payment: network, asset, amount, destination and price expiry.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
+             */
             readonly id: string;
             /**
-             * @description Known values: `single`, `per_customer`
+             * @description `single`: a one-time payment for a fixed amount. `per_customer`: a payment channel, which can be paid many times.
              * @example single
              */
             readonly kind: string;
-            /** @example false */
+            /**
+             * @description `true` on a mainnet, `false` on a testnet.
+             * @example false
+             */
             readonly livemode: boolean;
             /**
-             * @description All that you got of the asset of the payment
+             * @description How much of `asset` was forwarded to your destination so far, in its smallest unit.
              * @example 9950000
              */
             readonly merchant_amount: string;
+            /**
+             * @description The notes you added when you created the payment. Everyone who has the payment id can read them.
+             * @example {
+             *       "order": "4411"
+             *     }
+             */
             readonly metadata: {
                 readonly [key: string]: string;
             };
-            /** @example eip155:84532 */
+            /**
+             * @description The network to pay on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
             readonly owner?: components["schemas"]["PaymentOwnerBlockDto"];
-            /** @example 2025-12-31T10:22:07Z */
+            /**
+             * @description When the transfer that completed the payment was made, in UTC. `null` until the payment is paid, and always for a payment channel.
+             * @example 2026-12-28T14:21:34Z
+             */
             readonly paid_at: string | null;
+            /**
+             * @description When the price stops being valid, in UTC. Money that arrives later still counts, but the payment becomes `paid_late`. `null` if the price does not expire.
+             * @example null
+             */
             readonly quote_expiry: string | null;
             readonly received: components["schemas"]["ReceivedTotalsDto"];
+            /**
+             * @description Where the checkout page sends the payer after paying, or `null`.
+             * @example https://shop.example/thanks
+             */
             readonly redirect_url: string | null;
-            /** @example 7W301-Z651K */
+            /**
+             * @description A short code for the payment, for people to read out.
+             * @example J2R26-SAN74
+             */
             readonly ref: string;
             /**
-             * @example confirmed
+             * @description When the checkout page lets the payer return to `redirect_url`: once the full amount is `detected` or once it is `confirmed`.
+             * @example detected
              * @enum {string}
              */
             readonly return_on: "detected" | "confirmed";
-            /** @example eip155/1 */
+            /**
+             * @description The contract version that the payment uses.
+             * @example eip155/1
+             */
             readonly scheme: string;
             /**
-             * @description Grows with every change. Of two copies, the one with the higher number is newer
-             * @example 3
+             * @description A number that grows with every change. Of two copies, the one with the higher number is newer.
+             * @example 4
              */
             readonly sequence: number;
             /**
-             * @description Known values: `none`, `pending`, `forwarded`, `held`
+             * @description `none`: nothing arrived, or the money waits to be forwarded. `pending`: a transaction that forwards it is on its way. `forwarded`: all confirmed money went to your destination. `held`: the destination refused the money.
              * @example forwarded
              */
             readonly settlement_status: string;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 forwards to your destination, oldest first, including those that it refused. */
             readonly settlements: readonly components["schemas"]["PayerSettlementDto"][];
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`, `held`
+             * @description `waiting`: nothing arrived. `seen`: money arrived but is not confirmed. `arrivals`: money is confirmed on a payment channel. `below_minimum`: less is confirmed than the least that is forwarded automatically. `partial`: less is confirmed than you asked for. `paid`: exactly `amount` is confirmed. `paid_within_tolerance`: a little less is confirmed, within `tolerance_bps`. `overpaid`: more than `amount` is confirmed. `paid_late`: it was paid after `quote_expiry`. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network only. `held`: the destination refused the money, which stays at the payment address.
              * @example paid
              */
             readonly status: string;
-            /** @example 0 */
+            /**
+             * @description How much less than `amount` still counts as paid, in basis points: 100 is 1%.
+             * @example 100
+             */
             readonly tolerance_bps: number;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 transfers to the payment address, oldest first. */
             readonly transfers: readonly components["schemas"]["PayerTransferDto"][];
-            /** @description Only in the answer to `POST /v2/payments`: what you should know. None of it stops the payment */
+            /**
+             * @description Only in the answer to `POST /v2/payments`: what you should know about the payment. A warning never stops it.
+             * @example []
+             */
             readonly warnings?: readonly components["schemas"]["PaymentWarningDto"][];
         };
         readonly ExportedPaymentListDto: {
+            /** @description Your payments, newest first. */
             readonly data: readonly components["schemas"]["ExportedPaymentDto"][];
         };
         readonly FoundTransferDto: {
-            /** @example 10000000 */
+            /**
+             * @description The amount in the smallest unit of `asset`, as digits.
+             * @example 10000000
+             */
             readonly amount: string;
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset that arrived, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
-            /** @example eip155:84532 */
+            /**
+             * @description The network of the transaction, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
-            /** @description `null` when the transfer reached no payment that we know */
+            /** @description The payment that the transfer reached. `null` if zkpay could not match it to one. */
             readonly payment: components["schemas"]["ReachedPaymentDto"] | null;
             /**
-             * @description Which transfer of the transaction this is
+             * @description Which transfer of the transaction this is, because one transaction can hold several.
              * @example log:12
              */
             readonly source: string;
-            /** @example confirmed */
+            /**
+             * @description `detected`: on the network but not confirmed. `confirmed`: counted. `dropped`: the network undid it before it was confirmed.
+             * @example confirmed
+             */
             readonly status: string;
-            /** @example 0x5a3f0c1b9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a */
+            /**
+             * @description The hash of the transaction.
+             * @example 0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c
+             */
             readonly tx_hash: string;
         };
         readonly FoundTransferListDto: {
+            /** @description The transfers of the transaction. Empty if zkpay recorded none. */
             readonly data: readonly components["schemas"]["FoundTransferDto"][];
         };
         readonly InviteWalletRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly action_signature?: string;
-            /** @description The wallet that may join your team */
+            /**
+             * @description The address of the wallet you invite.
+             * @example 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+             */
             readonly address: string;
             /**
-             * @description The kind of network, such as `eip155` for Ethereum, Base and BNB Chain
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
              * @example eip155
              */
             readonly family: string;
             /**
-             * @description Only `staff` can be invited
+             * @description What the wallet may do. Only `staff` can be invited.
              * @default staff
+             * @example staff
              */
             readonly role: string;
         };
         readonly InvitingMerchantDto: {
-            /** @example Acme Ltd */
+            /**
+             * @description The name of its business, or `null` if the account has none.
+             * @example Acme Ltd
+             */
             readonly display_name: string | null;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of the account that invites the wallet.
+             * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
+             */
             readonly id: string;
         };
         readonly LivenessDto: {
-            /** @example api */
+            /**
+             * @description The part of zkpay that answers. Always `api`.
+             * @example api
+             */
             readonly role: string;
-            /** @example ok */
+            /**
+             * @description Always `ok`.
+             * @example ok
+             */
             readonly status: string;
             /**
-             * @description The release that answers
-             * @example v2.1.0
+             * @description The release that answers.
+             * @example v2.0.20261228-8aea982cfb3e-6220ff
              */
             readonly version: string;
         };
         readonly MerchantDto: {
             /**
-             * @description The wallet you are signed in with, as a CAIP-10 id
-             * @example eip155:8453:0x52908400098527886e0f7030069857d2e4169ee7
+             * @description The wallet you signed in with, as a CAIP-10 account id.
+             * @example eip155:84532:0x70997970c51812dc3a010c7d01b50e0d17dc79c8
              */
             readonly account: string;
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the account was created, in UTC.
+             * @example 2026-12-27T09:00:00Z
+             */
             readonly created_at: string;
-            /** @example Acme Ltd */
+            /**
+             * @description The name of your business, or `null` if the account has none.
+             * @example Acme Ltd
+             */
             readonly display_name: string | null;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of your account. `webhook.ping` and `destination.changed` events carry it as `merchant_id`.
+             * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
+             */
             readonly id: string;
             /**
-             * @description The wallet that signs every change, as its family and address
-             * @example eip155:0x52908400098527886E0F7030069857D2E4169EE7
+             * @description The wallet that owns the account and signs its changes, as its family and address.
+             * @example eip155:0x70997970C51812dc3A010C7d01b50e0d17dc79C8
              */
             readonly owner_wallet: string;
             /**
-             * @description What your wallet may do: `owner` or `staff`
+             * @description What the wallet you signed in with may do: `owner` or `staff`.
              * @example owner
              */
             readonly role: string;
         };
         readonly MerchantSettingsDto: {
             /**
-             * @description Seconds before checkout navigates back to `redirect_url`. 0 disables automatic redirect
+             * @description How many seconds the checkout page waits before it sends the payer to `redirect_url`, from 0 to 60. 0 turns the automatic redirect off.
              * @example 5
              */
             readonly auto_redirect_seconds: number;
             /**
-             * @description Default https back link applied to new payments
+             * @description The `cancel_url` of new payments that come without one, or `null`.
              * @example https://shop.example/cart
              */
             readonly default_cancel_url: string | null;
             /**
-             * @description Default https return link applied to new payments
+             * @description The `redirect_url` of new payments that come without one, or `null`.
              * @example https://shop.example/thanks
              */
             readonly default_redirect_url: string | null;
             /**
-             * @description Maximum USDC or USDT amount in cents eligible for Fast Return when `fast_return_mode` is `stablecoins_up_to`
+             * @description The largest USDC or USDT amount that `stablecoins_up_to` covers, in US cents: 5000 is $50.00.
              * @example 5000
              */
             readonly fast_return_max_usd_cents: number;
             /**
-             * @description Whether checkout lets a payer return once a full transfer is detected on chain, before confirmation
+             * @description Which new one-time payments let the payer return to your website before the transfer is confirmed. `off`: none. `stablecoins_up_to`: those in USDC or USDT up to `fast_return_max_usd_cents`. `always`: all of them. `return_on` on a payment takes precedence.
              * @example stablecoins_up_to
              * @enum {string}
              */
             readonly fast_return_mode: "off" | "stablecoins_up_to" | "always";
             /**
-             * @description How far below the asked amount still counts as paid, in hundredths of a percent
+             * @description How much less than the asked amount still counts as paid, in basis points: 100 is 1%.
              * @example 100
              */
             readonly tolerance_bps: number;
         };
         readonly MerchantSettingsRequestDto: {
             /**
-             * @description Seconds before checkout navigates back to `redirect_url` after payment is complete or eligible for Fast Return. 0 disables automatic redirect
+             * @description How many seconds the checkout page waits before it sends the payer to `redirect_url`, from 0 to 60. 0 turns the automatic redirect off.
              * @example 5
              */
             readonly auto_redirect_seconds?: number;
             /**
-             * @description Default https back link applied to new payments when `cancel_url` is omitted
+             * @description The `cancel_url` of new payments that come without one: an https link to your website, or `null` for none.
              * @example https://shop.example/cart
              */
             readonly default_cancel_url?: string | null;
             /**
-             * @description Default https return link applied to new payments when `redirect_url` is omitted
+             * @description The `redirect_url` of new payments that come without one: an https link to your website, or `null` for none.
              * @example https://shop.example/thanks
              */
             readonly default_redirect_url?: string | null;
             /**
-             * @description Maximum USDC or USDT amount in cents eligible for Fast Return when `fast_return_mode` is `stablecoins_up_to`. 5000 is $50.00
+             * @description The largest USDC or USDT amount that `stablecoins_up_to` covers, in US cents: 5000 is $50.00.
              * @example 5000
              */
             readonly fast_return_max_usd_cents?: number;
             /**
-             * @description Whether the checkout page lets a payer return to your website once a full transfer is detected on chain, before confirmation
+             * @description Which new one-time payments let the payer return to your website before the transfer is confirmed. `off`: none. `stablecoins_up_to`: those in USDC or USDT up to `fast_return_max_usd_cents`. `always`: all of them. `return_on` on a payment takes precedence.
              * @example stablecoins_up_to
              * @enum {string}
              */
             readonly fast_return_mode?: "off" | "stablecoins_up_to" | "always";
             /**
-             * @description How far below the asked amount still counts as paid, in hundredths of a percent. 100 is 1%. It applies to payments created from now on
+             * @description How much less than the asked amount still counts as paid, in basis points, from 0 to 1000: 100 is 1%.
              * @example 100
              */
             readonly tolerance_bps?: number;
         };
         readonly OnboardedDestinationDto: {
-            /** @example eip155:1:0x52908400098527886E0F7030069857D2E4169EE7 */
+            /**
+             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
+             * @example eip155:1:0x1111111111111111111111111111111111111111
+             */
             readonly caip10: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of the destination.
+             * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
+             */
             readonly id: string;
-            /** @example active */
+            /**
+             * @description Always `active`, so new payments can go to it.
+             * @example active
+             */
             readonly status: string;
         };
         readonly OnboardingDto: {
-            /** @description One test key and one live key, or none if you did not ask for them */
+            /** @description One test key and one live key, both with every scope. Empty if you did not ask for them. */
             readonly api_keys: readonly components["schemas"]["CreatedApiKeyDto"][];
+            /** @description The destinations you added, in the order you sent them. */
             readonly destinations: readonly components["schemas"]["OnboardedDestinationDto"][];
         };
         readonly OnboardingRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
             readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
             readonly action_signature?: string;
             /**
-             * @description Also create one test key and one live key, with every scope
+             * @description Send `true` to also create one test key and one live key, both with every scope.
              * @default false
+             * @example true
              */
             readonly create_starter_keys: boolean;
+            /**
+             * @description Your wallets, at most one for each network family.
+             * @example [
+             *       {
+             *         "destination": "0x1111111111111111111111111111111111111111",
+             *         "family": "eip155"
+             *       }
+             *     ]
+             */
             readonly destinations: readonly {
                 /**
-                 * @description The address of your wallet. One address works on every network of its family
-                 * @example 0x52908400098527886E0F7030069857D2E4169EE7
+                 * @description The address of your wallet. It takes payments on every network of its family.
+                 * @example 0x1111111111111111111111111111111111111111
                  */
                 readonly destination: string;
                 /**
-                 * @description The kind of network, such as `eip155` for Ethereum, Base and BNB Chain
+                 * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
                  * @example eip155
                  */
                 readonly family: string;
             }[];
         };
         readonly PayerPaymentDto: {
-            /** @example 10000000 */
+            /**
+             * @description The asked amount in the smallest unit of `asset`, as digits. `null` if the payer chooses it.
+             * @example 10000000
+             */
             readonly amount: string | null;
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What has arrived so far. It has the value of `status`, unless that is `held`. Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`.
              * @example paid
              */
             readonly amount_status: string;
+            /**
+             * @description The zkpay contract that the payment address is derived from, as a CAIP-10 account id.
+             * @example eip155:84532:0x42358db42e7968Bfe6B98Cf1DEe48ee8D6c101f7
+             */
             readonly anchor: string;
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset to pay with, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
+            /**
+             * @description When the payment was created, in UTC.
+             * @example 2026-12-28T14:20:00Z
+             */
             readonly created_at: string;
+            /**
+             * @description The payment address, which your customer sends the money to.
+             * @example 0xB20Ef9B74Ce4FE638D368ab05D6cCF42F124C787
+             */
             readonly deposit_address: string;
-            /** @example 0x1111111111111111111111111111111111111111 */
+            /**
+             * @description Your wallet that the money is forwarded to, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
+             */
             readonly destination: string;
+            /**
+             * @description When you retired the destination, in UTC. `null` if you did not. The payment still pays that wallet.
+             * @example null
+             */
             readonly destination_retired_at: string | null;
+            /**
+             * @description The Keccak-256 hash of the bytes in the payment id, as 64 hex digits without `0x`. The payment address is derived from it.
+             * @example 90b023655539336d8901a1d2cdacdddcb0ff608436ad5c507d11147ecb700d3c
+             */
             readonly digest: string;
             /**
-             * @description Known values: `below_minimum`, `forward_failed`, `held`, `late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What needs your attention. `below_minimum`: too little arrived to be forwarded automatically. `forward_failed`: forwarding failed several times. `held`: the destination refused the money. `late`: it was paid after `quote_expiry`. `overpaid`: more than `amount` arrived. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network.
              * @example []
              */
             readonly exceptions: readonly string[];
+            /**
+             * @description The payment id. It holds the terms of the payment: network, asset, amount, destination and price expiry.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
+             */
             readonly id: string;
             /**
-             * @description Known values: `single`, `per_customer`
+             * @description `single`: a one-time payment for a fixed amount. `per_customer`: a payment channel, which can be paid many times.
              * @example single
              */
             readonly kind: string;
-            /** @example false */
+            /**
+             * @description `true` on a mainnet, `false` on a testnet.
+             * @example false
+             */
             readonly livemode: boolean;
+            /**
+             * @description The notes you added when you created the payment. Everyone who has the payment id can read them.
+             * @example {
+             *       "order": "4411"
+             *     }
+             */
             readonly metadata: {
                 readonly [key: string]: string;
             };
-            /** @example eip155:84532 */
+            /**
+             * @description The network to pay on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
+            /**
+             * @description When the price stops being valid, in UTC. Money that arrives later still counts, but the payment becomes `paid_late`. `null` if the price does not expire.
+             * @example null
+             */
             readonly quote_expiry: string | null;
             readonly received: components["schemas"]["ReceivedTotalsDto"];
+            /**
+             * @description Where the checkout page sends the payer after paying, or `null`.
+             * @example https://shop.example/thanks
+             */
             readonly redirect_url: string | null;
-            /** @example 7W301-Z651K */
+            /**
+             * @description A short code for the payment, for people to read out.
+             * @example J2R26-SAN74
+             */
             readonly ref: string;
-            /** @example eip155/1 */
+            /**
+             * @description The contract version that the payment uses.
+             * @example eip155/1
+             */
             readonly scheme: string;
             /**
-             * @description Grows with every change. Of two copies, the one with the higher number is newer
-             * @example 3
+             * @description A number that grows with every change. Of two copies, the one with the higher number is newer.
+             * @example 4
              */
             readonly sequence: number;
             /**
-             * @description Known values: `none`, `pending`, `forwarded`, `held`
+             * @description `none`: nothing arrived, or the money waits to be forwarded. `pending`: a transaction that forwards it is on its way. `forwarded`: all confirmed money went to your destination. `held`: the destination refused the money.
              * @example forwarded
              */
             readonly settlement_status: string;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 forwards to your destination, oldest first, including those that it refused. */
             readonly settlements: readonly components["schemas"]["PayerSettlementDto"][];
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`, `held`
+             * @description `waiting`: nothing arrived. `seen`: money arrived but is not confirmed. `arrivals`: money is confirmed on a payment channel. `below_minimum`: less is confirmed than the least that is forwarded automatically. `partial`: less is confirmed than you asked for. `paid`: exactly `amount` is confirmed. `paid_within_tolerance`: a little less is confirmed, within `tolerance_bps`. `overpaid`: more than `amount` is confirmed. `paid_late`: it was paid after `quote_expiry`. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network only. `held`: the destination refused the money, which stays at the payment address.
              * @example paid
              */
             readonly status: string;
-            /** @example 0 */
+            /**
+             * @description How much less than `amount` still counts as paid, in basis points: 100 is 1%.
+             * @example 100
+             */
             readonly tolerance_bps: number;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 transfers to the payment address, oldest first. */
             readonly transfers: readonly components["schemas"]["PayerTransferDto"][];
         };
         readonly PayerSettlementDto: {
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
-            /** @example 2025-12-31T10:23:00Z */
+            /**
+             * @description The time of the block that holds the transaction, in UTC.
+             * @example 2026-12-28T14:23:30Z
+             */
             readonly block_time: string;
-            /** @example 50000 */
+            /**
+             * @description The fee that the contract paid zkpay, in the smallest unit of `asset`.
+             * @example 50000
+             */
             readonly fee_amount: string;
-            /** @example swept */
+            /**
+             * @description `swept`: the money was forwarded to your destination. `deferred`: the destination refused it, and it stays at the payment address.
+             * @example swept
+             */
             readonly kind: string;
-            /** @example 9950000 */
+            /**
+             * @description How much reached your destination, in the smallest unit of `asset`. For `deferred` it is what the destination refused.
+             * @example 9950000
+             */
             readonly merchant_amount: string;
-            /** @example eip155:84532 */
+            /**
+             * @description The network of the transaction, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
-            /** @example 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 */
+            /**
+             * @description The address that sent the transaction, which can be anyone. `null` if it is not known.
+             * @example 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+             */
             readonly swept_by: string | null;
-            /** @example 0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81 */
+            /**
+             * @description The hash of the transaction. On Solana it is the signature, on Sui the digest.
+             * @example 0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81
+             */
             readonly tx_hash: string;
         };
         readonly PayerTransferDto: {
-            /** @example 10000000 */
+            /**
+             * @description The amount in the smallest unit of `asset`, as digits.
+             * @example 10000000
+             */
             readonly amount: string;
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset that arrived, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
-            /** @example 40211455 */
+            /**
+             * @description The block that holds the transaction. On Solana it is the slot, on Sui the checkpoint.
+             * @example 77729130
+             */
             readonly block_number: string;
-            /** @example 2025-12-31T10:22:07Z */
+            /**
+             * @description The time of that block, in UTC.
+             * @example 2026-12-28T14:21:34Z
+             */
             readonly block_time: string;
-            /** @example eip155:84532:0x2222222222222222222222222222222222222222 */
+            /**
+             * @description The account that sent the money, as a CAIP-10 account id. `null` if it is not known.
+             * @example eip155:84532:0x2222222222222222222222222222222222222222
+             */
             readonly from: string | null;
-            /** @example expected */
+            /**
+             * @description `expected` if it is what the payment asked for, `wrong_asset` or `wrong_network` if not. Only `expected` transfers count towards the amount.
+             * @example expected
+             */
             readonly match: string;
-            /** @example eip155:84532 */
+            /**
+             * @description The network that the money arrived on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
-            /** @example log:12 */
+            /**
+             * @description Which transfer of the transaction this is, because one transaction can hold several.
+             * @example log:12
+             */
             readonly source: string;
-            /** @example confirmed */
+            /**
+             * @description `detected`: on the network but not confirmed. `confirmed`: counted. `dropped`: the network undid it before it was confirmed.
+             * @example confirmed
+             */
             readonly status: string;
-            /** @example 0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c */
+            /**
+             * @description The hash of the transaction. On Solana it is the signature, on Sui the digest.
+             * @example 0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c
+             */
             readonly tx_hash: string;
         };
         readonly PaymentEventDataDto: {
@@ -1517,264 +2216,436 @@ export type components = {
             readonly transfer?: components["schemas"]["PayerTransferDto"];
         };
         readonly PaymentListResponseDto: {
+            /** @description Your payments, newest first. */
             readonly data: readonly components["schemas"]["PaymentResponseDto"][];
+            /**
+             * @description Send it as `cursor` to get the next page. `null` on the last page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly PaymentOwnerBlockDto: {
-            /** @example /v2/events?payment=zkpay1... */
+            /**
+             * @description The path that lists the events of the payment and their deliveries.
+             * @example /v2/events?payment=zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
+             */
             readonly deliveries_url: string;
-            /** @example order-4411 */
+            /**
+             * @description Your own label for the payment, such as an order number, or `null`.
+             * @example order-4411
+             */
             readonly reference_id: string | null;
-            /** @example api_key:Ab3dE6gH */
+            /**
+             * @description How the payment was created: `api_key:` and the prefix of the key, or `session:` and the wallet that was signed in.
+             * @example api_key:Ab3dE6gH
+             */
             readonly registered_via: string;
             /**
-             * @description Known values: `marked_paid`, `ignored`
+             * @description How you closed the payment by hand: `marked_paid` or `ignored`. `null` if you did not.
              * @example null
              */
             readonly resolution: string | null;
         };
         readonly PaymentResponseDto: {
-            /** @example 10000000 */
+            /**
+             * @description The asked amount in the smallest unit of `asset`, as digits. `null` if the payer chooses it.
+             * @example 10000000
+             */
             readonly amount: string | null;
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What has arrived so far. It has the value of `status`, unless that is `held`. Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`.
              * @example paid
              */
             readonly amount_status: string;
+            /**
+             * @description The zkpay contract that the payment address is derived from, as a CAIP-10 account id.
+             * @example eip155:84532:0x42358db42e7968Bfe6B98Cf1DEe48ee8D6c101f7
+             */
             readonly anchor: string;
-            /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
+            /**
+             * @description The asset to pay with, as a CAIP-19 id.
+             * @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
             readonly asset: string;
-            /** @example 5 */
+            /**
+             * @description How many seconds the checkout page then waits before it sends the payer to `redirect_url`, from 0 to 60. 0 turns the automatic redirect off.
+             * @example 5
+             */
             readonly auto_redirect_seconds: number;
-            /** @example https://shop.example/cart */
+            /**
+             * @description Where the checkout page sends a payer who goes back without paying, or `null`.
+             * @example https://shop.example/cart
+             */
             readonly cancel_url: string | null;
             /**
-             * @description Send your customer here
-             * @example https://pay.zkpay.cc/p/zkpay1...
+             * @description The checkout page of the payment. Send your customer here.
+             * @example https://pay.zkpay.cc/p/zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
              */
             readonly checkout_url: string;
+            /**
+             * @description When the payment was created, in UTC.
+             * @example 2026-12-28T14:20:00Z
+             */
             readonly created_at: string;
+            /**
+             * @description The payment address, which your customer sends the money to.
+             * @example 0xB20Ef9B74Ce4FE638D368ab05D6cCF42F124C787
+             */
             readonly deposit_address: string;
-            /** @example 0x1111111111111111111111111111111111111111 */
+            /**
+             * @description Your wallet that the money is forwarded to, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
+             */
             readonly destination: string;
+            /**
+             * @description When you retired the destination, in UTC. `null` if you did not. The payment still pays that wallet.
+             * @example null
+             */
             readonly destination_retired_at: string | null;
+            /**
+             * @description The Keccak-256 hash of the bytes in the payment id, as 64 hex digits without `0x`. The payment address is derived from it.
+             * @example 90b023655539336d8901a1d2cdacdddcb0ff608436ad5c507d11147ecb700d3c
+             */
             readonly digest: string;
             /**
-             * @description Known values: `below_minimum`, `forward_failed`, `held`, `late`, `overpaid`, `wrong_asset`, `wrong_network`
+             * @description What needs your attention. `below_minimum`: too little arrived to be forwarded automatically. `forward_failed`: forwarding failed several times. `held`: the destination refused the money. `late`: it was paid after `quote_expiry`. `overpaid`: more than `amount` arrived. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network.
              * @example []
              */
             readonly exceptions: readonly string[];
+            /**
+             * @description The payment id. It holds the terms of the payment: network, asset, amount, destination and price expiry.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
+             */
             readonly id: string;
             /**
-             * @description Known values: `single`, `per_customer`
+             * @description `single`: a one-time payment for a fixed amount. `per_customer`: a payment channel, which can be paid many times.
              * @example single
              */
             readonly kind: string;
-            /** @example false */
+            /**
+             * @description `true` on a mainnet, `false` on a testnet.
+             * @example false
+             */
             readonly livemode: boolean;
+            /**
+             * @description The notes you added when you created the payment. Everyone who has the payment id can read them.
+             * @example {
+             *       "order": "4411"
+             *     }
+             */
             readonly metadata: {
                 readonly [key: string]: string;
             };
-            /** @example eip155:84532 */
+            /**
+             * @description The network to pay on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
             readonly network: string;
             readonly owner?: components["schemas"]["PaymentOwnerBlockDto"];
+            /**
+             * @description When the price stops being valid, in UTC. Money that arrives later still counts, but the payment becomes `paid_late`. `null` if the price does not expire.
+             * @example null
+             */
             readonly quote_expiry: string | null;
             readonly received: components["schemas"]["ReceivedTotalsDto"];
+            /**
+             * @description Where the checkout page sends the payer after paying, or `null`.
+             * @example https://shop.example/thanks
+             */
             readonly redirect_url: string | null;
-            /** @example 7W301-Z651K */
+            /**
+             * @description A short code for the payment, for people to read out.
+             * @example J2R26-SAN74
+             */
             readonly ref: string;
             /**
-             * @example confirmed
+             * @description When the checkout page lets the payer return to `redirect_url`: once the full amount is `detected` or once it is `confirmed`.
+             * @example detected
              * @enum {string}
              */
             readonly return_on: "detected" | "confirmed";
-            /** @example eip155/1 */
+            /**
+             * @description The contract version that the payment uses.
+             * @example eip155/1
+             */
             readonly scheme: string;
             /**
-             * @description Grows with every change. Of two copies, the one with the higher number is newer
-             * @example 3
+             * @description A number that grows with every change. Of two copies, the one with the higher number is newer.
+             * @example 4
              */
             readonly sequence: number;
             /**
-             * @description Known values: `none`, `pending`, `forwarded`, `held`
+             * @description `none`: nothing arrived, or the money waits to be forwarded. `pending`: a transaction that forwards it is on its way. `forwarded`: all confirmed money went to your destination. `held`: the destination refused the money.
              * @example forwarded
              */
             readonly settlement_status: string;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 forwards to your destination, oldest first, including those that it refused. */
             readonly settlements: readonly components["schemas"]["PayerSettlementDto"][];
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`, `held`
+             * @description `waiting`: nothing arrived. `seen`: money arrived but is not confirmed. `arrivals`: money is confirmed on a payment channel. `below_minimum`: less is confirmed than the least that is forwarded automatically. `partial`: less is confirmed than you asked for. `paid`: exactly `amount` is confirmed. `paid_within_tolerance`: a little less is confirmed, within `tolerance_bps`. `overpaid`: more than `amount` is confirmed. `paid_late`: it was paid after `quote_expiry`. `wrong_asset`, `wrong_network`: money arrived in another asset or on another network only. `held`: the destination refused the money, which stays at the payment address.
              * @example paid
              */
             readonly status: string;
-            /** @example 0 */
+            /**
+             * @description How much less than `amount` still counts as paid, in basis points: 100 is 1%.
+             * @example 100
+             */
             readonly tolerance_bps: number;
-            /** @description The newest 20, oldest first */
+            /** @description The newest 20 transfers to the payment address, oldest first. */
             readonly transfers: readonly components["schemas"]["PayerTransferDto"][];
-            /** @description Only in the answer to `POST /v2/payments`: what you should know. None of it stops the payment */
+            /**
+             * @description Only in the answer to `POST /v2/payments`: what you should know about the payment. A warning never stops it.
+             * @example []
+             */
             readonly warnings?: readonly components["schemas"]["PaymentWarningDto"][];
         };
         readonly PaymentWarningDto: {
             /**
-             * @description Known values: `below_sweep_threshold`, `fields_ignored`, `reference_id_not_stored`, `solana_unfunded_destination`
+             * @description What the warning is about, for your software to act on. Known values: `below_sweep_threshold`, `fields_ignored`, `reference_id_not_stored`, `solana_unfunded_destination`.
              * @example below_sweep_threshold
              */
             readonly code: string;
+            /**
+             * @description The warning, in a sentence for people. The wording can change.
+             * @example amount 500000 is below 1000000, the least that is forwarded automatically. Amounts are in the asset's smallest unit. A payment this small waits at its address until more arrives or you forward it yourself.
+             */
             readonly message: string;
         };
         readonly PaymentWebhookEnvelopeDto: {
-            /** @example 2025-12-31T10:22:31Z */
+            /**
+             * @description When the event was created, in UTC.
+             * @example 2026-12-28T14:24:58Z
+             */
             readonly created_at: string;
             readonly data: components["schemas"]["PaymentEventDataDto"];
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
+             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             */
             readonly id: string;
-            /** @example event */
+            /**
+             * @description Always `event`.
+             * @example event
+             */
             readonly object: string;
             /**
-             * @description Known values: `payment.seen`, `payment.dropped`, `payment.partial`, `payment.confirmed`, `payment.overpaid`, `payment.wrong_asset`, `payment.wrong_network`, `payment.forwarded`, `payment.deferred`, `destination.changed`, `webhook.ping`
-             * @example payment.confirmed
+             * @description What happened. Known values: `payment.seen`, `payment.dropped`, `payment.partial`, `payment.confirmed`, `payment.overpaid`, `payment.wrong_asset`, `payment.wrong_network`, `payment.forwarded`, `payment.deferred`, `destination.changed`, `webhook.ping`.
+             * @example payment.forwarded
              */
             readonly type: string;
-            /** @example 2 */
+            /**
+             * @description The version of the event body.
+             * @example 2
+             */
             readonly version: number;
         };
         readonly PinnedDestinationDto: {
-            /** @description The entry in `GET /v2/destinations/changes` */
+            /**
+             * @description The id of this change in `GET /v2/destinations/changes`.
+             * @example d41a6f83-2b7c-4e95-b8d0-3c9e5f1a7b62
+             */
             readonly change_id: string;
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the destination was first added, in UTC.
+             * @example 2026-12-27T09:05:00Z
+             */
             readonly created_at: string;
-            /** @example eip155:1:0x52908400098527886E0F7030069857D2E4169EE7 */
+            /**
+             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
+             * @example eip155:1:0x1111111111111111111111111111111111111111
+             */
             readonly destination: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
-            /** @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b */
+            /**
+             * @description The id of the destination.
+             * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
+             */
             readonly id: string;
-            /** @example active */
+            /**
+             * @description Always `active`, so new payments can go to it.
+             * @example active
+             */
             readonly status: string;
         };
         readonly ReachedPaymentDto: {
             /**
-             * @description Where the payment was asked for
+             * @description The network that the payment asks to be paid on, as a CAIP-2 id.
              * @example eip155:84532
              */
             readonly network: string;
-            /** @example 7W301-Z651K */
+            /**
+             * @description The short code of the payment.
+             * @example J2R26-SAN74
+             */
             readonly ref: string;
             /**
-             * @description Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`, `held`
+             * @description The status of the payment, as in `GET /v2/payments/{id}`. Known values: `waiting`, `seen`, `arrivals`, `below_minimum`, `partial`, `paid`, `paid_within_tolerance`, `paid_late`, `overpaid`, `wrong_asset`, `wrong_network`, `held`.
              * @example paid
              */
             readonly status: string;
         };
         readonly ReadinessChecksDto: {
-            /** @description It answers, and has the tables this release needs */
+            /** @description Whether the database answers and has the tables this release needs. */
             readonly postgres: components["schemas"]["StoreCheckDto"];
             readonly redis: components["schemas"]["StoreCheckDto"];
         };
         readonly ReadinessDto: {
             readonly checks: components["schemas"]["ReadinessChecksDto"];
-            /** @example api */
+            /**
+             * @description The part of zkpay that answers. Always `api`.
+             * @example api
+             */
             readonly role: string;
             /**
-             * @description `ready` or `not_ready`
+             * @description `ready` or `not_ready`.
              * @example ready
              */
             readonly status: string;
             /**
-             * @description The release that answers
-             * @example v2.1.0
+             * @description The release that answers.
+             * @example v2.0.20261228-8aea982cfb3e-6220ff
              */
             readonly version: string;
         };
         readonly ReceivedTotalsDto: {
-            /** @example 10000000 */
+            /**
+             * @description The total of the confirmed transfers, in the smallest unit of `asset`.
+             * @example 10000000
+             */
             readonly confirmed: string;
-            /** @example 0 */
+            /**
+             * @description The total of the transfers that are not confirmed yet, in the smallest unit of `asset`.
+             * @example 0
+             */
             readonly pending: string;
         };
         readonly ReceivedWalletInviteDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the invite stops working, in UTC.
+             * @example 2026-12-28T09:55:00.000Z
+             */
             readonly expires_at: string;
-            /** @example mZ0b1kq8TzK5cQ4n2v7X9w */
+            /**
+             * @description The id of the invite.
+             * @example w7r4xn_3qpP9-BmTGcaE9A
+             */
             readonly id: string;
             readonly merchant: components["schemas"]["InvitingMerchantDto"];
-            /** @example staff */
+            /**
+             * @description What the wallet may do once it has joined. Always `staff`.
+             * @example staff
+             */
             readonly role: string;
-            /** @description The text to sign with the invited wallet */
+            /**
+             * @description The exact text that the invited wallet signs to accept.
+             * @example zkpay: join merchant
+             *
+             *     Merchant: Acme Ltd (7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e)
+             *     Origin: https://app.zkpay.cc
+             *     Wallet: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC (eip155)
+             *     Role: staff
+             *     Invited by: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+             *     Nonce: bbddacd901173c61686624665d3d0d5f
+             *     Issued At: 2026-12-27T09:55:00Z
+             */
             readonly text: string;
         };
         readonly RegisterPaymentRequestDto: {
             /**
-             * @description Digits in the asset's smallest unit, never converted. 10 USDC is 10000000 on Base (6 decimals) and 10000000000000000000 on BNB Smart Chain (18 decimals). Leave it out to accept any amount
+             * @description The amount in the smallest unit of `asset`, as digits. 10 USDC is `10000000` on Base, where it has 6 decimals, and `10000000000000000000` on BNB Smart Chain, where it has 18. Leave it out to let the payer choose the amount.
              * @example 10000000
              */
             readonly amount?: string;
             /**
-             * @description A symbol in any case, or the CAIP-19 id that payments return. Required without id
+             * @description The asset to pay with: a symbol in upper or lower case, or a CAIP-19 id. Required without `id`.
              * @example USDC
              */
             readonly asset?: string;
             /**
-             * @description Seconds before checkout navigates back to `redirect_url`. 0 disables automatic redirect
+             * @description How many seconds the checkout page then waits before it sends the payer to `redirect_url`, from 0 to 60. 0 turns the automatic redirect off. The default comes from your settings, and is 5 without a token.
              * @example 5
              */
             readonly auto_redirect_seconds?: number;
             /**
-             * @description An https link back to your cart or website shown before payment (or http://localhost on testnets)
+             * @description Where the checkout page sends a payer who goes back without paying: an https link to your website, or `http://localhost` on a testnet. The default is `default_cancel_url` from your settings.
              * @example https://shop.example/cart
              */
             readonly cancel_url?: string;
-            /** @description Only with id: the payment address that your own code worked out for it. If ours is different, the payment is refused */
+            /**
+             * @description Only with `id`: the payment address that your own code derived from it. If zkpay derives another one, the request fails with `deposit_mismatch`.
+             * @example 0xB20Ef9B74Ce4FE638D368ab05D6cCF42F124C787
+             */
             readonly deposit_address?: string;
-            /** @description The wallet that receives the money. Required without id if you send no token. With an API key or a sign-in it has to be your active wallet for the network, and you can leave it out */
+            /**
+             * @description The address of your wallet, which the money is forwarded to. Required if you send neither a token nor `id`. With an API key or a sign-in it has to be your active destination for the network, which is also the default.
+             * @example 0x1111111111111111111111111111111111111111
+             */
             readonly destination?: string;
-            /** @description An id you created yourself, as the SDK does. It already holds network, asset, amount, destination and quote_expiry, so send it without them */
+            /**
+             * @description A payment id you created yourself, for example with the SDK. It already holds `network`, `asset`, `amount`, `destination` and `quote_expiry`, so send it without them.
+             * @example zkpay1qgqszqcpfg6pgs343k6zu7tghlntnr83mmjga6xkcyqlw9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqamuucx
+             */
             readonly id?: string;
             /**
-             * @description `single` is paid once and needs an amount. `per_customer` can be paid many times. Left out, it is `single` with an amount and `per_customer` without one
+             * @description `single` is a one-time payment and needs an amount. `per_customer` is a payment channel, which can be paid many times. The default is `single` with an amount and `per_customer` without one.
              * @example single
              * @enum {string}
              */
             readonly kind?: "single" | "per_customer";
-            /** @description Notes of your own, as text values. Everyone who has the payment id can read them, your customer included, so leave out personal data */
+            /**
+             * @description Notes of your own, as text values: at most 50 entries and 4,096 bytes of JSON. Everyone who has the payment id can read them, including your customer, so leave out personal data.
+             * @example {
+             *       "order": "4411"
+             *     }
+             */
             readonly metadata?: {
                 readonly [key: string]: string;
             };
             /**
-             * @description A network name in lower case, or the CAIP-2 id that payments return. Required without id
+             * @description The network to pay on: a lower-case name, or a CAIP-2 id such as `eip155:84532`. Required without `id`.
              * @example base-sepolia
              */
             readonly network?: string;
             /**
              * Format: date-time
-             * @description When the price stops being valid, in UTC
+             * @description When the price stops being valid, in UTC and whole seconds, at least 60 seconds from now. Leave it out if the price does not expire.
              * @example 2027-01-31T12:00:00Z
              */
             readonly quote_expiry?: string;
             /**
-             * @description An https link to your website (or http://localhost on testnets). Once ready to return, the pay page links back to it
+             * @description Where the checkout page sends the payer after paying: an https link to your website, or `http://localhost` on a testnet. The default is `default_redirect_url` from your settings.
              * @example https://shop.example/thanks
              */
             readonly redirect_url?: string;
-            /** @description Your own label, such as an order number. Only you can see it, and it is kept only for payments that belong to an account */
+            /**
+             * @description Your own label for the payment, such as an order number, at most 128 characters. Only your account can see it. It is not stored if you send no token.
+             * @example order-4411
+             */
             readonly reference_id?: string;
             /**
-             * @description When checkout lets the payer return: `detected` enables Fast Return on seen, `confirmed` waits for network confirmation
-             * @example confirmed
+             * @description When the checkout page lets the payer return to `redirect_url`: once the full amount is `detected` or once it is `confirmed`. The default follows `fast_return_mode` from your settings. For payment channels and without a token it is `confirmed`.
+             * @example detected
              * @enum {string}
              */
             readonly return_on?: "detected" | "confirmed";
             /**
-             * @description For authenticated `per_customer` channel requests with `reference_id`: return an existing matching channel for your active destination instead of creating a new one
-             * @example true
+             * @description Send `true` to get the payment channel you already have for the same `reference_id`, network, asset and destination, or a new one if there is none. It needs a token, a `reference_id` and the kind `per_customer`.
+             * @example false
              */
             readonly reuse_channel?: boolean;
-            /** @description Where the events of this payment go if you send no token. With an API key or a sign-in it is refused, because your account has webhook endpoints instead */
+            /**
+             * @description Only without a token: the https URL that the events of this payment go to. zkpay sends it a test request first, which it has to answer within 5 seconds. An account uses webhook endpoints instead, see `POST /v2/webhook-endpoints`.
+             * @example https://shop.example/webhooks/zkpay
+             */
             readonly webhook_url?: string;
         };
         readonly RenameMerchantRequestDto: {
             /**
-             * @description The name of your business. Wallets show it when they sign a change
+             * @description The name of your business, at most 120 characters. Wallets show it when they sign a change.
              * @example Acme Ltd
              */
             readonly display_name: string;
@@ -1782,224 +2653,406 @@ export type components = {
         readonly ResendEventRequestDto: {
             /**
              * Format: uuid
-             * @description The endpoint to send it to, also one that never got it. Without it, the event goes to every endpoint that it went to before
+             * @description The id of the endpoint to send the event to, which can be one that never got it. Without it, the event goes to every endpoint that it went to before, or to all of yours if there was none.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
              */
             readonly endpoint_id?: string;
         };
         readonly ResentEventDto: {
             /**
-             * @description The ids of the deliveries that started over
+             * @description The ids of the deliveries that started over.
              * @example [
-             *       "evt_01KDSYWEJRNZNVM0JSY01JJQXD:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01"
+             *       "evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01"
              *     ]
              */
             readonly deliveries: readonly string[];
         };
         readonly ResolutionRequestDto: {
             /**
-             * @description What you did, or `null` to take an earlier note back
+             * @description How you closed the payment: `marked_paid` or `ignored`. `null` takes an earlier note back.
+             * @example marked_paid
              * @enum {string|null}
              */
             readonly resolution: "marked_paid" | "ignored" | null;
         };
         readonly RetiredDestinationDto: {
-            /** @description The entry in `GET /v2/destinations/changes` */
-            readonly change_id: string;
-            /** @description Payment channels that still send money to this wallet, because they can be paid many times. Take them down or replace them */
-            readonly channel_payments: components["schemas"]["ChannelPaymentsDto"];
-            /** @example eip155:1:0x52908400098527886E0F7030069857D2E4169EE7 */
-            readonly destination: string;
-            /** @example eip155 */
-            readonly family: string;
-            /** @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b */
-            readonly id: string;
-            /** @example 2026-12-18T14:00:00Z */
-            readonly retired_at: string;
-            /** @example retired */
-            readonly status: string;
-        };
-        readonly RetireDestinationRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
-            readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
-            readonly action_signature?: string;
-        };
-        readonly SessionDto: {
-            /** @example eip155:8453:0x52908400098527886e0f7030069857d2e4169ee7 */
-            readonly account: string;
-            /** @example 2026-12-18T14:05:00Z */
-            readonly expires_at: string;
-            /** @description The account that this wallet works for, or null if it has none yet */
-            readonly merchant: components["schemas"]["SessionMerchantDto"] | null;
-            /** @description Send it as `Authorization: Bearer <token>` */
-            readonly token: string;
-            /** @example Bearer */
-            readonly token_type: string;
-        };
-        readonly SessionMerchantDto: {
-            /** @example Acme Ltd */
-            readonly display_name: string | null;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
-            readonly id: string;
-            /** @example owner */
-            readonly role: string;
-        };
-        readonly SetDestinationRequestDto: {
-            /** @description The nonce from `POST /v2/auth/actions`. The X-Zkpay-Action-Nonce header works too */
-            readonly action_nonce?: string;
-            /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
-            readonly action_signature?: string;
             /**
-             * @description The address of your wallet. One address works on every network of its family
-             * @example 0x52908400098527886E0F7030069857D2E4169EE7
+             * @description The id of this change in `GET /v2/destinations/changes`.
+             * @example 5bfe64eb-6900-42db-ae75-3a121ac00a2b
+             */
+            readonly change_id: string;
+            /** @description Your payment channels that still pay this wallet. A payment id can never change its destination, so replace these wherever you show them. */
+            readonly channel_payments: components["schemas"]["ChannelPaymentsDto"];
+            /**
+             * @description The wallet you retired, as a CAIP-10 account id.
+             * @example eip155:1:0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
             /**
-             * @description The kind of network, such as `eip155` for Ethereum, Base and BNB Chain
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
+            readonly family: string;
+            /**
+             * @description The id of the destination.
+             * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
+             */
+            readonly id: string;
+            /**
+             * @description When you retired the destination, in UTC.
+             * @example 2026-12-29T16:00:00Z
+             */
+            readonly retired_at: string;
+            /**
+             * @description Always `retired`.
+             * @example retired
+             */
+            readonly status: string;
+        };
+        readonly RetireDestinationRequestDto: {
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
+            readonly action_nonce?: string;
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
+            readonly action_signature?: string;
+        };
+        readonly SessionDto: {
+            /**
+             * @description The wallet that signed in, as a CAIP-10 account id.
+             * @example eip155:84532:0x70997970c51812dc3a010c7d01b50e0d17dc79c8
+             */
+            readonly account: string;
+            /**
+             * @description When the token stops working, in UTC.
+             * @example 2026-12-27T20:58:30Z
+             */
+            readonly expires_at: string;
+            /** @description The account that the wallet belongs to. `null` if there is none yet, and then `POST /v2/merchants` creates one. */
+            readonly merchant: components["schemas"]["SessionMerchantDto"] | null;
+            /**
+             * @description The session token. Send it as `Authorization: Bearer <token>`, and only from the site that the wallet signed in to.
+             * @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+             */
+            readonly token: string;
+            /**
+             * @description Always `Bearer`.
+             * @example Bearer
+             */
+            readonly token_type: string;
+        };
+        readonly SessionMerchantDto: {
+            /**
+             * @description The name of the business, or `null` if the account has none.
+             * @example Acme Ltd
+             */
+            readonly display_name: string | null;
+            /**
+             * @description The id of the account.
+             * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
+             */
+            readonly id: string;
+            /**
+             * @description What the wallet may do: `owner` or `staff`.
+             * @example owner
+             */
+            readonly role: string;
+        };
+        readonly SetDestinationRequestDto: {
+            /**
+             * @description The `nonce` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Nonce` header instead.
+             * @example a38caa2e82d26142e6ec0f4bda813be4
+             */
+            readonly action_nonce?: string;
+            /**
+             * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
+             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             */
+            readonly action_signature?: string;
+            /**
+             * @description The address of your wallet. It takes payments on every network of its family.
+             * @example 0x1111111111111111111111111111111111111111
+             */
+            readonly destination: string;
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
              * @example eip155
              */
             readonly family: string;
         };
         readonly SignInInputDto: {
+            /**
+             * @description The address of the wallet that signs in.
+             * @example E1nCh2yEu9rT6ynChtjUwxUuUWJBywec9NhYPAscDq7a
+             */
             readonly address: string;
-            /** @example mainnet */
+            /**
+             * @description The Solana cluster: `mainnet` or `devnet`.
+             * @example mainnet
+             */
             readonly chainId: string;
-            /** @example app.example.com */
+            /**
+             * @description The host of the site that the wallet signs in to.
+             * @example app.zkpay.cc
+             */
             readonly domain: string;
-            /** @example 2026-12-18T14:05:00Z */
+            /**
+             * @description When the nonce was created, in UTC.
+             * @example 2026-12-27T08:58:10Z
+             */
             readonly issuedAt: string;
+            /**
+             * @description The same value as `nonce` in the answer.
+             * @example 4aacebedb258e2151e6e108f2b373e28
+             */
             readonly nonce: string;
-            /** @example Sign in to zkpay. */
+            /**
+             * @description The sentence that the wallet shows.
+             * @example Sign in to zkpay.
+             */
             readonly statement: string;
-            /** @example https://app.example.com */
+            /**
+             * @description The origin of the site that the wallet signs in to.
+             * @example https://app.zkpay.cc
+             */
             readonly uri: string;
-            /** @example 1 */
+            /**
+             * @description The version of the message format. Always `1`.
+             * @example 1
+             */
             readonly version: string;
         };
         readonly SignInNonceDto: {
-            /** @example 2026-12-18T14:05:00Z */
+            /**
+             * @description When the nonce stops working, in UTC.
+             * @example 2026-12-27T09:03:10Z
+             */
             readonly expires_at: string;
-            /** @description Only for solana: what to sign */
+            /** @description Only for `solana`: the fields of the message that the wallet signs. */
             readonly input?: components["schemas"]["SignInInputDto"];
-            /** @description Works once, for 5 minutes */
+            /**
+             * @description The nonce to sign. It works once, within 5 minutes.
+             * @example 4aacebedb258e2151e6e108f2b373e28
+             */
             readonly nonce: string;
-            /** @description Only for sui: the text to sign */
+            /**
+             * @description Only for `sui`: the exact text that the wallet signs.
+             * @example app.zkpay.cc wants you to sign in with your Sui account:
+             *     0xe081e53c95f7abfa69658c9812a93883b2207a81de27cb069669efd6b7f05d7d
+             *
+             *     Sign in to zkpay.
+             *
+             *     URI: https://app.zkpay.cc
+             *     Version: 1
+             *     Chain ID: mainnet
+             *     Nonce: 4aacebedb258e2151e6e108f2b373e28
+             *     Issued At: 2026-12-27T08:58:10Z
+             */
             readonly text?: string;
         };
         readonly StoreCheckDto: {
-            /** @example true */
+            /**
+             * @description `true` if the check passed.
+             * @example true
+             */
             readonly ok: boolean;
         };
         readonly TeamWalletDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the wallet joined the account, in UTC.
+             * @example 2026-12-27T10:00:00Z
+             */
             readonly added_at: string;
-            /** @example 0x52908400098527886E0F7030069857D2E4169EE7 */
+            /**
+             * @description The address of the wallet.
+             * @example 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+             */
             readonly address: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
-            /** @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e */
+            /**
+             * @description The id of the wallet in your team, which `DELETE /v2/merchants/me/wallets/{id}` takes.
+             * @example 5b9f0d26-8e31-47ac-a6f4-1d2c3b4a5968
+             */
             readonly id: string;
-            /** @example staff */
+            /**
+             * @description What the wallet may do: `owner` or `staff`.
+             * @example staff
+             */
             readonly role: string;
             /**
-             * @description The one network that a contract wallet signs in on. Null for any other wallet
+             * @description The one network that a contract wallet can sign in on, as a CAIP-2 id. `null` for any other wallet.
              * @example null
              */
             readonly verified_chain: string | null;
         };
         readonly TeamWalletListDto: {
-            /** @description Oldest first */
+            /** @description The wallets of your account, oldest first, including the owner wallet. */
             readonly data: readonly components["schemas"]["TeamWalletDto"][];
-            /** @description Always null, this list has one page */
+            /**
+             * @description Always `null`, because this list has one page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly TestPingDto: {
-            /** @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the endpoint.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly endpoint_id: string;
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the ping event. Read it with `GET /v2/events/{id}` to see how your server answered.
+             * @example evt_01MAVCJ4DXDBH6JSH15EQVGR3A
+             */
             readonly event_id: string;
             /**
-             * @description Read the event to see what came of it
+             * @description Always `queued`, because the ping is sent after this answer.
              * @example queued
              */
             readonly status: string;
         };
         readonly WalletInviteDto: {
             /**
-             * @description Send this to the person you invite
-             * @example https://app.zkpay.cc/settings/team/accept?invite=mZ0b1kq8TzK5cQ4n2v7X9w
+             * @description The page where the invited wallet accepts. Send this link to the person who owns the wallet.
+             * @example https://app.zkpay.cc/settings/team/accept?invite=w7r4xn_3qpP9-BmTGcaE9A
              */
             readonly accept_url: string;
-            /** @example 0x52908400098527886E0F7030069857D2E4169EE7 */
+            /**
+             * @description The address of the wallet you invited.
+             * @example 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+             */
             readonly address: string;
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the invite stops working, in UTC. That is 24 hours after you created it.
+             * @example 2026-12-28T09:55:00.000Z
+             */
             readonly expires_at: string;
-            /** @example eip155 */
+            /**
+             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
+             * @example eip155
+             */
             readonly family: string;
-            /** @example mZ0b1kq8TzK5cQ4n2v7X9w */
+            /**
+             * @description The id of the invite.
+             * @example w7r4xn_3qpP9-BmTGcaE9A
+             */
             readonly id: string;
-            /** @example staff */
+            /**
+             * @description What the wallet may do once it has joined. Always `staff`.
+             * @example staff
+             */
             readonly role: string;
         };
         readonly WebhookEndpointDto: {
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the endpoint was added, in UTC.
+             * @example 2026-12-27T09:15:00Z
+             */
             readonly created_at: string;
-            /** @example null */
+            /**
+             * @description Always `null`, because zkpay does not disable endpoints.
+             * @example null
+             */
             readonly disabled_at: string | null;
             /**
-             * @description The version of the body that it gets
+             * @description The version of the event body that the endpoint gets.
              * @example 2
              */
             readonly envelope_version: number;
             /**
-             * @description When the failures began. `null` once something got through
+             * @description When deliveries began to fail, in UTC. `null` once one gets through.
              * @example null
              */
             readonly failing_since: string | null;
-            /** @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01 */
+            /**
+             * @description The id of the endpoint.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly id: string;
             /**
-             * @description The new URL, until it has answered a ping. Your events still go to `url`
+             * @description A new URL that has not answered a ping yet. Your events go to `url` until it does. `null` if there is none.
              * @example null
              */
             readonly pending_url: string | null;
             /**
-             * @description `verifying` until its URL has answered a ping, then `active`. `failing` when nothing got through for 24 hours, and `disabled` after 7 days. A `verifying` or `disabled` one gets no events
+             * @description `verifying`: the URL has not answered its first ping and gets no events yet. `active`: it gets your events. `failing`: deliveries failed for 1 hour, or zkpay gave one up after its last attempt. A `failing` endpoint gets each event only once, until a 2xx answer makes it `active` again.
              * @example active
              */
             readonly status: string;
             /**
-             * @description The events that it gets, or `null` for all of them
+             * @description The event types that the endpoint gets, or `null` for all of them.
              * @example [
-             *       "payment.confirmed"
+             *       "payment.confirmed",
+             *       "payment.forwarded"
              *     ]
              */
             readonly types: readonly string[] | null;
-            /** @example 2026-12-18T14:00:00Z */
+            /**
+             * @description When the endpoint last changed, in UTC.
+             * @example 2026-12-27T09:15:00Z
+             */
             readonly updated_at: string;
-            /** @example https://shop.example/webhooks/zkpay */
+            /**
+             * @description The URL that your events go to.
+             * @example https://shop.example/webhooks/zkpay
+             */
             readonly url: string;
         };
         readonly WebhookEndpointListDto: {
-            /** @description Newest first */
+            /** @description Your webhook endpoints, newest first. */
             readonly data: readonly components["schemas"]["WebhookEndpointDto"][];
-            /** @description Always null, this list has one page */
+            /**
+             * @description Always `null`, because this list has one page.
+             * @example null
+             */
             readonly next_cursor: string | null;
         };
         readonly WebhookPingEnvelopeDto: {
+            /**
+             * @description When the event was created, in UTC.
+             * @example 2026-12-27T09:16:00Z
+             */
             readonly created_at: string;
             readonly data: components["schemas"]["WebhookPingEventDataDto"];
-            /** @example evt_01KDSYWEJRNZNVM0JSY01JJQXD */
+            /**
+             * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
+             * @example evt_01MAVCJ4DXDBH6JSH15EQVGR3A
+             */
             readonly id: string;
-            /** @example event */
+            /**
+             * @description Always `event`.
+             * @example event
+             */
             readonly object: string;
-            /** @example webhook.ping */
+            /**
+             * @description Always `webhook.ping`.
+             * @example webhook.ping
+             */
             readonly type: string;
-            /** @example 2 */
+            /**
+             * @description The version of the event body.
+             * @example 2
+             */
             readonly version: number;
         };
         readonly WebhookPingEventDataDto: {
+            /**
+             * @description The id of the endpoint that the ping tests.
+             * @example 9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             */
             readonly endpoint_id: string;
+            /**
+             * @description The id of your account.
+             * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
+             */
             readonly merchant_id: string;
         };
     };
@@ -2028,10 +3081,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["LivenessDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2066,10 +3119,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ReadinessDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2096,7 +3149,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiKeyListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2105,10 +3158,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2139,7 +3192,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["CreatedApiKeyDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2148,10 +3201,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2166,19 +3219,21 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the API key. */
                 readonly id: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody?: never;
         readonly responses: {
+            /** @description The key is revoked. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2187,10 +3242,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2221,7 +3276,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ActionChallengeDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2230,10 +3285,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2246,11 +3301,11 @@ export interface operations {
     readonly AuthController_getNonce: {
         readonly parameters: {
             readonly query?: {
-                /** @description The wallet that signs in. Solana and Sui need it */
+                /** @description The address of the wallet that signs in. Required for `solana` and `sui`. */
                 readonly address?: string;
-                /** @description The kind of wallet: `eip155`, `solana` or `sui`. It is `eip155` when you leave it out */
+                /** @description The network family of the wallet: `eip155`, `solana` or `sui`. The default is `eip155`. */
                 readonly family?: string;
-                /** @description The https address of your site. Send it when the request has no `Origin` header, which only browsers add */
+                /** @description The https address of the site that the wallet signs in to. Send it if the request has no `Origin` header, which browsers add on their own. */
                 readonly origin?: string;
             };
             readonly header?: never;
@@ -2267,10 +3322,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["SignInNonceDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2301,10 +3356,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["SessionDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2323,16 +3378,17 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
+            /** @description The token no longer works. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2345,7 +3401,7 @@ export interface operations {
     readonly DestinationsController_listDestinations: {
         readonly parameters: {
             readonly query?: {
-                /** @description `active` ones take new payments. A `replaced` one does not, because another wallet took over. Payers of a `retired` one are warned */
+                /** @description Only destinations with this status. New payments can go to an `active` one. Another wallet took the place of a `replaced` one, and you retired a `retired` one. */
                 readonly status?: "active" | "replaced" | "retired";
             };
             readonly header?: never;
@@ -2362,7 +3418,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["DestinationListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2371,10 +3427,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2405,7 +3461,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PinnedDestinationDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2414,10 +3470,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2432,6 +3488,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the destination. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -2450,7 +3507,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["RetiredDestinationDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2459,10 +3516,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2489,7 +3546,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["DestinationChangeListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2498,10 +3555,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2514,16 +3571,17 @@ export interface operations {
     readonly EventsController_listEvents: {
         readonly parameters: {
             readonly query?: {
-                /** @description The `next_cursor` of the answer before, to go on after it */
+                /** @description The `next_cursor` of the page before the one you want. */
                 readonly cursor?: string;
-                /** @description Only events that went to this webhook endpoint. Not together with `payment` */
+                /** @description Only events that went to the webhook endpoint with this id. You cannot send it together with `payment`. */
                 readonly endpoint?: string;
-                /** @description How many to send at most */
+                /** @description How many entries to return at most, from 1 to 100. */
                 readonly limit?: number;
-                /** @description `true` for mainnets only, `false` for testnets only. An API key always reads only its own kind */
+                /** @description `true` for mainnets only, `false` for testnets only. An API key only reads its own mode and fails with `forbidden` for the other one. */
                 readonly livemode?: boolean;
-                /** @description Only events of the payment with this id */
+                /** @description Only events of the payment with this id. */
                 readonly payment?: string;
+                /** @description Only events of this type. */
                 readonly type?: "payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping";
             };
             readonly header?: never;
@@ -2540,7 +3598,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["EventListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2549,10 +3607,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2567,6 +3625,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the event, which starts with `evt_`. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -2581,7 +3640,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["EventDetailDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2590,10 +3649,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2608,6 +3667,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the event, which starts with `evt_`. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -2626,7 +3686,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ResentEventDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2635,10 +3695,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2651,12 +3711,13 @@ export interface operations {
     readonly ExportsController_exportPayments: {
         readonly parameters: {
             readonly query?: {
+                /** @description The format of the file. */
                 readonly format?: "csv" | "json";
-                /** @description Only payments created at this time or later. A file covers at most 366 days, and the last ones when you leave this out */
+                /** @description Only payments created at this time or later. It can be at most 366 days before `to`, which is also the default. */
                 readonly from?: string;
-                /** @description `true` for mainnets only, `false` for testnets only. An API key always reads only its own kind */
+                /** @description `true` for mainnets only, `false` for testnets only. An API key only reads its own mode and fails with `forbidden` for the other one. */
                 readonly livemode?: boolean;
-                /** @description Only payments created before this time */
+                /** @description Only payments created before this time. The default is now. */
                 readonly to?: string;
             };
             readonly header?: never;
@@ -2665,7 +3726,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Every payment that was created in this time. Of a payment with many transactions, the file names the newest 20 and adds up all of them. You can ask for ten files a minute. One that takes longer than 15 minutes breaks off, so ask for fewer days at a time when you have millions of rows */
+            /** @description One entry for each payment. It names at most the newest 20 transfers and the newest 20 forwards, but its totals count all of them. You can ask for 10 files a minute. A file that takes longer than 15 minutes breaks off, so ask for fewer days at a time if you have millions of payments. */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2676,7 +3737,7 @@ export interface operations {
                     readonly "text/csv": string;
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2685,10 +3746,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2715,7 +3776,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MerchantSettingsDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2724,10 +3785,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2758,7 +3819,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MerchantSettingsDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2767,10 +3828,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2801,10 +3862,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MerchantDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2831,7 +3892,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MerchantDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2840,10 +3901,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2874,7 +3935,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MerchantDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2883,10 +3944,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2917,7 +3978,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["OnboardingDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2926,10 +3987,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2956,7 +4017,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["TeamWalletListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2965,10 +4026,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -2999,7 +4060,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["CreatedWalletInviteDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3008,10 +4069,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3025,25 +4086,27 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header: {
-                /** @description The `nonce` that `POST /v2/auth/actions` gives you */
+                /** @description The `nonce` from `POST /v2/auth/actions`. */
                 readonly "x-zkpay-action-nonce": string;
-                /** @description The owner wallet's signature of the `text` that `POST /v2/auth/actions` gives you */
+                /** @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. */
                 readonly "x-zkpay-action-signature": string;
             };
             readonly path: {
+                /** @description The id of the wallet, from `GET /v2/merchants/me/wallets`. */
                 readonly id: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody?: never;
         readonly responses: {
+            /** @description The wallet is removed. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3052,10 +4115,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3084,10 +4147,10 @@ export interface operations {
                     };
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3100,26 +4163,29 @@ export interface operations {
     readonly PaymentsController_listPayments: {
         readonly parameters: {
             readonly query?: {
-                /** @description A symbol in any case, which means the asset on every network, or a CAIP-19 id */
+                /** @description Only payments in this asset: a CAIP-19 id, or a symbol, which finds the asset on every network. */
                 readonly asset?: string;
-                /** @description Only payments created at this time or later */
+                /** @description Only payments created at this time or later. */
                 readonly created_from?: string;
-                /** @description Only payments created before this time */
+                /** @description Only payments created before this time. */
                 readonly created_to?: string;
-                /** @description The `next_cursor` of the answer before, to go on after it */
+                /** @description The `next_cursor` of the page before the one you want. */
                 readonly cursor?: string;
-                /** @description Payments that need a decision from you, for one reason or for `any`. One that you gave a resolution is left out */
+                /** @description Only payments that need your attention, for this reason or for `any` of them. Payments you closed by hand are left out. */
                 readonly exception?: "any" | "partial" | "below_minimum" | "forward_failed" | "held" | "late" | "overpaid" | "wrong_asset" | "wrong_network";
+                /** @description Only payments of this `kind`. */
                 readonly kind?: "single" | "per_customer";
-                /** @description How many to send at most */
+                /** @description How many entries to return at most, from 1 to 100. */
                 readonly limit?: number;
-                /** @description `true` for mainnets only, `false` for testnets only. An API key always reads only its own kind */
+                /** @description `true` for mainnets only, `false` for testnets only. An API key only reads its own mode and fails with `forbidden` for the other one. */
                 readonly livemode?: boolean;
-                /** @description A network name in lower case, or a CAIP-2 id */
+                /** @description Only payments on this network: a lower-case name, or a CAIP-2 id such as `eip155:8453`. */
                 readonly network?: string;
-                /** @description Finds a payment by its whole id, digest, short code, deposit address or `reference_id`, or by the hash of a transaction that paid or forwarded it */
+                /** @description Finds a payment by its whole `id`, `digest`, `ref`, `deposit_address` or `reference_id`, or by the hash of a transaction that paid or forwarded it. */
                 readonly q?: string;
+                /** @description Only payments with exactly this `reference_id`. */
                 readonly reference_id?: string;
+                /** @description Only payments with this `status`. */
                 readonly status?: "waiting" | "seen" | "arrivals" | "below_minimum" | "partial" | "paid" | "paid_within_tolerance" | "paid_late" | "overpaid" | "wrong_asset" | "wrong_network" | "held";
             };
             readonly header?: never;
@@ -3136,7 +4202,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentListResponseDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3145,10 +4211,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3162,7 +4228,7 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header?: {
-                /** @description Any text of your own, for example the order number. For 24 hours the same key gives you the same payment, so a request that broke off can be sent again */
+                /** @description Any text of your own, such as an order number: 1 to 255 ASCII characters. For 24 hours, the same key with the same body returns the same payment, so you can send a request again if it broke off. With another body it fails with `idempotency_conflict`. */
                 readonly "Idempotency-Key"?: string;
             };
             readonly path?: never;
@@ -3174,10 +4240,10 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description The payment exists already, and nothing about it changed */
+            /** @description The payment existed already, and nothing about it changed. */
             readonly 200: {
                 headers: {
-                    /** @description `true` when the Idempotency-Key led to the payment */
+                    /** @description `true` if the `Idempotency-Key` led to the payment. */
                     readonly "Idempotent-Replayed"?: string;
                     readonly [name: string]: unknown;
                 };
@@ -3185,7 +4251,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
-            /** @description The payment is new */
+            /** @description The payment is new. */
             readonly 201: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3194,7 +4260,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3203,10 +4269,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3220,10 +4286,11 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header?: {
-                /** @description The ETag of the answer you have. If nothing changed since, you get a 304 without a body */
+                /** @description The `ETag` of the answer you have. If nothing changed since, you get a 304 without a body. */
                 readonly "If-None-Match"?: string;
             };
             readonly path: {
+                /** @description The payment id, which starts with `zkpay1`. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3238,17 +4305,17 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
-            /** @description Nothing changed since the answer with this ETag */
+            /** @description Nothing changed since the answer with this `ETag`. */
             readonly 304: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3263,6 +4330,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The payment id, which starts with `zkpay1`. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3281,7 +4349,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3290,10 +4358,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3322,10 +4390,10 @@ export interface operations {
                     };
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3338,9 +4406,9 @@ export interface operations {
     readonly TransfersController_findTransfers: {
         readonly parameters: {
             readonly query: {
-                /** @description A network name in lower case, or a CAIP-2 id */
+                /** @description The network of the transaction: a lower-case name, or a CAIP-2 id such as `eip155:8453`. */
                 readonly network: string;
-                /** @description The hash of the transaction */
+                /** @description The hash of the transaction. On Solana it is the signature, on Sui the digest. */
                 readonly tx_hash: string;
             };
             readonly header?: never;
@@ -3357,10 +4425,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["FoundTransferListDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3375,6 +4443,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the invite. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3389,10 +4458,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ReceivedWalletInviteDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3407,6 +4476,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the invite. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3425,10 +4495,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["TeamWalletDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3455,7 +4525,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["WebhookEndpointListDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3464,10 +4534,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3498,7 +4568,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["WebhookEndpointDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3507,10 +4577,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3524,25 +4594,27 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header: {
-                /** @description The `nonce` that `POST /v2/auth/actions` gives you */
+                /** @description The `nonce` from `POST /v2/auth/actions`. */
                 readonly "x-zkpay-action-nonce": string;
-                /** @description The owner wallet's signature of the `text` that `POST /v2/auth/actions` gives you */
+                /** @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. */
                 readonly "x-zkpay-action-signature": string;
             };
             readonly path: {
+                /** @description The id of the webhook endpoint. */
                 readonly id: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody?: never;
         readonly responses: {
+            /** @description The endpoint is deleted. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3551,10 +4623,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3569,6 +4641,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the webhook endpoint. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3587,7 +4660,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["WebhookEndpointDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3596,10 +4669,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3614,6 +4687,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
+                /** @description The id of the webhook endpoint. */
                 readonly id: string;
             };
             readonly cookie?: never;
@@ -3628,7 +4702,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["TestPingDto"];
                 };
             };
-            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this */
+            /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3637,10 +4711,10 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
                 };
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3663,17 +4737,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3696,17 +4770,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3729,17 +4803,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3762,17 +4836,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3795,17 +4869,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3828,17 +4902,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3861,17 +4935,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3894,17 +4968,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3927,17 +5001,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3960,17 +5034,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds tells zkpay that you have the event. Otherwise it tries up to 20 times over about 7.6 hours. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
@@ -3993,17 +5067,17 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Webhook acknowledged */
+            /** @description Any 2xx answer within 5 seconds passes the test. */
             readonly 204: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Every error has this body. 429 and 503 also say when to try again */
+            /** @description Every error has this body. On 429 and 503, `Retry-After` says when to try again. */
             readonly default: {
                 headers: {
-                    /** @description Seconds to wait, on 429 and 503 */
+                    /** @description How many seconds to wait before you try again. Only on 429 and 503. */
                     readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
