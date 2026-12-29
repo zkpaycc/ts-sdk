@@ -8,7 +8,6 @@ import { decodePayload, encodePayload } from './payload.js';
 import { CORE_TERM_TAGS, type IdFields, type Term } from './types.js';
 
 const { payload: PAYLOAD, fields: FIELDS } = EXAMPLE;
-/** Any amount of ether on Base, 64 bytes. */
 const BARE = encodePayload(paymentFields('eip155'));
 
 function withTerms(...terms: readonly Term[]): Required<IdFields> {

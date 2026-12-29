@@ -168,7 +168,6 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       return readSweepOutcome(unsigned, events);
     }
 
-    /** A dry run has to promise exactly what the transaction then does. */
     async function sweep(assets: readonly AssetRef[]) {
       const simulation = await simulateSweep(await build(assets), reader);
       const outcome = await send(await build(assets));

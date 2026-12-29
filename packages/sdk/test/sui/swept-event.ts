@@ -16,7 +16,7 @@ const Swept = bcs.struct('Swept', {
 export interface SweptFields {
   readonly packageId?: string;
   readonly deposit?: string;
-  /** Written as the chain does it: the full address without `0x`. */
+  /** As the chain writes it: the full address without `0x`. */
   readonly coinType: string;
   readonly merchant: bigint;
   readonly fee: bigint;

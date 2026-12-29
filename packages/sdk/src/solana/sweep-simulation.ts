@@ -28,10 +28,6 @@ function describeFailure({ err, logs }: SimulationResult): string {
   return lastLine === undefined ? message : `${message} (${lastLine})`;
 }
 
-/**
- * Runs the sweep on the current state without signing or sending it. Throws when the cluster cannot
- * be read.
- */
 export async function simulateSweep(
   unsigned: UnsignedSweep,
   { request }: JsonRpcClient,

@@ -28,13 +28,11 @@ export type { WebhookHeaders } from './webhook/headers.js';
 export type { VerifiedWebhook, WebhookChecks } from './webhook/verify.js';
 
 export interface VerifyWebhookOptions extends WebhookChecks {
-  /** The raw bytes of your wallets, by chain family: `eip155`, `solana` and `sui`. */
+  /** Raw address bytes by chain family: `eip155`, `solana` or `sui`. */
   readonly pinnedDestinations: Readonly<Record<string, Uint8Array | readonly Uint8Array[]>>;
-  /** Replaces the signers this package ships with, for tests or a relay you host. */
+  /** Replaces the built-in signers. For tests, or a zkpay you host yourself. */
   readonly signers?: readonly string[];
-  /** Which of the shipped signers to accept. Defaults to `'production'`. */
   readonly environment?: string;
-  /** The registry that names networks and assets, for local chains. It never adds a signer. */
   readonly snapshot?: Snapshot;
 }
 
@@ -90,10 +88,7 @@ function checkPayment(
   return decoded;
 }
 
-/**
- * Checks that a webhook came from zkpay and is about a payment of yours. It loads no chain adapter, so
- * unlike `verifyWebhook` of `createZkpay` it does not check `deposit_address`.
- */
+/** Does not check `deposit_address`. `verifyWebhook` of `createZkpay` does. */
 export async function verifyWebhook(
   rawBody: string | Uint8Array,
   headers: WebhookHeaders,

@@ -5,28 +5,23 @@ import { SdkConfigError } from './errors.js';
 import { assertOptions } from './options.js';
 
 interface TokenDetails {
-  /** For showing amounts. zkpay itself never converts one. */
   readonly decimals?: number;
   /** `'spl'` or `'token-2022'`, for a Solana token that zkpay does not list. */
   readonly standard?: string;
 }
 
-/** A token by its contract address, mint or coin type, or by its CAIP-19 id. */
+/** By its contract address, mint or coin type, or by its CAIP-19 id. */
 export type CustomAssetInput = TokenDetails &
   ({ readonly address: string } | { readonly caip19: string });
 
-/** A symbol such as `'USDC'`, a CAIP-19 id, or a token that zkpay does not list. */
 export type AssetInput = string | CustomAssetInput;
 
-/** An asset as zkpay lists it. */
 export interface AssetInfo {
-  /** The CAIP-19 id. */
   readonly id: string;
   readonly symbol: string;
   readonly decimals: number;
 }
 
-/** Where an asset is. The registry does not have to list the network. */
 export type AssetNetwork = Pick<Network, 'caip2' | 'name' | 'networkRef'>;
 
 type Token = Pick<AssetRef, 'caip19'> & { readonly raw: Uint8Array };
@@ -93,7 +88,6 @@ function parseStandard(
   );
 }
 
-/** The token under each standard that it can have. None when no such token can exist. */
 function findTokens(
   input: CustomAssetInput,
   network: AssetNetwork,
@@ -170,7 +164,6 @@ function resolveCustomAsset(
   return { ...token, decimals };
 }
 
-/** Finds an asset by its symbol, its CAIP-19 id or its address. An unknown one throws. */
 export function resolveAsset(
   input: AssetInput,
   network: AssetNetwork,
@@ -191,7 +184,6 @@ export function resolveAsset(
   return toListedRef(listed, adapter);
 }
 
-/** Looks a listed asset up, such as for its decimals. */
 export function findAsset(
   input: string,
   network: AssetNetwork,

@@ -39,7 +39,6 @@ function send(response: ServerResponse, reply: Exclude<JsonRpcReply, string>): v
   response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, ...reply }));
 }
 
-/** A real HTTP server, so that tests also cover what `fetch` does with a broken answer. */
 export async function startJsonRpcServer(answer: AnswerCall): Promise<JsonRpcServer> {
   const calls: JsonRpcCall[] = [];
   const server = createServer((request, response) => {

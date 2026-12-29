@@ -30,7 +30,6 @@ export function toPrefixedHex(bytes: Uint8Array): `0x${string}` {
   return `0x${bytesToHex(bytes)}`;
 }
 
-/** Takes hex with or without `0x`. */
 export function hexToBytes(hex: string): Uint8Array {
   const digits = /^(?:0x)?((?:[0-9a-f]{2})*)$/i.exec(hex)?.[1];
   if (digits === undefined) throw new RangeError(`Invalid hex string: "${hex}"`);
@@ -39,7 +38,6 @@ export function hexToBytes(hex: string): Uint8Array {
   );
 }
 
-/** Big-endian without leading zero bytes, so zero is empty. */
 export function encodeMinimalUint(value: bigint): Uint8Array {
   if (value < 0n) throw new RangeError('Unsigned integer must be non-negative');
   if (value === 0n) return new Uint8Array(0);
@@ -68,7 +66,6 @@ export function utf8ToBytes(text: string): Uint8Array {
   return textEncoder.encode(text);
 }
 
-/** `null` when the bytes are not UTF-8. */
 export function bytesToUtf8Strict(bytes: Uint8Array): string | null {
   try {
     return strictTextDecoder.decode(bytes);

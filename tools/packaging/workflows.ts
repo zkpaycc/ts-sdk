@@ -49,7 +49,6 @@ function publishRules({ jobs }: Workflow): readonly Rule[] {
   ];
 }
 
-/** What a stolen or careless workflow could publish to npm depends on these rules. */
 export function findWorkflowProblems(file: string, workflow: Workflow): string[] {
   const rules: readonly Rule[] = [
     [!mentions(workflow, 'NODE_AUTH_TOKEN'), 'NODE_AUTH_TOKEN turns off trusted publishing'],

@@ -69,8 +69,8 @@ describe('the wallet of a sweep', () => {
     ['nothing says who signs', [], 'Pass --key'],
     ['two options say who signs', ['--key', 'env:KEY', '--print-unsigned'], 'either --key or --print-unsigned'],
     ['--sender comes with a key', ['--key', 'env:KEY', '--sender', '0x1'], '--sender works only with'],
-    ['the sender is no address', ['--print-unsigned', '--sender', '0x1'], '--sender is no address'],
-    ['nobody can confirm', ['--key', 'env:KEY'], 'Nobody is at the terminal to confirm'],
+    ['the sender is not an address', ['--print-unsigned', '--sender', '0x1'], '--sender is not an address'],
+    ['nobody can confirm', ['--key', 'env:KEY'], 'There is no terminal to confirm in'],
   ])('is refused when %s', async (_name, options, problem) => {
     const { exitCode, err } = await runCli(['sweep', EVM_ID, ...RPC, ...options]);
     expect(exitCode).toBe(1);

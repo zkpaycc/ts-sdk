@@ -56,7 +56,6 @@ async function readTransaction(
   }
 }
 
-/** The commands of the transaction that published a package. `history` can stand in for the node. */
 export async function readPublishCommands(
   node: SuiGrpcNode,
   history: GraphqlClient | undefined,

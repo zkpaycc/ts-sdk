@@ -4,7 +4,6 @@ import { concatBytes, hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 import { formatEip55Address } from '../evm/address.js';
 import { encodeUint256 } from '../evm/uint256.js';
 
-/** The EIP-712 domain `{ name: 'zkpay-webhook', version: '1' }`. */
 const DOMAIN_SEPARATOR = hashAll(
   hashText('EIP712Domain(string name,string version)'),
   hashText('zkpay-webhook'),
@@ -24,21 +23,16 @@ function hashAll(...parts: readonly Uint8Array[]): Uint8Array {
   return keccak_256(concatBytes(parts));
 }
 
-/** The EIP-712 hash that zkpay signs for a webhook. */
 export function webhookDigest(id: string, timestamp: number, body: Uint8Array): Uint8Array {
   const webhook = hashAll(WEBHOOK_TYPE, hashText(id), encodeUint256(timestamp), keccak_256(body));
   return hashAll(TYPED_DATA_PREFIX, DOMAIN_SEPARATOR, webhook);
 }
 
-/** The address behind an uncompressed public key. */
 export function toSignerAddress(publicKey: Uint8Array): string {
   return formatEip55Address(keccak_256(publicKey.subarray(1)).subarray(12));
 }
 
-/**
- * The address that signed the digest, or `undefined` for a malformed signature. A signature with a
- * high `s` is refused, because anyone can turn a valid one into a second one of that form.
- */
+/** Refuses a high `s`, because anyone can turn a valid signature into a second one with it. */
 export function recoverSigner(digest: Uint8Array, signature: string): string | undefined {
   if (!SIGNATURE_RE.test(signature)) return undefined;
   const bytes = hexToBytes(signature);

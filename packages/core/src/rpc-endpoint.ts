@@ -13,10 +13,7 @@ function parseLikeFetch(url: string): URL | undefined {
   }
 }
 
-/**
- * Refuses a URL that `fetch` cannot request, because the error `fetch` throws repeats the whole URL.
- * A relative URL is accepted only where there is a page to resolve it against.
- */
+/** Refuses what `fetch` cannot request, because the error of `fetch` repeats the whole URL. */
 export function parseRpcEndpoint(url: string): RpcEndpoint {
   const parsed = parseLikeFetch(url);
   const isHttp = parsed?.protocol === 'http:' || parsed?.protocol === 'https:';

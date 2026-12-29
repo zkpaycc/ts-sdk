@@ -1,7 +1,6 @@
 import type { KnownFamilyName } from '../id/families/codes.js';
 import { isValidNearAccountId } from '../id/families/near.js';
 
-/** Whether a text looks like an address of the family. Its checksum is not verified. */
 type AddressShape = (text: string) => boolean;
 
 export const isEvmAddress: AddressShape = (text) => /^0x[0-9a-fA-F]{40}$/.test(text);

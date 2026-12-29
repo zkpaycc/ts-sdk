@@ -17,7 +17,6 @@ export interface DerivedSolanaAddress {
   readonly bump: number;
 }
 
-/** Returns the first address off the curve, trying the bump seeds from 255 down like the runtime. */
 export function findProgramAddressSync(
   seeds: readonly Uint8Array[],
   programId: Uint8Array,
@@ -53,7 +52,6 @@ export function deriveSolanaDepositPda(
   return deriveFromKeys([DEPOSIT_SEED], [destination, digest], programId);
 }
 
-/** The associated token account, where a wallet sends a token by default. */
 export function deriveSolanaAta(
   owner: Uint8Array,
   tokenProgram: Uint8Array,

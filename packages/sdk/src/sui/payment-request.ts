@@ -8,7 +8,6 @@ function toNonce(idDigest: Uint8Array): string {
   return digits.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
-/** A `sui:pay` link has to name an amount. */
 export function toPaymentRequest({ terms, payload }: DecodedId, { address }: Deposit): PaymentRequest {
   if (terms.amount === undefined) return { kind: 'address', address };
   const params = new URLSearchParams({

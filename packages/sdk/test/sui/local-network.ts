@@ -19,14 +19,12 @@ const READY_WITHIN_MS = 45_000;
 const LISTED_WITHIN_MS = 10_000;
 const MOST_ARGUMENTS = 500;
 
-/** Longer than all the limits above together, so that a network that cannot start cleans up. */
 export const START_TIMEOUT_MS = 120_000;
 
 export interface Money {
   readonly to: string;
   readonly coins?: readonly bigint[];
   readonly balance?: bigint;
-  /** SUI when it is left out. */
   readonly coin?: { readonly type: string; readonly supply: string } | undefined;
 }
 
@@ -52,14 +50,12 @@ async function findFreePort(): Promise<number> {
   return port;
 }
 
-/** Every account that genesis makes holds plenty of SUI. */
 async function readFirstKey(directory: string): Promise<Ed25519Keypair> {
   const keystore = await readFile(path.join(directory, 'sui.keystore'), 'utf8');
   const [first = ''] = JSON.parse(keystore) as string[];
   return Ed25519Keypair.fromSecretKey(Buffer.from(first, 'base64').subarray(1));
 }
 
-/** A real Sui node with one validator, on which the zkpay package and its Registry exist. */
 export class SuiNetwork {
   readonly url: string;
   readonly client: SuiGrpcClient;
@@ -96,12 +92,10 @@ export class SuiNetwork {
     return network;
   }
 
-  /** Ends the node and removes its folder. */
   async stop(): Promise<void> {
     await this.resources.disposeAsync();
   }
 
-  /** Signs and sends the transaction, and waits until the node lists what it did. */
   async run(transaction: Transaction, signer = this.bank) {
     const result = await this.client.signAndExecuteTransaction({
       signer,
@@ -153,7 +147,6 @@ export class SuiNetwork {
     await this.run(transaction);
   }
 
-  /** A new account that can pay for gas. */
   async createWallet(): Promise<Ed25519Keypair> {
     const wallet = Ed25519Keypair.generate();
     await this.pay({ to: wallet.toSuiAddress(), coins: [10_000_000_000n] });
@@ -164,7 +157,6 @@ export class SuiNetwork {
     return BigInt((await this.client.getBalance({ owner, coinType })).balance.balance);
   }
 
-  /** The node answers a little earlier than it knows who owns what. */
   private async waitUntilReady(): Promise<void> {
     const deadline = Date.now() + READY_WITHIN_MS;
     while (!(await this.canPay())) {

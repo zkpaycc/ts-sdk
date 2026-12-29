@@ -5,10 +5,7 @@ import type { SuiGrpcReader } from './grpc.js';
 import { readSweepOutcome } from './sweep-outcome.js';
 import type { SuiUnsignedSweepPayload } from './transaction.js';
 
-/**
- * Runs the sweep on the current state without signing or sending it. The sender has to hold enough
- * SUI for the gas. Throws when the node cannot be read.
- */
+/** The sender has to hold enough SUI for the gas. */
 export async function simulateSweep(
   unsigned: UnsignedSweep,
   { call }: Pick<SuiGrpcReader, 'call'>,

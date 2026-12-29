@@ -2,13 +2,12 @@ import type { AssetRef } from './adapter.js';
 import type { FamilyName } from './id/families/codes.js';
 
 export interface SweepOptions {
-  /** Account that signs and pays the network fee. */
   readonly sender: string;
 }
 
 export interface SweepAssetSummary {
   readonly asset: AssetRef;
-  /** What leaves the deposit: `merchant` plus `fee`. */
+  /** `merchant` plus `fee`. */
   readonly amount: bigint;
   readonly merchant: bigint;
   readonly fee: bigint;
@@ -16,7 +15,6 @@ export interface SweepAssetSummary {
 
 export interface UnsignedSweep {
   readonly family: FamilyName;
-  /** Transaction or message of the family. Sweep builders never sign it. */
   readonly payload: unknown;
   readonly summary: {
     readonly deposit: string;
@@ -25,14 +23,6 @@ export interface UnsignedSweep {
   };
 }
 
-/**
- * Why nothing proves that an asset was forwarded:
- * - `payout-deferred`: the destination or the token refused the money.
- * - `destination-below-rent`, `destination-frozen` and `deposit-token-account-frozen`: the reasons
- *   that the Solana program gives for a refusal.
- * - `no-record`: the contract recorded nothing for this asset.
- * - `records-truncated`: the network cut the records off before this asset.
- */
 export type UnconfirmedReason =
   | 'payout-deferred'
   | 'destination-below-rent'
@@ -46,9 +36,8 @@ export interface UnconfirmedAsset {
   readonly reason: UnconfirmedReason;
 }
 
-/** What a sweep moved, taken from what the contract recorded and not from the balances before it. */
 export interface SweepOutcome {
   readonly swept: readonly SweepAssetSummary[];
-  /** The money of these assets can still be in the deposit. */
+  /** A sweep can succeed without moving these. Their money can still be in the deposit. */
   readonly unconfirmed: readonly UnconfirmedAsset[];
 }

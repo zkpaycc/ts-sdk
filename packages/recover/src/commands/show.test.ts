@@ -6,7 +6,6 @@ import { MERCHANT as SOLANA_MERCHANT, makeSolanaId } from '../../../sdk/test/sol
 import { MERCHANT as SUI_MERCHANT, USDC_TYPE, makeSuiId } from '../../../sdk/test/sui/payment.js';
 import { runCli } from '../../test/io.js';
 
-/** The worked example of the specification. */
 const EXAMPLE =
   'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusquua06c';
 const LAST_DATE = 253_402_300_799;
@@ -75,9 +74,9 @@ describe('zkpay-recover show', () => {
 
   it('prints the same as text', async () => {
     const { out } = await runCli(['show', EXAMPLE]);
-    expect(out).toContain('Payment Ref: 7W301-Z651K');
+    expect(out).toContain('Reference:   7W301-Z651K');
     expect(out).toContain('Amount:      100000000');
-    expect(out).toContain('Quote Exp:   2026-01-01T00:00:00.000Z');
+    expect(out).toContain('Expires:     2026-01-01T00:00:00.000Z');
   });
 
   it('proves the contract of an EVM payment without an RPC', async () => {

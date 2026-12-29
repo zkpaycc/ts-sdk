@@ -3,7 +3,7 @@ import { listWebhookSigners, type WebhookSigner } from '@zkpay/registry';
 import { SdkConfigError } from '../errors.js';
 import { formatEip55Address, parseEip55Address } from '../evm/address.js';
 
-/** The addresses whose signatures count, with the capitals of their checksum. */
+/** Addresses with their EIP-55 checksum. */
 export type WebhookSigners = ReadonlySet<string>;
 
 const DEFAULT_ENVIRONMENT = 'production';
@@ -18,13 +18,11 @@ function parseSigner(address: string, option: string): string {
   }
 }
 
-/** Reads a merchant's own list of signers. `option` is what they call it. */
 export function parseSigners(addresses: readonly string[], option: string): WebhookSigners {
   if (addresses.length === 0) throw new SdkConfigError(`${option} is empty`);
   return new Set(addresses.map((address) => parseSigner(address, option)));
 }
 
-/** The signers that this release ships with. Nothing at run time can add another one. */
 export function pinnedSigners(
   environment: string = DEFAULT_ENVIRONMENT,
   listed: readonly WebhookSigner[] = listWebhookSigners(),

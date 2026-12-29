@@ -367,7 +367,7 @@ function verifyChannel(paymentId: string, expectedDestination?: string): Verifie
   if (expectedDestination !== undefined && expectedDestination.trim() !== '') {
     const expectedBytes = adapter.parseAddress(expectedDestination.trim());
     if (!bytesEqual(expectedBytes, decoded.fields.destination)) {
-      throw new Error('Channel destination does not match expected-destination');
+      throw new Error('This payment id does not pay the expected wallet');
     }
   }
   const anchor = anchorFromRegistry(
@@ -377,7 +377,7 @@ function verifyChannel(paymentId: string, expectedDestination?: string): Verifie
     networkCaip2,
   );
   if (!bytesEqual(anchor.anchor, decoded.fields.anchor)) {
-    throw new Error('Channel contract anchor does not match registry');
+    throw new Error('This payment id does not belong to a zkpay contract that is open for payments');
   }
   const caip19 = toCaip19(
     decoded.fields.family,
@@ -608,7 +608,7 @@ export class ZkpayChannelElement extends BaseElement {
     if (this.errorMessage !== undefined) {
       bodyHtml = `<div class="error" role="alert">${escapeHtml(this.errorMessage)}</div>`;
     } else if (channel === undefined) {
-      bodyHtml = `<p class="note">Verifying payment channel locally...</p>`;
+      bodyHtml = `<p class="note">Checking the payment address...</p>`;
     } else {
       const transfers = (this.latestPayment?.transfers ?? []).filter((tx) => tx.status !== 'dropped');
       const hasPending = transfers.some((tx) => tx.status === 'detected');

@@ -4,7 +4,6 @@ import { runRecoverCli } from '../src/run.js';
 
 export interface Person {
   readonly env?: Readonly<Record<string, string>>;
-  /** What the person types at the question. Without it, nobody is at the terminal. */
   readonly answer?: string;
   readonly secret?: string;
 }
@@ -13,13 +12,10 @@ export interface Run {
   readonly exitCode: number;
   readonly out: string;
   readonly err: string;
-  /** The JSON document that `--json` prints. */
   readonly json: unknown;
-  /** What the person was asked. */
   readonly questions: readonly string[];
 }
 
-/** Jumps ahead instead of waiting. */
 export function createJumpingClock(): Clock {
   let time = 0;
   return {
@@ -33,7 +29,6 @@ export function createJumpingClock(): Clock {
 
 const SPEED = 20;
 
-/** For a real network, which needs time to land a transaction. */
 export const FAST_CLOCK: Clock = {
   now: () => Date.now() * SPEED,
   sleep: (ms) => wait(ms / SPEED),
@@ -47,7 +42,6 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** Runs the CLI as its `bin` does. */
 export async function runCli(
   args: readonly string[],
   { env = {}, answer, secret }: Person = {},

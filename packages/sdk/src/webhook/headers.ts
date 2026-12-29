@@ -1,6 +1,5 @@
 import { WebhookVerificationError } from '../errors.js';
 
-/** The `Headers` of any `fetch` implementation, or the plain object of Node and Express. */
 export type WebhookHeaders =
   | { get(name: string): string | null }
   | Readonly<Record<string, string | readonly string[] | undefined>>;

@@ -2,12 +2,10 @@ import type { AdapterSet } from '@zkpay/core';
 import type { Network } from '@zkpay/registry';
 import { SdkConfigError } from './errors.js';
 
-/** A wallet address, or several. New payments pay the first one, and every one counts as yours. */
+/** New payments go to the first one. The others still count as yours. */
 export type Destination = string | readonly string[];
 
-/** The wallets that receive your money. Set one for each kind of chain you accept. */
 export interface Destinations {
-  /** Used on Ethereum, Base, BNB Smart Chain and their testnets. */
   readonly evm?: Destination;
   readonly solana?: Destination;
   readonly sui?: Destination;
@@ -15,7 +13,6 @@ export interface Destinations {
 
 type Wallets = readonly [Uint8Array, ...Uint8Array[]];
 
-/** The raw addresses of the merchant's wallets, by chain family. */
 export type WalletsByFamily = ReadonlyMap<string, Wallets>;
 
 const FAMILY_BY_DESTINATION: Readonly<Record<string, string>> = Object.freeze({
@@ -24,7 +21,6 @@ const FAMILY_BY_DESTINATION: Readonly<Record<string, string>> = Object.freeze({
   sui: 'sui',
 });
 
-/** The key that a merchant sets in `destinations` for a chain family. */
 export function destinationKey(family: string): string {
   const entry = Object.entries(FAMILY_BY_DESTINATION).find(([, name]) => name === family);
   return entry?.[0] ?? family;
@@ -49,7 +45,6 @@ function parseWallets(
   return [parseAddress(first), ...others.map(parseAddress)];
 }
 
-/** Parses every address once, so that a bad one fails at startup and not at the first payment. */
 export function parseDestinations(
   destinations: Destinations,
   adapters: AdapterSet,
@@ -73,7 +68,6 @@ export function parseDestinations(
   return byFamily;
 }
 
-/** The wallet that new payments on this network pay. */
 export function walletOn(wallets: WalletsByFamily, { family, name }: Network): Uint8Array {
   const [first] = wallets.get(family) ?? [];
   if (first === undefined) {

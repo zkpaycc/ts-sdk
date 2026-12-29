@@ -4,7 +4,6 @@ import { networkOfPayment } from '../network.js';
 import type { Report } from '../output.js';
 import { decodePayment, formatDestination, openPayment, requireFamilyOptions, verifyPayment } from '../payment.js';
 
-/** On EVM the contract proves itself without an RPC, because its address is the same everywhere. */
 export async function address(args: CommandArgs): Promise<Report> {
   const id = decodePayment(args.id);
   const family = familyOf(id);

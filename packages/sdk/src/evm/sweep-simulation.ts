@@ -14,7 +14,6 @@ const REVERT_CODE = 3;
 const ADDRESS_LENGTH = 20;
 
 export interface EvmSimulationOptions {
-  /** Gas limit of the dry run. Without it, the node gives as much as it allows. */
   readonly gas?: bigint;
 }
 
@@ -36,12 +35,11 @@ function isRevert(err: unknown): err is RpcError {
   );
 }
 
-/** The factory answers with the address of the deposit. An address without code answers nothing. */
+/** A call to an address without code succeeds and returns nothing. */
 function isFactoryAnswer(returnData: Uint8Array, deposit: Uint8Array): boolean {
   return bytesEqual(returnData.subarray(-ADDRESS_LENGTH), deposit);
 }
 
-/** The state before and after the sweep shows what moved, for contracts and tokens of any kind. */
 async function simulateMoves(
   unsigned: UnsignedSweep,
   reader: Eip155Reader,
@@ -86,11 +84,7 @@ function noFactory(factory: string): SweepSimulation {
   return { ok: false, error: `There is no zkpay factory at ${factory} on this chain` };
 }
 
-/**
- * Runs the sweep on the current state without sending it. On a chain without Multicall3 the outcome
- * is `null`: the sweep does not revert, but a destination that refuses the money would not show.
- * Throws when the chain cannot be read.
- */
+/** `outcome` is `null` without Multicall3: a destination that refuses the money does not show. */
 export async function simulateSweep(
   unsigned: UnsignedSweep,
   reader: Eip155Reader,

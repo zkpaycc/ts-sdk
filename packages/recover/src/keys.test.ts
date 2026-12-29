@@ -19,7 +19,7 @@ const SOLANA_WALLET = makeSolanaWallet();
 describe('parseKeySource', () => {
   it.each([
     ['prompt', { kind: 'prompt' }],
-    ['file:/home/me/key.json', { kind: 'file', path: '/home/me/key.json' }],
+    ['file:/keys/me.json', { kind: 'file', path: '/keys/me.json' }],
     ['env:SWEEPER_KEY', { kind: 'env', name: 'SWEEPER_KEY' }],
   ])('reads %s', (text, source) => {
     expect(parseKeySource(text)).toEqual(source);

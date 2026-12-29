@@ -22,7 +22,6 @@ import {
 } from '../json-rpc-server.js';
 import { writeAccount } from './litesvm-accounts.js';
 
-/** Those of devnet, so that the registry knows them. */
 export const GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 export const PROGRAM_ID = '4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41';
 export const PROGRAM_DATA_ID = formatSolanaAddress(new Uint8Array(32).fill(0x98));
@@ -74,15 +73,11 @@ function errorOf(result: unknown): unknown {
   return { InstructionError: [Number(index), reason] };
 }
 
-/** A cluster in memory with the zkpay program on it. It answers JSON-RPC over HTTP like a node. */
 export class SolanaCluster {
   readonly svm = new LiteSVM();
   blockHeight = 1_000;
-  /** Runs after the node checked a transaction and before the transaction lands. */
   beforeLanding: (() => void) | undefined;
-  /** Answers in place of the node. `undefined` leaves the call to it. */
   intercept: ((call: JsonRpcCall) => JsonRpcReply | undefined) | undefined;
-  /** What the node keeps of the log lines of a landed transaction. */
   keepLogs: (logs: readonly string[]) => readonly string[] | null = (logs) => logs;
   private server!: JsonRpcServer;
 
@@ -101,7 +96,6 @@ export class SolanaCluster {
     return this.server.calls;
   }
 
-  /** The transactions that a client sent, as it sent them. */
   get sent(): readonly unknown[] {
     return this.calls
       .filter(({ method }) => method === 'sendTransaction')

@@ -45,7 +45,6 @@ function parseAddress(text: string): Uint8Array {
   return bytes;
 }
 
-/** An adapter for a family that `@zkpay/core` has never heard of. */
 export const exampleAdapter: ExampleAdapter = {
   family: 'example',
   code: EXAMPLE_CODE,

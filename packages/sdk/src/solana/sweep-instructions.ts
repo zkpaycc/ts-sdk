@@ -26,9 +26,7 @@ export interface SolanaHookExtraAccount {
 }
 
 export interface TokenSweepOptions {
-  /** A token account of the deposit to sweep in place of the associated one. */
   readonly tokenAccount?: string;
-  /** What the transfer hook of a Token-2022 mint needs to pay the merchant and the fee. */
   readonly hookExtras?: readonly SolanaHookExtraAccount[];
 }
 
@@ -44,7 +42,6 @@ export function toAddress(bytes: Uint8Array): Address {
   return address(formatSolanaAddress(bytes));
 }
 
-/** The program never passes one of these accounts on as a signer. */
 function toHookAccounts(extras: readonly SolanaHookExtraAccount[]): readonly AccountMeta[] {
   const writable = new Map<string, boolean>();
   for (const extra of extras) {

@@ -7,7 +7,6 @@ import { DEFAULT_LAUNCH_ADAPTERS } from './chains.js';
 import type { Payment } from './index.js';
 import { findMismatch } from './payment-check.js';
 
-/** Rendered by the backend itself. */
 const PAYMENTS = JSON.parse(
   readFileSync(new URL('../test/api/payments.json', import.meta.url), 'utf8'),
 ) as readonly Payment[];

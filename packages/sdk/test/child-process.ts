@@ -2,10 +2,7 @@ import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { once } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
 
-/**
- * The pipe closes however we end. vitest kills the process of a test whose hook ran out of time, so
- * nobody stops its node, and the node would run for ever.
- */
+/** vitest can kill a test before it stops its node, but the pipe closes in any case. */
 const RUN_UNTIL_THE_PIPE_CLOSES = 'trap "" INT TERM HUP; "$@" & exec >/dev/null; cat; kill -9 $!';
 
 export type NodeProcess = ChildProcessByStdio<Writable, Readable, null>;

@@ -396,7 +396,6 @@ describe('a sweep on a cluster', () => {
       ]);
     });
 
-    /** One extra account: the PDA of the seed and the token account that gets the transfer. */
     function encodeHookAccountList(seed: string): Uint8Array {
       const EXECUTE = [0x69, 0x25, 0x65, 0xc5, 0x4b, 0xfb, 0x66, 0x1a];
       const PDA_OF_THE_HOOK = 1;

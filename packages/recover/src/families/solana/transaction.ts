@@ -40,7 +40,6 @@ async function readLifetime(request: Request): Promise<SolanaTransactionLifetime
   return { ...value, lastValidBlockHeight: BigInt(value.lastValidBlockHeight) };
 }
 
-/** The transaction without its signature. It stays valid for about a minute. */
 export async function exportSweep(sweep: UnsignedSweep, request: Request): Promise<string> {
   const lifetime = await readLifetime(request);
   return getBase64EncodedWireTransaction(compileTransaction(toTransactionMessage(sweep, lifetime)));

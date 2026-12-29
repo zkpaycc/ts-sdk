@@ -37,7 +37,6 @@ function findLooseFlags(tsconfig: string): string[] {
   ];
 }
 
-/** The strict flags that are off, by tsconfig file. */
 export function checkTsconfigs(rootDir: string): ReadonlyMap<string, readonly string[]> {
   const files = globSync('**/tsconfig*.json', {
     cwd: rootDir,

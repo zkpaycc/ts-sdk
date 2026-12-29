@@ -14,10 +14,8 @@ import type { DecodedId, IdFields } from './types.js';
 const PREFIX = 'zkpay';
 const SEPARATOR = '1';
 const MIN_LENGTH = 52;
-/** No payment id has more characters. */
 export const MAX_ID_TEXT_LENGTH = 832;
 
-/** Writes a payment id, `zkpay1...`, from its fields or its payload. */
 export function encodeId(input: IdFields | Uint8Array): string {
   const payload = input instanceof Uint8Array ? decodePayload(input).payload : encodePayload(input);
   const words = bytesToWords(payload);
@@ -69,10 +67,6 @@ function checkChecksum(words: readonly number[]): void {
   throw new IdError('ID_TEXT_CHECKSUM', 'The checksum is wrong: a character was changed', 'T5');
 }
 
-/**
- * Reads a payment id, `zkpay1...`. Throws `IdError` when it is damaged or not written the way
- * `encodeId` writes it. An id in capitals is the same id.
- */
 export function decodeId(text: string): DecodedId {
   checkLength(text);
   checkCase(text);

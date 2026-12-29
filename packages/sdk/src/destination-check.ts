@@ -5,7 +5,6 @@ import { walletOn } from './destinations.js';
 import type { Merchant } from './merchant.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
 
-/** Asks the chain whether a wallet can take the network's own coin. */
 export async function checkDestination(
   { chains, wallets, readers }: Merchant,
   networkInput: NetworkInput,

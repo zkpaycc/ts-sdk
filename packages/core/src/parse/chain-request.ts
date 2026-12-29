@@ -18,7 +18,6 @@ interface LinkBody {
 
 type PayeeReader = (body: LinkBody) => Payee | undefined;
 
-/** `undefined` when the parameter is missing, repeated or no address. */
 function addressParameter(
   query: URLSearchParams,
   name: string,
@@ -28,7 +27,7 @@ function addressParameter(
   return address !== undefined && others.length === 0 && isAddress(address) ? address : undefined;
 }
 
-/** ERC-681: `[pay-]<address>[@<chain id>]`, then `/<function>` to call a contract. */
+/** ERC-681 */
 function readEvmPayee({ path, query }: LinkBody): Payee | undefined {
   const link = /^(?:pay-)?(?<target>[^@/]+)(?:@(?<chainId>[1-9]\d*))?(?:\/(?<call>.*))?$/.exec(path);
   const { target = '', chainId, call } = link?.groups ?? {};
@@ -43,7 +42,6 @@ function readEvmPayee({ path, query }: LinkBody): Payee | undefined {
   };
 }
 
-/** `pay?receiver=<address>`, or only an address. */
 function readSuiPayee({ path, query }: LinkBody): Payee | undefined {
   const namesAnother = ['receiver', 'recipient', 'address'].some((name) => query.has(name));
   if (isSuiAddress(path) && !namesAnother) return { family: 'sui', address: path };
@@ -51,7 +49,6 @@ function readSuiPayee({ path, query }: LinkBody): Payee | undefined {
   return path === 'pay' && address !== undefined ? { family: 'sui', address } : undefined;
 }
 
-/** `//transfer/<address>` */
 function readTonPayee({ path }: LinkBody): Payee | undefined {
   const address = path.replace(/^\/\/transfer\//, '');
   return address !== path && isTonFriendlyAddress(address) ? { family: 'tvm', address } : undefined;
@@ -70,7 +67,6 @@ const PAYEE_READERS: ReadonlyMap<string, PayeeReader> = new Map([
   ['near', pathPayee('near', isValidNearAccountId)],
 ]);
 
-/** Reads who a payment link of another wallet pays. `undefined` unless exactly one payee is named. */
 export function readChainRequest(text: string): ChainRequest | undefined {
   const link = /^(?<scheme>[a-z]+):(?<path>[^?#]*)(?:\?(?<query>[^#]*))?/i.exec(text);
   const { scheme = '', path = '', query = '' } = link?.groups ?? {};

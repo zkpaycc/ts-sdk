@@ -9,7 +9,6 @@ export interface RpcClientOptions {
 
 type ReadAnswer<T> = (answer: HttpAnswer) => T;
 
-/** Every endpoint has to name this network before its first answer counts. */
 export interface NetworkCheck {
   readonly expected: string;
   readonly request: unknown;
@@ -17,14 +16,10 @@ export interface NetworkCheck {
 }
 
 export interface HttpClient {
-  /**
-   * Posts JSON to each endpoint in turn and returns the first answer that `readAnswer` accepts.
-   * When every endpoint fails, throws the error of the last one.
-   */
   postJson<T>(body: unknown, readAnswer: ReadAnswer<T>): Promise<T>;
 }
 
-/** An EIP-1193 provider has the same shape, so viem takes this as a `custom` transport. */
+/** Has the shape of an EIP-1193 provider, so viem takes it as a `custom` transport. */
 export interface JsonRpcClient {
   readonly request: (call: {
     readonly method: string;

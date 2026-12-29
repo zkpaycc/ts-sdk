@@ -38,7 +38,6 @@ const PAYMENTS: Readonly<
   },
 };
 
-/** The fields of a payment in the network's own coin, with any amount. */
 export function paymentFields(
   family: KnownFamilyName,
   fields: Partial<IdFields> = {},

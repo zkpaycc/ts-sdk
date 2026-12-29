@@ -94,7 +94,6 @@ export class Anvil {
     return result;
   }
 
-  /** Anvil signs for its own accounts and answers when the transaction is mined. */
   async transact({ from = FUNDED_ACCOUNT, value = 0n, ...rest }: TransactionRequest): Promise<Receipt> {
     const receipt = await this.request<Receipt>('eth_sendTransactionSync', [
       { from, gas: numberToHex(GAS_LIMIT), value: numberToHex(value), ...rest },

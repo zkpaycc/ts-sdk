@@ -2,7 +2,6 @@ import type { FamilyName } from '../id/families/codes.js';
 import { assert, check, errorOf, verifyAnchor } from './check.js';
 import type { AdapterConformanceFixture, ConformanceCheck } from './fixture.js';
 
-/** Fails whatever it is asked, like a node that nobody can reach. */
 function createFailingReader(): unknown {
   return new Proxy({}, { get: () => () => Promise.reject(new Error('The node is down')) });
 }

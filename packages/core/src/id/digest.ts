@@ -5,25 +5,18 @@ import { NONCE_BYTES } from './payload.js';
 const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CROCKFORD_SET = new Set(CROCKFORD_ALPHABET.split(''));
 
-/** The Keccak-256 hash of a payload, 32 bytes. The deposit address comes from it. */
 export function digest(payload: Uint8Array): Uint8Array {
   return keccak_256(payload);
 }
 
-/** The digest as 64 lowercase hex characters, without `0x`. */
 export function digestHex(payload: Uint8Array): string {
   return bytesToHex(digest(payload));
 }
 
-/**
- * The short name of a payment for people, `XXXXX-XXXXX`: the first 50 bits of its digest in
- * Crockford base32. It cannot be turned back into the payment id.
- */
 export function paymentRef(digestBytes: Uint8Array): string {
   if (digestBytes.length < 7) {
     throw new RangeError(`Expected 32-byte digest (got ${String(digestBytes.length)} bytes)`);
   }
-  // Combine bytes 0..6 (56 bits) and extract the top 50 bits as ten 5-bit big-endian symbols.
   let top56 = 0n;
   for (let i = 0; i < 7; i += 1) {
     top56 = (top56 << 8n) | BigInt(digestBytes[i] ?? 0);
@@ -39,10 +32,6 @@ export function paymentRef(digestBytes: Uint8Array): string {
   return `${chars.slice(0, 5)}-${chars.slice(5, 10)}`;
 }
 
-/**
- * Reads a payment ref that somebody typed and returns it as `XXXXX-XXXXX`. It takes small letters,
- * `I` and `L` for `1`, `O` for `0`, and any spaces or hyphens. Throws `RangeError` for anything else.
- */
 export function parsePaymentRef(text: string): string {
   const stripped = text.replace(/[ \t\r\n-]+/g, '').toUpperCase();
   if (stripped.length !== 10) {
@@ -59,10 +48,6 @@ export function parsePaymentRef(text: string): string {
   return `${normalized.slice(0, 5)}-${normalized.slice(5, 10)}`;
 }
 
-/**
- * Splits an address into groups of four characters and picks one from the middle for people to
- * compare, always the same one for the same address. A NEAR account name stays whole, with index -1.
- */
 export function markedGroup(addressText: string): { groups: string[]; index: number } {
   if (addressText.length === 0) {
     return { groups: [], index: -1 };
@@ -93,7 +78,6 @@ export function markedGroup(addressText: string): { groups: string[]; index: num
   return { groups, index };
 }
 
-/** 16 random bytes for the nonce of a new payment id. */
 export function randomNonce(): Uint8Array {
   const bytes = new Uint8Array(NONCE_BYTES);
   globalThis.crypto.getRandomValues(bytes);

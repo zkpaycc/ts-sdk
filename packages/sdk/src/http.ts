@@ -10,7 +10,6 @@ export interface HttpAnswer {
   readonly origin: string;
   readonly status: number;
   readonly headers: Headers;
-  /** `undefined` when the body is not JSON. */
   readonly body: unknown;
 }
 

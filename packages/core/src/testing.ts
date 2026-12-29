@@ -18,7 +18,6 @@ export interface ConformanceSuiteRunner {
   it(name: string, fn: () => Promise<void>): void;
 }
 
-/** What every `FamilyAdapter` has to do, each as one check that throws when it fails. */
 export function buildAdapterConformanceChecks<
   F extends FamilyName,
   R = FamilyReader<F>,
@@ -32,7 +31,6 @@ export function buildAdapterConformanceChecks<
   ];
 }
 
-/** Adds every check as a test, such as `defineAdapterConformanceSuite({ it }, fixture)` in Vitest. */
 export function defineAdapterConformanceSuite<
   F extends FamilyName,
   R = FamilyReader<F>,

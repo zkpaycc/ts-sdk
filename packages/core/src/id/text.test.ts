@@ -5,7 +5,6 @@ import { bech32mChecksum, bytesToWords, wordsToText } from './bech32m.js';
 import { MAX_ID_TEXT_LENGTH, decodeId, encodeId } from './text.js';
 
 const { fields: FIELDS, payload: PAYLOAD, id: ID } = EXAMPLE;
-/** The worked example of the spec with the checksum of bech32 instead of bech32m. */
 const BECH32_ID =
   'zkpay1qgqszq3pq522rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs3gyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3r8e6ds09klfqfz4xrslsnexhkyspzjpntz0u6mkmdcy0f37r948hrd2tmgpfzvpqgp04uyqqxprf2kusqfqdrl6';
 const KELVIN_SIGN = '\u212A';

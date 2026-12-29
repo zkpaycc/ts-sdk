@@ -6,9 +6,11 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
-const README = readFileSync(path.join(ROOT_DIR, 'packages/sdk/README.md'), 'utf8');
 
-/** What the samples take from the shop around them. */
+function readReadme(folder: string): string {
+  return readFileSync(path.join(ROOT_DIR, folder, 'README.md'), 'utf8');
+}
+
 const SHOP = `
 declare const savedPaymentIds: ReadonlySet<string>;
 declare function shipOnce(paymentId: string): Promise<void>;
@@ -19,8 +21,8 @@ declare const app: { post(path: string, parser: unknown, handler: ExpressHandler
 declare const express: { raw(options: { readonly type: string }): unknown };
 `;
 
-function findProblems(source: string): readonly string[] {
-  const file = path.join(ROOT_DIR, 'packages/sdk/readme-samples.ts');
+function findProblems(source: string, packageFolder: string): readonly string[] {
+  const file = path.join(ROOT_DIR, packageFolder, 'readme-samples.ts');
   const options: ts.CompilerOptions = {
     strict: true,
     exactOptionalPropertyTypes: true,
@@ -43,17 +45,28 @@ function findProblems(source: string): readonly string[] {
     .map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, '\n'));
 }
 
-describe('the README of @zkpay/sdk', () => {
-  const samples = [...README.matchAll(/^```ts\n(.*?)^```$/gms)].map(([, code]) => code);
-
-  it('has samples that compile together in a strict project', () => {
-    expect(samples.length).toBeGreaterThan(5);
-    expect(findProblems([SHOP, ...samples].join('\n'))).toEqual([]);
+describe('the samples of a README', () => {
+  it.each([
+    { folder: '.', compiledIn: 'packages/sdk' },
+    { folder: 'packages/sdk', compiledIn: 'packages/sdk' },
+    { folder: 'packages/checkout', compiledIn: 'packages/checkout' },
+    { folder: 'packages/core', compiledIn: 'packages/core' },
+    { folder: 'packages/registry', compiledIn: 'packages/registry' },
+  ])('compile together in a strict project in $folder', ({ folder, compiledIn }) => {
+    const samples = [...readReadme(folder).matchAll(/^```ts\n(.*?)^```$/gms)].map(
+      ([, code]) => code,
+    );
+    expect(samples).not.toHaveLength(0);
+    expect(findProblems([SHOP, ...samples].join('\n'), compiledIn)).toEqual([]);
   });
+});
 
+describe('the README of @zkpay/sdk', () => {
   it('lists every network with its destination, its assets and their decimals', () => {
     const registry = createRegistryClient(getSnapshot());
-    const rows = [...README.matchAll(/^\| `([^`]+)` \| `(evm|solana|sui)` \| (.+) \|$/gm)];
+    const rows = [
+      ...readReadme('packages/sdk').matchAll(/^\| `([^`]+)` \| `(evm|solana|sui)` \| (.+) \|$/gm),
+    ];
     const listed = rows.map(([, network = '', destination, assets]) => ({
       caip2: resolveNetwork(registry, network).caip2,
       family: destination === 'evm' ? 'eip155' : destination,

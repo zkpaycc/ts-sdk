@@ -17,35 +17,27 @@ import {
 import { signTestEvent, type SignedTestWebhook } from './sign.js';
 
 export interface CreateWebhookFixturesOptions {
-  /** Your EVM wallet, as in `destinations.evm`. */
   readonly destination?: string;
-  /** Unix seconds. Defaults to now. */
+  /** Unix seconds. */
   readonly timestamp?: number;
-  /** Signs with this key instead of the one of `TEST_WEBHOOK_SIGNER`. */
   readonly privateKeyHex?: string;
 }
 
-/** Signed events about one payment of 100 USDC on Base Sepolia. */
 export interface WebhookFixtureSuite {
-  /** `isMyPayment` has to return `true` for this one. */
   readonly paymentId: string;
   readonly pinnedDestination: Uint8Array;
   readonly timestamp: number;
-  /** The same event twice. Ship once. */
   readonly replay: readonly [SignedTestWebhook, SignedTestWebhook];
-  /** Two events that can arrive the wrong way round. The higher `sequence` is the newer state. */
   readonly outOfOrderSequence: {
     readonly newer: SignedTestWebhook;
     readonly older: SignedTestWebhook;
   };
-  /** 40 of the 100 USDC arrived. */
   readonly underpaid: SignedTestWebhook;
   readonly twoTransfersInOneTx: SignedTestWebhook;
   readonly wrongAsset: SignedTestWebhook;
   readonly wrongNetwork: SignedTestWebhook;
-  /** About a payment to someone else's wallet, which `verifyWebhook` refuses. */
   readonly foreignDestination: SignedTestWebhook;
-  /** About a payment through a contract that is not zkpay's, which `createZkpay` refuses. */
+  /** Through a contract that is not zkpay's. Only `verifyWebhook` of `createZkpay` notices. */
   readonly foreignAnchor: SignedTestWebhook;
 }
 
@@ -62,7 +54,6 @@ async function createScene(destination: string, time: string): Promise<Scene> {
   return { payment: toPaidPayment(id, deposit.address, time), time };
 }
 
-/** The same payment through another contract. Only that contract knows its address. */
 function useForeignContract({ payment, time }: Scene): Scene {
   const id = encodeId({ ...decodeId(payment.id).fields, anchor: FOREIGN_CONTRACT });
   return { payment: toPaidPayment(id, payment.deposit_address, time), time };

@@ -15,7 +15,7 @@ function sumOf(coins: readonly SuiCoinObject[]): bigint {
   return coins.reduce((sum, { balance }) => sum + balance, 0n);
 }
 
-/** Largest first. The contract leaves a batch alone that is worth at most one unit. */
+/** The contract leaves a batch alone that is worth at most one unit. */
 function toBatches(coins: readonly SuiCoinObject[]): readonly (readonly SuiCoinObject[])[] {
   const batches: (readonly SuiCoinObject[])[] = [];
   let rest = coins;
@@ -31,7 +31,6 @@ function amountIn(form: string, { balances }: Holding): bigint {
   return balances.find((balance) => balance.form === form)?.amount ?? 0n;
 }
 
-/** One transaction for each coin type and each batch of coin objects that fits into one. */
 export function createSweeper(
   { id, anchor, deposit }: VerifiedPayment,
   reader: SuiGrpcReader,

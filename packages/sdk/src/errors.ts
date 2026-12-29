@@ -1,6 +1,6 @@
 import { ZkpayError } from '@zkpay/core';
 
-/** The codes that `ZkpayApiError.code` has today. The API can add others. */
+/** The API can add others. */
 export const API_ERROR_CODES = Object.freeze({
   invalidRequest: 'invalid_request',
   invalidId: 'invalid_id',
@@ -82,7 +82,6 @@ export class DestinationRefusedError extends ZkpayError {
   }
 }
 
-/** No usable answer came back: no connection, a timeout, an HTTP error or an unreadable body. */
 export class TransportError extends ZkpayError {
   override readonly name = 'TransportError';
   /**
@@ -97,12 +96,9 @@ export class TransportError extends ZkpayError {
   }
 }
 
-/** A node answered that it does not do what it was asked. */
 export class RpcError extends ZkpayError {
   override readonly name = 'RpcError';
-  /** The code of the JSON-RPC error, or the gRPC status on Sui. */
   readonly rpcCode: number | undefined;
-  /** For a failed call of an EVM contract, what the contract returned. */
   readonly data: unknown;
 
   constructor(
@@ -115,7 +111,6 @@ export class RpcError extends ZkpayError {
   }
 }
 
-/** A balance could not be read, so nothing is known about the money. */
 export class BalanceUnreadableError extends ZkpayError {
   override readonly name = 'BalanceUnreadableError';
   constructor(assetId: string) {
@@ -123,7 +118,6 @@ export class BalanceUnreadableError extends ZkpayError {
   }
 }
 
-/** An RPC endpoint serves another network than the one it was set for. */
 export class WrongNetworkError extends ZkpayError {
   override readonly name = 'WrongNetworkError';
   readonly expected: string;

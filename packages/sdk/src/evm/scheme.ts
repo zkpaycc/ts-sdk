@@ -31,7 +31,6 @@ const implementationBytes = computeCreate2Address(
   hexToBytes(EIP155_1_SCHEME.implementationInitcodeHash),
 );
 
-/** The addresses come from the initcode hashes, so they are the same on every EVM chain. */
 export function schemeConstants(): Eip155SchemeConstants {
   return {
     scheme: 1,

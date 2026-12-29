@@ -17,7 +17,6 @@ export function isSuiGraphqlUrl(url: string): boolean {
   return /\/graphql\/?$/.test(new URL(url).pathname);
 }
 
-/** Leaves out the GraphQL URLs of Sui, because a gRPC one serves every command. */
 export function suggestRpcs(network: string): readonly string[] {
   const urls = getPublicRpcs(network).filter((url) => !isSuiGraphqlUrl(url));
   return urls.length === 0

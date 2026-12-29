@@ -1,6 +1,18 @@
 # `@zkpay/registry`
 
-The networks, assets, zkpay contracts and webhook signers that zkpay knows, as one frozen snapshot of the data in [`zkpaycc/spec`](https://github.com/zkpaycc/spec). [`@zkpay/sdk`](../sdk/README.md) reads it, so a merchant rarely needs this package. It has no dependencies and makes no network call.
+Lists the networks, assets, contracts and webhook signers that zkpay knows. It is one frozen snapshot of the data in [`zkpaycc/spec`](https://github.com/zkpaycc/spec), has no dependencies and makes no network call.
+
+To take payments, use [`@zkpay/sdk`](https://github.com/zkpaycc/ts-sdk/tree/main/packages/sdk), which reads this package for you.
+
+## Install
+
+```sh
+npm install @zkpay/registry
+```
+
+It needs Node.js 26 or newer.
+
+## Look something up
 
 ```ts
 import { getAsset, getSchemeDeployment, isOpen, listNetworks } from '@zkpay/registry';
@@ -10,11 +22,13 @@ getAsset('eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e')?.decim
 getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 ```
 
+## Exports
+
 | Export | What it is |
 | --- | --- |
 | `getNetwork`, `getNetworkByRef`, `getAsset`, `getSchemeDeployment` | One entry, or `undefined` when there is none |
 | `listNetworks`, `listWebhookSigners` | All entries, or those that match a filter |
-| `isOpen`, `isServed`, `isDeployed` | What the status of a contract means: it takes new payments, zkpay forwards its payments, it exists |
+| `isOpen`, `isServed`, `isDeployed` | What the status of a contract means: it takes new payments, its payments are still forwarded automatically, it exists |
 | `getSnapshot` | All data at once, frozen |
 | `createRegistryClient(snapshot)` | The same lookups over other data, such as a snapshot with your local chain |
 | `NETWORKS`, `SUI_NETWORK_REF_MAP` | CAIP-2 ids as constants, and by Sui chain identifier |
@@ -22,7 +36,7 @@ getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 | `@zkpay/registry/public-rpcs` | `getPublicRpcs(caip2)`: public nodes that need no key |
 | `@zkpay/registry/snapshot.json` | The data as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) |
 
-A deployment with the status `planned` has no contract yet. Its `anchor`, `deployTx`, `deployBlock` and `treasury` can be placeholders that start with `TBD-`. The hash does not cover the public nodes, so that a dead one can be replaced.
+A deployment with the status `planned` has no contract yet. Its `anchor`, `deployTx`, `deployBlock` and `treasury` can be placeholders that start with `TBD-`. The hash doesn't cover the public nodes, so that a dead one can be replaced.
 
 ## Pin the data
 
@@ -33,3 +47,12 @@ Contract addresses come from this package, so an application can check in CI tha
 3. After the install, run `pnpm exec zkpay-registry verify --expect registry.sha256`.
 
 It prints the installed version, spec release and hash. It fails unless the data that the lookups read, `snapshot.json` and `SNAPSHOT_SHA256` all match the file.
+
+## Docs
+
+- [Amounts and networks](https://docs.zkpay.cc/amounts)
+- [The data and its rules](https://github.com/zkpaycc/spec/tree/main/registry)
+
+## License
+
+Apache-2.0.

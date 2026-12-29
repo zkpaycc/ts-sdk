@@ -13,7 +13,6 @@ interface Section {
 
 const NOTHING: Section = { data: {}, lines: [] };
 
-/** A token that nobody listed shows only in the transactions, so that it does not stay unseen. */
 async function readActivity({ connection, deposit }: OpenPayment): Promise<Section> {
   if (connection.listSignatures === undefined) return NOTHING;
   try {

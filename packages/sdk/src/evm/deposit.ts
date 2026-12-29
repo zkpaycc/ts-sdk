@@ -23,7 +23,6 @@ export interface DepositParts {
   readonly digest: Uint8Array;
 }
 
-/** The deposit is a small proxy whose code names the implementation and the destination. */
 export function computeDepositAddress({
   factory,
   implementation,
@@ -44,7 +43,7 @@ export function deriveDeposit(id: DecodedId, anchor: VerifiedAnchor): Deposit {
   assertVerifiedAnchorForId(id, anchor, 'eip155');
   const implementation = anchor.constants['implementationBytes'];
   if (!(implementation instanceof Uint8Array) || implementation.length !== 20) {
-    throw new UnsupportedAnchorError('The anchor names no implementation', 'anchor-mismatch');
+    throw new UnsupportedAnchorError('The anchor does not name an implementation', 'anchor-mismatch');
   }
   const raw = computeDepositAddress({
     factory: anchor.anchor,

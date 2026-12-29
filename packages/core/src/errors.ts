@@ -32,7 +32,6 @@ export type AnchorFailure =
   | 'not-immutable'
   | 'not-deployed';
 
-/** The base of every error that a `@zkpay/*` package throws. `code` never changes for the same cause. */
 export class ZkpayError extends Error {
   override readonly name: string = 'ZkpayError';
   readonly code: string;
@@ -43,11 +42,9 @@ export class ZkpayError extends Error {
   }
 }
 
-/** A text or a payload is not a valid payment id. */
 export class IdError extends ZkpayError {
   override readonly name = 'IdError';
   declare readonly code: IdErrorCode;
-  /** The rule of the id specification that it breaks. */
   readonly rule?: string;
 
   constructor(code: IdErrorCode, message: string, rule?: string) {
@@ -56,7 +53,6 @@ export class IdError extends ZkpayError {
   }
 }
 
-/** No adapter is there for a chain family. */
 export class UnsupportedFamilyError extends ZkpayError {
   override readonly name = 'UnsupportedFamilyError';
   declare readonly code: 'UNSUPPORTED_FAMILY';
@@ -68,7 +64,6 @@ export class UnsupportedFamilyError extends ZkpayError {
   }
 }
 
-/** The adapter does not know this version of the zkpay contract. */
 export class UnsupportedSchemeError extends ZkpayError {
   override readonly name = 'UnsupportedSchemeError';
   declare readonly code: 'UNSUPPORTED_SCHEME';
@@ -82,7 +77,6 @@ export class UnsupportedSchemeError extends ZkpayError {
   }
 }
 
-/** The contract is not the zkpay one, or it cannot be used for this payment. */
 export class UnsupportedAnchorError extends ZkpayError {
   override readonly name = 'UnsupportedAnchorError';
   declare readonly code: 'UNSUPPORTED_ANCHOR';
@@ -94,7 +88,6 @@ export class UnsupportedAnchorError extends ZkpayError {
   }
 }
 
-/** An address is malformed, has a wrong checksum or is the zero address. */
 export class AddressError extends ZkpayError {
   override readonly name = 'AddressError';
   declare readonly code: AddressErrorCode;

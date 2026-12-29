@@ -9,7 +9,6 @@ const signatureOf = (header = ''): string => header.split(',')[2] ?? '';
 const GOLDEN_DIGEST = webhookDigest(GOLDEN_ID, GOLDEN.nowSeconds, utf8ToBytes(GOLDEN.rawBody));
 const GOLDEN_SIGNATURE = signatureOf(GOLDEN.headers['webhook-signature']);
 
-/** The second signature that anyone can make out of a valid one. */
 function mirror(signature: string): string {
   const s = BigInt(`0x${signature.slice(66, 130)}`);
   const v = signature.endsWith('1b') ? '1c' : '1b';

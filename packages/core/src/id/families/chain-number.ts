@@ -4,7 +4,6 @@ import { fieldRule, type FamilyRules } from './rules.js';
 /** 2^256 has 78 digits. */
 const CHAIN_NUMBER = /^[1-9][0-9]{0,77}$/;
 
-/** The network rules of the families that number their chains. */
 export function chainNumberRules(
   family: 'eip155' | 'tron',
 ): Pick<FamilyRules, 'networkRef' | 'toCaip2' | 'fromCaip2'> {

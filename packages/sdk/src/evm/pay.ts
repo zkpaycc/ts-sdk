@@ -48,7 +48,7 @@ export interface PlanEvmPaymentParams {
   readonly anchor: VerifiedAnchor;
   readonly amount: bigint;
   readonly atomicSupport?: EvmAtomicCapability;
-  /** Existing balance sitting on the deposit contract for this asset; when > 0 for native coin, payNative would leave it stranded. */
+  /** With native coin already in the deposit, `payNative` alone would leave it there. */
   readonly priorDepositBalance?: bigint;
 }
 

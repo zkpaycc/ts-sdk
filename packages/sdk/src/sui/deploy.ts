@@ -8,10 +8,6 @@ function startTransaction(sender: string): Transaction {
   return transaction;
 }
 
-/**
- * Builds the transaction that publishes the `sui/1` package and gives up the right to upgrade it.
- * {@link buildCreateRegistryTx} comes after it.
- */
 export function buildImmutablePublishTx(sender: string): Transaction {
   const { modulesBase64, dependencies } = SUI_1_SCHEME;
   const transaction = startTransaction(sender);
@@ -23,11 +19,7 @@ export function buildImmutablePublishTx(sender: string): Transaction {
   return transaction;
 }
 
-/**
- * Builds the transaction that creates the shared `Registry` of a published `sui/1` package, with the
- * treasury of the scheme. It is a transaction of its own, because only a package that is already on
- * chain can be called.
- */
+/** Needs its own transaction, because the package has to be on chain already. */
 export function buildCreateRegistryTx(sender: string, packageId: string): Transaction {
   const { registryModule, treasury } = SUI_1_SCHEME;
   const transaction = startTransaction(sender);

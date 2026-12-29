@@ -1,4 +1,3 @@
-/** The libraries of the chains. They are large, so only their users install them. */
 const CHAIN_LIBRARIES = [
   '@mysten/sui',
   '@solana-program/system',

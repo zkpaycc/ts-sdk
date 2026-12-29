@@ -11,7 +11,7 @@ import { dryRun, findGasLimit } from './gas.js';
 import { parseKey } from './key.js';
 import { signCall, type EvmNode } from './transaction.js';
 
-/** The factory lets everybody sweep, so the dry run does not need to know who does it. */
+/** Everybody may sweep, so the dry run can name any sender. */
 export const ANY_SENDER = '0x0000000000000000000000000000000000000001';
 
 function toBalances(holdings: readonly Holding[]): Readonly<Record<string, bigint>> {

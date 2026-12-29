@@ -1,6 +1,5 @@
 import { SdkConfigError } from './errors.js';
 
-/** The names of every option of `T`. The compiler refuses a list that misses one. */
 export type OptionNames<T> = Readonly<Record<keyof T, true>>;
 
 export function assertKnownOptions<T extends object>(
@@ -17,10 +16,7 @@ export function assertKnownOptions<T extends object>(
   }
 }
 
-/**
- * Refuses a misspelled option, and one that is there but `undefined`. An environment variable that
- * is not set must not silently mean the same as an option that was left out.
- */
+/** Refuses `undefined` too, because an environment variable that is not set is a mistake. */
 export function assertOptions<T extends object>(
   owner: string,
   options: T,

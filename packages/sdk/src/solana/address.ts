@@ -5,7 +5,6 @@ import { base58 } from '@scure/base';
 const ADDRESS_LENGTH = 32;
 const MAX_TEXT_LENGTH = 44;
 
-/** Accepts every public key, also the all-zero one of the System Program. */
 export function decodeSolanaPubkeyRaw(text: string): Uint8Array {
   if (text.length === 0 || text.length > MAX_TEXT_LENGTH) {
     throw new AddressError('ADDRESS_SHAPE', `Invalid Solana base58 pubkey length: "${text}"`);
@@ -28,7 +27,6 @@ function decodeBase58(text: string): Uint8Array {
   }
 }
 
-/** Refuses the all-zero address, which is the System Program and nobody's wallet. */
 export function parseSolanaAddress(text: string): Uint8Array {
   const bytes = decodeSolanaPubkeyRaw(text);
   if (isAllZero(bytes)) {

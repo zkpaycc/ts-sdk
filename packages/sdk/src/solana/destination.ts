@@ -9,7 +9,6 @@ import { SYSTEM_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './pr
 
 const { executable, tokenAccount, programOwned } = DESTINATION_REFUSAL_CODES.solana;
 
-/** A wallet that never held SOL has no account yet, and that is fine. */
 function findRefusal(account: SolanaAccountInfo | null): string | undefined {
   if (account === null) return undefined;
   if (account.executable) return executable;

@@ -23,7 +23,7 @@ async function askAt({ stdin, stderr }: TerminalProcess, question: string): Prom
   }
 }
 
-/** In raw mode the terminal shows nothing of what is typed, and hands over Ctrl-C as a character. */
+/** In raw mode, nothing that is typed shows and Ctrl-C arrives as a character. */
 async function askSecretAt({ stdin, stderr }: TerminalProcess, question: string): Promise<string> {
   stdin.setRawMode(true);
   stdin.setEncoding('utf8');

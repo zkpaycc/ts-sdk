@@ -32,9 +32,8 @@ export interface EvmUnsignedSweepPayload {
 }
 
 export interface EvmSweepOptions extends SweepOptions {
-  /** Reads the balances for the summary. */
   readonly reader?: Eip155Reader;
-  /** Balances the caller already read, by CAIP-19 id. `reader` is then not asked. */
+  /** By CAIP-19 id. `reader` is then not asked. */
   readonly balances?: Readonly<Record<string, bigint>>;
 }
 
@@ -42,10 +41,7 @@ function normalizeSender(sender: string): Address {
   return formatEip55Address(parseEip55Address(sender));
 }
 
-/**
- * Builds the transaction that sweeps these assets out of the deposit of one payment. The amounts in
- * the summary are what the balances promise. Only `readSweepOutcome` says what a sent sweep moved.
- */
+/** Only `readSweepOutcome` says what a sent sweep moved. The summary is an estimate. */
 export async function buildSweep(
   id: DecodedId,
   anchor: VerifiedAnchor,
@@ -80,10 +76,6 @@ export async function buildSweep(
   };
 }
 
-/**
- * Builds the one transaction that deploys the factory on a chain without it. The factory gets the
- * same address everywhere, because Nick's proxy deploys it.
- */
 export function buildDeployFactoryTx(sender: string): EvmUnsignedSweepPayload {
   const { nickProxy, saltFactory } = schemeConstants();
   return {

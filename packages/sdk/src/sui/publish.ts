@@ -8,16 +8,12 @@ export type TransactionCommand =
       readonly kind: 'move-call';
       /** `<package>::<module>::<function>` with the full 32-byte package address. */
       readonly target: string;
-      /** Per argument, the index of the command that returned it. `undefined` for any other argument. */
+      /** Per argument, the index of the command that returned it. */
       readonly argumentCommands: readonly (number | undefined)[];
     }
   | { readonly kind: 'other' };
 
-/**
- * A package is immutable when the transaction that published it has exactly two commands: `Publish`,
- * and `0x2::package::make_immutable` on the `UpgradeCap` that `Publish` returned. Any other
- * transaction is no proof. Throws when the commands could not be read.
- */
+/** Proven only when `Publish` and `make_immutable` on its `UpgradeCap` are the only commands. */
 export function isImmutablePublish(commands: readonly TransactionCommand[] | undefined): boolean {
   if (commands === undefined) {
     throw new Error('The transaction that published the package could not be read');

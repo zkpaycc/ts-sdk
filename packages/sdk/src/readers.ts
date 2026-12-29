@@ -6,16 +6,13 @@ import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { parseByNetwork, type ByNetwork } from './by-network.js';
 import { SdkConfigError } from './errors.js';
 
-/** One RPC URL, several to try in order, or a reader from one of the chain adapters. */
 export type RpcSource = string | readonly string[] | FamilyReaderMap[keyof FamilyReaderMap];
 
 type Reader = Exclude<RpcSource, string | readonly string[]>;
 type ParsedSource = { readonly urls: readonly string[] } | { readonly reader: Reader };
 
 export interface ChainReaders {
-  /** Whether the merchant set an RPC for the network. */
   isConfigured(network: Network): boolean;
-  /** The merchant's RPC, or else a public one. `undefined` when there is none. */
   readerOn(network: Network, adapter: AnyFamilyAdapter): unknown;
 }
 
@@ -46,7 +43,6 @@ function toReaderOptions({ networkRef, finality }: Network): ReaderOptions {
   };
 }
 
-/** Readers count what the network can no longer drop, and refuse an RPC of another network. */
 export function createChainReaders(
   rpcs: ByNetwork<RpcSource> | undefined,
   registry: RegistryClient,

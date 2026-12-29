@@ -9,11 +9,7 @@ export { parseRpcEndpoint, type RpcEndpoint } from './rpc-endpoint.js';
 
 const verifiedAnchors = new WeakSet<object>();
 
-/**
- * Marks an anchor as verified. Only for code that has verified it: the family adapters and the
- * registry lookup of `@zkpay/sdk`, which ESLint enforces. The result is a frozen copy, so nobody
- * changes the bytes later. This stops mistakes, not an attacker.
- */
+/** Checks nothing itself. Call it only for an anchor that you verified. */
 export function issueVerifiedAnchor(fields: VerifiedAnchorFields): VerifiedAnchor {
   const frozenConstants = Object.freeze({ ...fields.constants });
   const anchorObj: VerifiedAnchorFields = Object.freeze({
@@ -28,15 +24,10 @@ export function issueVerifiedAnchor(fields: VerifiedAnchorFields): VerifiedAncho
   return anchorObj as VerifiedAnchor;
 }
 
-/** Whether `issueVerifiedAnchor` made this object. */
 export function isVerifiedAnchor(value: unknown): value is VerifiedAnchor {
   return typeof value === 'object' && value !== null && verifiedAnchors.has(value);
 }
 
-/**
- * Every adapter calls this before it derives a deposit address. Throws `UnsupportedAnchorError`
- * unless the anchor was verified for this payment id: same family, scheme, network and contract.
- */
 export function assertVerifiedAnchorForId(
   id: DecodedId,
   anchor: VerifiedAnchor,
@@ -74,7 +65,6 @@ export function assertVerifiedAnchorForId(
   }
 }
 
-/** Whether a payment id can hold these bytes as its asset. A family core does not know accepts any. */
 export function isValidAssetTerm(familyCode: number, asset: Uint8Array): boolean {
   if (asset.length > MAX_PAYLOAD_BYTES) return false;
   const rules = familyRules(familyCode);

@@ -2,7 +2,6 @@ import { bytesEqual, hexToBytes, isAllZero } from '@zkpay/core/bytes';
 import { SUI_ADDRESS_LENGTH } from './address.js';
 
 const MAGIC = hexToBytes('a11ceb0b');
-/** The magic bytes and the version. */
 const HEADER_LENGTH = 8;
 const MODULE_HANDLES = 0x01;
 const ADDRESS_IDENTIFIERS = 0x08;
@@ -62,7 +61,7 @@ function requireTable(tables: ReadonlyMap<number, Table>, kind: number): Table {
   return table;
 }
 
-/** The module names itself by a handle, and the handle names its address and its name by index. */
+/** A handle names the module by the indexes of its address and its name. */
 function findOwnAddress(module: Uint8Array): number {
   const tables = readTables(module);
   const endOfTables = Math.max(...[...tables.values()].map(({ end }) => end));
@@ -77,10 +76,7 @@ function findOwnAddress(module: Uint8Array): number {
   return start + handles.readUleb128() * SUI_ADDRESS_LENGTH;
 }
 
-/**
- * Gives a compiled module the address that publishing gave its package, and changes nothing else.
- * Other zeros in the module stay, like the `@0x0` that the contract compares with.
- */
+/** Leaves other zeros alone, like the `@0x0` that the contract compares with. */
 export function patchMoveModuleSelfAddress(
   compiledModule: Uint8Array,
   packageId: Uint8Array,

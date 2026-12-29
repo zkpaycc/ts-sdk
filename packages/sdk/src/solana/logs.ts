@@ -98,7 +98,6 @@ function decodeDeferred(fields: readonly Uint8Array[]): DecodedPayoutDeferredLog
   };
 }
 
-/** `null` for every line that is no record of a sweep. */
 export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
   if (!line.startsWith(RECORD_PREFIX)) return null;
   const [tag, ...fields] = decodeFields(line);
@@ -110,7 +109,6 @@ export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
   return null;
 }
 
-/** The runtime writes a line when a program starts and ends, which tells who wrote the lines between. */
 function linesWrittenBy(programId: string, logs: readonly string[]): readonly string[] {
   const running: string[] = [];
   return logs.filter((line) => {
@@ -121,10 +119,7 @@ function linesWrittenBy(programId: string, logs: readonly string[]): readonly st
   });
 }
 
-/**
- * Reads the records of the sweeps from the log lines of a transaction. With a program id, only the
- * records which that program wrote count: every program can write the same bytes.
- */
+/** Without `programId`, it also counts records that any other program may have forged. */
 export function parseSolanaLogLines(
   logs: readonly string[],
   programId?: string,

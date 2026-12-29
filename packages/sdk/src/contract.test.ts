@@ -11,7 +11,6 @@ const {
 
 const USDC: CreatePaymentParams = { network: 'base-sepolia', asset: 'USDC', amount: '12500000' };
 
-/** Runs against a zkpay API that somebody started, with one key of each kind. */
 describe.skipIf(baseUrl === '')('a running zkpay API', () => {
   let snapshot: Snapshot;
 

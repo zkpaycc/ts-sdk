@@ -40,7 +40,6 @@ describe('payments', () => {
     return createZkpay({ destinations, apiKey: 'zk_test_1', baseUrl: api.url, ...options });
   }
 
-  /** What a client that talks to nobody would register. */
   async function mint(params = USDC): Promise<Payment> {
     const { id, deposit } = await zkpay.createPaymentId(params);
     return renderPayment(id, deposit.address);
@@ -232,7 +231,6 @@ describe('payments', () => {
     });
   });
 
-  /** The API answers with a payment in which one thing is not what the id says. */
   const TAMPERED: readonly [string, Partial<Payment>][] = [
     ['digest', { digest: '00'.repeat(32) }],
     ['ref', { ref: 'AAAAA-BBBBB' }],

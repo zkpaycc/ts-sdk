@@ -17,10 +17,6 @@ function readChecksums(suite: string): ReadonlyMap<string, string> {
   );
 }
 
-/**
- * Reads a suite of the spec's test vectors, by file name. Every file has to match the SHA256SUMS
- * of the suite, so that nobody changes a vector to make a test pass.
- */
 export function readVectorSuite(name: string, copy = PINNED_COPY): ReadonlyMap<string, unknown> {
   const suite = path.join(copy, name);
   const checksums = readChecksums(suite);

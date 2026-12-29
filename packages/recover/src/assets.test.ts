@@ -75,7 +75,7 @@ describe('--asset', () => {
   ])('refuses %s', async (_name, source, text) => {
     await expect(selectAssets(source, [text])).rejects.toMatchObject({
       exitCode: 1,
-      message: expect.stringMatching(/^Option --asset names no asset on /) as string,
+      message: expect.stringMatching(/^--asset does not match any asset on /) as string,
     });
   });
 

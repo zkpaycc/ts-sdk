@@ -3,19 +3,15 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 import type { WebhookEvent } from '../webhook/event.js';
 import { toSignerAddress, webhookDigest } from '../webhook/signature.js';
 
-/**
- * The address of the key that signs test events. Set it as `webhookSigners` in tests only, because
- * everyone knows the key.
- */
+/** Everyone knows the key of this address, so accept it in tests only. */
 export const TEST_WEBHOOK_SIGNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TEST_KEY = 'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 const FIRST_RECOVERY_ID = 27;
 
 export interface SignTestEventOptions {
-  /** Signs with this key instead of the one of `TEST_WEBHOOK_SIGNER`. */
   readonly privateKeyHex?: string;
-  /** Unix seconds. Defaults to now. */
+  /** Unix seconds. */
   readonly timestamp?: number;
   /** Private keys that sign the event too, as zkpay does while it changes its key. */
   readonly extraSigners?: readonly string[];
@@ -41,7 +37,6 @@ async function signDigest(digest: Uint8Array, privateKeyHex: string): Promise<st
   return `eip712v1,${toAddress(privateKeyHex)},${signature}`;
 }
 
-/** Signs an event the way zkpay does, so that a test can send it to your webhook handler. */
 export async function signTestEvent(
   event: WebhookEvent,
   options: SignTestEventOptions = {},

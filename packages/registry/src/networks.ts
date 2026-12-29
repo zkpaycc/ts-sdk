@@ -1,4 +1,3 @@
-/** The CAIP-2 ids of the networks zkpay starts with. Every function takes any other id as well. */
 export const NETWORKS = Object.freeze({
   ETHEREUM: 'eip155:1',
   BASE: 'eip155:8453',

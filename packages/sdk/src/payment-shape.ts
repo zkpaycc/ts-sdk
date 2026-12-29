@@ -92,7 +92,6 @@ const PAYMENT: Shape<PayerPayment> = {
   sequence: isCount,
 };
 
-/** Throws unless the answer has every field of a payment, with the type that the API document says. */
 export function asPayment(answer: unknown): PayerPayment {
   if (!isRecord(answer) || !isText(answer['id'])) {
     throw new TransportError('The zkpay API answered without a payment');

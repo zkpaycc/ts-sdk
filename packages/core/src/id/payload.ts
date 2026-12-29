@@ -130,7 +130,6 @@ function interpret(fields: IdFields): Interpretation {
   };
 }
 
-/** Writes the bytes of a payment id. Throws `IdError` when a field breaks a rule of the spec. */
 export function encodePayload(fields: IdFields): Uint8Array {
   checkFamily(fields.family);
   checkScheme(fields.scheme);
@@ -144,10 +143,6 @@ export function encodePayload(fields: IdFields): Uint8Array {
   return payload;
 }
 
-/**
- * Reads the bytes of a payment id. Throws `IdError` when they break a rule of the spec, and never
- * repairs them: every payment has exactly one payload.
- */
 export function decodePayload(payload: Uint8Array): DecodedId {
   checkSize(payload);
   const fields = readPayload(payload);

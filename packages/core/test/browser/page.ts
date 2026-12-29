@@ -4,7 +4,6 @@ import type { FormatVectors } from '../vectors/format-vectors.js';
 
 interface TestPage {
   readonly core: typeof core;
-  /** Runs every check, and returns how many passed and what is wrong with the others. */
   runFormatChecks(vectors: FormatVectors): { passed: number; failures: readonly string[] };
 }
 

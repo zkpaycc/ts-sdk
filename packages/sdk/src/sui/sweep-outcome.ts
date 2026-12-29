@@ -16,16 +16,11 @@ const Swept = bcs.struct('Swept', {
   feeAmount: bcs.u64(),
 });
 
-/** An event as the client of `@mysten/sui` returns it with `include: { events: true }`. */
 export interface SuiEventRecord {
   readonly eventType: string;
   readonly bcs: Uint8Array;
 }
 
-/**
- * Reads from the events of an executed sweep what it forwarded. The contract writes one event for the
- * coin objects and one for the address balance, and none for a part that held nothing.
- */
 export function readSweepOutcome(
   unsigned: UnsignedSweep,
   events: readonly SuiEventRecord[],

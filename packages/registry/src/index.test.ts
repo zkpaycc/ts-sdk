@@ -68,7 +68,6 @@ describe('the CAIP ids of @zkpay/core', () => {
     },
   );
 
-  // A Solana CAIP-2 id holds only the first half of the genesis hash.
   const readable = networks.filter(({ family }) => family !== 'solana');
   it.each(readable.map(({ caip2, networkRef }) => [caip2, networkRef] as const))(
     'reads the bytes of %s back',

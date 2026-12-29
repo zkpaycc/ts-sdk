@@ -1,7 +1,6 @@
 import type { SolanaReader, SuiReader } from '@zkpay/core';
 import type { SuiObjectMetadata } from '../../src/sui/index.js';
 
-/** The chain reads that a vector recorded. The keys are the methods of the reader. */
 export interface ChainRead {
   readonly getGenesisHash?: string;
   readonly getAccountInfo?: Recorded<{
@@ -30,7 +29,6 @@ function notRecorded(call: string): Promise<never> {
   return Promise.reject(new Error(`The vectors hold no answer to ${call}`));
 }
 
-/** Every method that the vectors do not answer fails. */
 function replay<R extends object>(answers: Partial<R>): R {
   return new Proxy(answers, {
     get: (target, method): unknown =>

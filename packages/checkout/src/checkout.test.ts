@@ -483,7 +483,7 @@ describe('custom elements', () => {
     bad.setAttribute('expected-destination', OTHER_EVM_DEST);
     bad.connectedCallback();
     await vi.waitFor(() => {
-      expect(bad.shadow.html).toContain('Channel destination does not match expected-destination');
+      expect(bad.shadow.html).toContain('This payment id does not pay the expected wallet');
     });
     expect(bad.events.some((e) => e.type === 'zkpay-error')).toBe(true);
     bad.disconnectedCallback();

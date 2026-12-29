@@ -8,7 +8,6 @@ import { build } from 'esbuild';
 
 const CLI = path.resolve(import.meta.dirname, '..', 'packages', 'recover', 'dist', 'cli.js');
 
-/** Puts `zkpay-recover` and Node into one executable file, which runs without an install. */
 async function buildExecutable(output: string): Promise<void> {
   if (!existsSync(CLI)) throw new Error(`${CLI} is missing. Run pnpm build first.`);
   const workDir = mkdtempSync(path.join(tmpdir(), 'zkpay-recover-'));

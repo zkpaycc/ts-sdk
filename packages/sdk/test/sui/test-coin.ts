@@ -3,10 +3,8 @@ import { schemeConstants } from '../../src/sui/index.js';
 import compiled from './coin/test_coin.json' with { type: 'json' };
 import type { SuiNetwork } from './local-network.js';
 
-/** A coin whose issuer can freeze addresses and pause it, as the issuers of stablecoins do. */
 export class TestCoin {
   readonly type: string;
-  /** The coin object with all that exists of it. */
   readonly supply: string;
   private readonly network: SuiNetwork;
   private readonly cap: string;

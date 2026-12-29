@@ -81,7 +81,6 @@ function notOpenError(chains: Chains, network: Network): UnsupportedAnchorError 
   );
 }
 
-/** The contract for a new payment: the newest one that is open and that the adapter knows. */
 export function anchorForNewPayment(
   chains: Chains,
   network: Network,
@@ -94,7 +93,7 @@ export function anchorForNewPayment(
   throw notOpenError(chains, network);
 }
 
-/** The contract that the registry lists for a payment that exists already. The payment keeps it for good, whatever becomes of the contract. */
+/** A payment keeps its contract for good, whatever becomes of that contract. */
 export function anchorOfPayment(
   chains: Chains,
   network: Network,
@@ -106,7 +105,6 @@ export function anchorOfPayment(
   return isDeployed(deployment) ? toAnchor(adapter, network, scheme, deployment) : undefined;
 }
 
-/** The anchor of a contract that the registry lists as open for new payments. */
 export function anchorFromRegistry(
   snapshot: Snapshot,
   family: string,

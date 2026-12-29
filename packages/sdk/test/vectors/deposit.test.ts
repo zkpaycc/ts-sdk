@@ -26,7 +26,6 @@ interface DepositVectors {
 interface Scheme {
   readonly adapter: AnyFamilyAdapter;
   readonly replay: (chainRead: ChainRead) => unknown;
-  /** The names that the adapter gives to the recorded extras. */
   readonly extras: Readonly<Record<string, string>>;
 }
 

@@ -13,7 +13,6 @@ export function toUnixSeconds(expiry: Date | number): number {
   return seconds;
 }
 
-/** Nobody can pay a price that is no longer valid, so this is a mistake in the caller's code. */
 export function assertNotPast(expiry: Date | number | undefined): void {
   if (expiry !== undefined && toUnixSeconds(expiry) <= Date.now() / 1000) {
     throw new SdkConfigError('quoteExpiry is in the past');

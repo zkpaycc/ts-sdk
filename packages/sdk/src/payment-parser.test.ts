@@ -10,7 +10,6 @@ import {
   type PayerPayment,
 } from './index.js';
 
-/** Rendered by the backend itself. */
 const PAYMENTS = JSON.parse(
   readFileSync(new URL('../test/api/payments.json', import.meta.url), 'utf8'),
 ) as readonly [PayerPayment, ...PayerPayment[]];

@@ -2,7 +2,6 @@ import type { components } from './types.gen.js';
 
 type Schemas = components['schemas'];
 
-/** A payment as its payer sees it: in webhooks, in live updates and without your `apiKey`. */
 export type PayerPayment = Schemas['PayerPaymentDto'];
 export type Payment = Schemas['PaymentResponseDto'] & PayerPayment;
 export type PaymentTransfer = Schemas['PayerTransferDto'];

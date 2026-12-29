@@ -17,7 +17,6 @@ function readId(text: string, from: 'text' | 'url'): ParseResult {
   }
 }
 
-/** What a checkout or explorer link, on any host, has as its payment id. */
 function idPartOfUrl(link: string): string {
   try {
     const { hash, pathname } = new URL(link);
@@ -28,10 +27,6 @@ function idPartOfUrl(link: string): string {
   }
 }
 
-/**
- * Tells what somebody pasted: a payment id, a checkout link, or what else it can be. It never
- * calls the network and never guesses: when a text can be several things, it returns all of them.
- */
 export function parse(input: string): ParseResult {
   const text = input.trim();
   if (utf8ToBytes(text).length > MAX_INPUT_BYTES) {

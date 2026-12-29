@@ -42,7 +42,6 @@ function digests(text: string): readonly Candidate[] {
   return digest === undefined ? [] : [{ kind: 'digest', digest, needsServer: true }];
 }
 
-/** Everything the text can be by its shape. Those that need the zkpay API come last. */
 export function findCandidates(text: string): readonly Candidate[] {
   return [...txHashes(text), ...addresses(text), ...paymentRefs(text), ...digests(text)];
 }

@@ -1,7 +1,7 @@
 {
   "name": "zkpay-recover",
   "version": "2.6.0",
-  "description": "Moves the money of a zkpay payment to its merchant without any zkpay server",
+  "description": "Makes the zkpay contract forward a payment to its merchant, without any zkpay server.",
   "type": "module",
   "license": "Apache-2.0",
   "sideEffects": false,

@@ -9,7 +9,6 @@ const { modulesBase64, registryModule, registryStruct } = SUI_1_SCHEME;
 const COMPILED_MODULE = base64.decode(modulesBase64[0] ?? '');
 const REGISTRY_TYPE = `::${registryModule}::${registryStruct}`;
 
-/** `null` when the object is of another type than a `Registry`. */
 export function parseRegistryPackageId(type: string): string | null {
   const packageId = type.slice(0, -REGISTRY_TYPE.length);
   return type.endsWith(REGISTRY_TYPE) && /^0x[0-9a-f]{1,64}$/i.test(packageId)

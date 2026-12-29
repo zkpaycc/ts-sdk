@@ -14,7 +14,6 @@ async function readBalance(
   ];
 }
 
-/** Sui holds money in two forms, so each asset has two rows. */
 export async function readBalances(
   deposit: Deposit,
   assets: readonly AssetRef[],

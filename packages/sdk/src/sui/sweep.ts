@@ -28,11 +28,10 @@ export { pickSuiSweepCoins };
 export type { SuiUnsignedSweepPayload };
 
 export interface SuiSweepOptions extends SweepOptions {
-  /** Reads the coins and address balances that the two options below leave out. */
   readonly reader?: SuiReader;
-  /** Coin objects of the deposit, by CAIP-19 id. */
+  /** By CAIP-19 id. */
   readonly coinsByAsset?: Readonly<Record<string, readonly SuiCoinObject[]>>;
-  /** Address balances of the deposit, by CAIP-19 id. */
+  /** By CAIP-19 id. */
   readonly addressBalancesByAsset?: Readonly<Record<string, bigint>>;
   /** Also sweeps an address balance that looks empty, because more can arrive until the sweep runs. */
   readonly includeEmptyBalanceCall?: boolean;
@@ -83,9 +82,8 @@ function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary
 }
 
 /**
- * Builds the transaction that sweeps these assets out of the deposit of one payment. It takes at
- * most 500 coin objects of each asset, the largest first, and the summary counts only those. The
- * amounts are what the balances promise. Only `readSweepOutcome` says what a sent sweep moved.
+ * Takes the 500 largest coins of each asset. Only `readSweepOutcome` says what a sent sweep moved.
+ * The summary is an estimate.
  */
 export async function buildSweep(
   id: DecodedId,

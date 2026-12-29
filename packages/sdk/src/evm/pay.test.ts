@@ -68,7 +68,6 @@ describe('planEvmPayment native priorDepositBalance guard', () => {
       expect(plan.calls[0]?.value).toBe(100_000n);
       expect(isAddressEqual(plan.calls[1]?.to as Address, factory as Address)).toBe(true);
       expect(plan.calls[1]?.value).toBe(0n);
-      // sweep(destination, digest, [address(0)]) includes zeroAddress word in calldata
       expect(plan.calls[1]?.data.endsWith(zeroAddress.slice(2).padStart(64, '0'))).toBe(true);
     },
   );

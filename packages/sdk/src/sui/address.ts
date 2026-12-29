@@ -3,7 +3,6 @@ import { hexToBytes, isAllZero, toPrefixedHex } from '@zkpay/core/bytes';
 
 export const SUI_ADDRESS_LENGTH = 32;
 
-/** Spells an address or object id as `0x` and 64 lowercase digits. */
 export function normalizeSuiAddress(text: string): string {
   if (!/^0x[0-9a-fA-F]{1,64}$/.test(text)) {
     throw new AddressError(
@@ -14,7 +13,6 @@ export function normalizeSuiAddress(text: string): string {
   return `0x${text.slice(2).toLowerCase().padStart(2 * SUI_ADDRESS_LENGTH, '0')}`;
 }
 
-/** Leading zeros can be left out. */
 export function parseSuiAddress(text: string): Uint8Array {
   const bytes = hexToBytes(normalizeSuiAddress(text));
   if (isAllZero(bytes)) {

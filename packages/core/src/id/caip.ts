@@ -8,10 +8,6 @@ export interface ParsedCaip2 {
   readonly networkRef: Uint8Array;
 }
 
-/**
- * Writes a network as its CAIP-2 id. `undefined` for a network that has none or that nobody knows,
- * and for Sui without `suiRefMap`.
- */
 export function toCaip2(
   family: FamilyName | number,
   networkRef: Uint8Array,
@@ -23,10 +19,7 @@ export function toCaip2(
     : undefined;
 }
 
-/**
- * Reads the network of a CAIP-2 id. `undefined` for Solana, whose id holds only a part of the
- * genesis hash: look that network up in `@zkpay/registry`.
- */
+/** `undefined` for Solana, whose CAIP-2 id holds only a part of the genesis hash. */
 export function fromCaip2(caip2: string, suiRefMap?: SuiNetworkRefMap): ParsedCaip2 | undefined {
   const colon = caip2.indexOf(':');
   const family = caip2.slice(0, Math.max(colon, 0));
@@ -37,7 +30,6 @@ export function fromCaip2(caip2: string, suiRefMap?: SuiNetworkRefMap): ParsedCa
   return { family: known, familyCode: FAMILY_CODES[known], networkRef };
 }
 
-/** Writes an address as its CAIP-10 id. `undefined` whenever `toCaip2` is. */
 export function toCaip10(
   family: FamilyName | number,
   networkRef: Uint8Array,
@@ -48,10 +40,6 @@ export function toCaip10(
   return caip2 === undefined || address === '' ? undefined : `${caip2}:${address}`;
 }
 
-/**
- * Writes an asset as its CAIP-19 id. Without `assetTerm` it is the network's own coin. `undefined`
- * whenever `toCaip2` is, and for bytes that name no asset of this family.
- */
 export function toCaip19(
   family: FamilyName | number,
   networkRef: Uint8Array,

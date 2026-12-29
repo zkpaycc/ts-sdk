@@ -4,10 +4,8 @@ import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/ty
 import { formatEip55Address } from '../evm/address.js';
 import type { WebhookEvent } from '../webhook/event.js';
 
-/** The payment that the events are about, as zkpay would render it once it is paid. */
 export interface Scene {
   readonly payment: PayerPayment;
-  /** When everything happened, as a UTC time in whole seconds. */
   readonly time: string;
 }
 
@@ -102,7 +100,6 @@ function toEvent(id: number, type: string, time: string, data: WebhookEvent['dat
   };
 }
 
-/** An event about the last of these transfers. */
 function arrive(
   { payment, time }: Scene,
   id: number,

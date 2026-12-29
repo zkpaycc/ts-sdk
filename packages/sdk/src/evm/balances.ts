@@ -20,7 +20,6 @@ function encodeBalanceOf(holder: Uint8Array): Uint8Array {
   return concatBytes([BALANCE_OF_SELECTOR, ADDRESS_PADDING, holder]);
 }
 
-/** Multicall3 itself reads the native coin, and each token reads its own balance. */
 export function toBalanceCall({ raw }: AssetRef, holder: Uint8Array): ContractCall {
   if (raw !== null) return { target: raw, data: encodeBalanceOf(holder) };
   return {
@@ -29,7 +28,6 @@ export function toBalanceCall({ raw }: AssetRef, holder: Uint8Array): ContractCa
   };
 }
 
-/** `undefined` when the call failed or the answer is no number. */
 export function toBalance(result: CallResult | undefined): bigint | undefined {
   if (result?.success !== true || result.returnData.length < WORD_LENGTH) return undefined;
   return decodeUint256(result.returnData);
@@ -54,7 +52,7 @@ async function readBalance(
   return requireBalance(asset, { success: true, returnData });
 }
 
-/** Throws when one balance cannot be read, because a failed read must not look like an empty deposit. */
+/** Throws when one balance is unreadable, because that must not look like an empty deposit. */
 export async function readBalances(
   deposit: Deposit,
   assets: readonly AssetRef[],

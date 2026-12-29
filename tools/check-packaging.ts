@@ -9,7 +9,6 @@ import {
 } from './packaging/manifest.ts';
 import { findWorkflowProblems, type Workflow } from './packaging/workflows.ts';
 
-/** YAML, or JSON, which is YAML too. */
 function read(...segments: readonly string[]): unknown {
   return parse(readFileSync(path.join(...segments), 'utf8'));
 }

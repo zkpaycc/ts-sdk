@@ -11,12 +11,11 @@ function requireAddress(account: string): void {
   try {
     parseSolanaAddress(account);
   } catch (err: unknown) {
-    if (err instanceof AddressError) throw usageError('--token-account is no Solana address');
+    if (err instanceof AddressError) throw usageError('--token-account is not a Solana address');
     throw err;
   }
 }
 
-/** Refuses every account that the program would reject or skip for this payment. */
 export async function readTokenAccount(
   account: string,
   token: TokenRef,
@@ -31,7 +30,7 @@ export async function readTokenAccount(
     throw usageError(`--token-account belongs to the program ${info.owner}, not to ${tokenProgramId}`);
   }
   const held = decodeSolanaTokenAccount(info);
-  if (held === null) throw usageError('--token-account is no token account that is in use');
+  if (held === null) throw usageError('--token-account is not an open token account');
   if (held.mint !== mint) throw usageError(`--token-account holds ${held.mint}, not ${mint}`);
   if (held.owner !== deposit.address) {
     throw usageError(`--token-account belongs to ${held.owner}, not to the payment address`);

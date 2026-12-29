@@ -1,7 +1,7 @@
 import { DESTINATION_REFUSAL_CODES, type DestinationCheck, type Eip155Reader } from '@zkpay/core';
 import { concatBytes } from '@zkpay/core/bytes';
 
-/** An address that nobody uses. The call puts the probe there and leaves the chain as it is. */
+/** Nobody uses this address. The call puts the probe there and leaves the chain as it is. */
 const PROBE_ADDRESS = '0x00000000000000000000000000000000007a6b70';
 const PROBE_BALANCE = 1_000_000n;
 const TOOK_THE_COIN = 0x01;
@@ -14,10 +14,6 @@ const AFTER_DESTINATION = Uint8Array.of(
   0x5a, 0xf1, 0x60, 0x00, 0x53, 0x60, 0x01, 0x60, 0x00, 0xf3,
 );
 
-/**
- * Sends 1 wei to the destination and returns one byte: whether it took it. A node that ignores the
- * state override returns nothing, which then does not look like an answer.
- */
 function buildProbe(destination: Uint8Array): Uint8Array {
   return concatBytes([BEFORE_DESTINATION, destination, AFTER_DESTINATION]);
 }

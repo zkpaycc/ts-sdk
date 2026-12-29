@@ -2,12 +2,10 @@ import type { Network, RegistryClient } from '@zkpay/registry';
 import { SdkConfigError } from './errors.js';
 import { resolveNetwork, type NetworkName } from './networks.js';
 
-/** Values by network name, such as `{ base: ... }`. CAIP-2 ids work as keys too. */
 export type ByNetwork<T> = { readonly [N in NetworkName]?: T } & {
   readonly [caip2: `${string}:${string}`]: T;
 };
 
-/** Reads an option that holds one value for each network, by the CAIP-2 id of the network. */
 export function parseByNetwork<T, U>(
   option: string,
   values: ByNetwork<T> | undefined,

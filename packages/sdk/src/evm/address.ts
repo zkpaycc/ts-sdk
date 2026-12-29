@@ -5,7 +5,6 @@ import { bytesToHex, hexToBytes, isAllZero, utf8ToBytes } from '@zkpay/core/byte
 const ADDRESS_LENGTH = 20;
 const ADDRESS_TEXT = /^0x[0-9a-fA-F]{40}$/;
 
-/** Writes the 20 bytes as hex with the capitals of the EIP-55 checksum. */
 export function formatEip55Address(bytes: Uint8Array): `0x${string}` {
   if (bytes.length !== ADDRESS_LENGTH) {
     throw new AddressError(
@@ -21,10 +20,6 @@ export function formatEip55Address(bytes: Uint8Array): `0x${string}` {
   return `0x${cased.join('')}`;
 }
 
-/**
- * Accepts an address in one case or with a correct EIP-55 checksum. Refuses the zero address, which
- * nobody controls.
- */
 export function parseEip55Address(text: string): Uint8Array {
   if (!ADDRESS_TEXT.test(text)) {
     throw new AddressError(

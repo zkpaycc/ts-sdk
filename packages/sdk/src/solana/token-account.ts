@@ -30,7 +30,6 @@ function isTokenAccount({ data, owner: program }: SolanaAccountInfo): boolean {
   return state === STATE_INITIALIZED || state === STATE_FROZEN;
 }
 
-/** `null` for anything else that a token program holds: a mint, a multisig or an unused account. */
 export function decodeSolanaTokenAccount(info: SolanaAccountInfo): SolanaTokenAccount | null {
   if (!isTokenAccount(info)) return null;
   const { data } = info;

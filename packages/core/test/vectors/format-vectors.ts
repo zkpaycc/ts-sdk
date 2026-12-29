@@ -31,7 +31,6 @@ export interface RefusedId {
   readonly expect: Refusal;
 }
 
-/** Every id that differs from this one in one letter is refused. */
 export interface MistypedId {
   readonly name: string;
   readonly id: string;

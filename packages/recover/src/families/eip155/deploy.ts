@@ -27,10 +27,6 @@ function report(alreadyDeployed: boolean, txHashes: readonly string[]): Report {
   };
 }
 
-/**
- * Deploys the factory in one transaction through Nick's proxy, which gives it the same address on
- * every chain. The factory deploys the implementation itself.
- */
 export async function deployAnchors(
   node: EvmNode,
   readKey: () => Promise<string>,

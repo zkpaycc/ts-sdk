@@ -11,7 +11,6 @@ const FORMAT_ADDRESS: Readonly<Record<string, (address: Uint8Array) => string>> 
   sui: formatSuiAddress,
 };
 
-/** A new payment as the API returns it, with everything that the id fixes read from the id. */
 export function renderPayment(
   id: string,
   depositAddress: string,

@@ -8,14 +8,13 @@ import {
 
 type Call = Pick<EvmUnsignedSweepPayload, 'from' | 'to' | 'data'>;
 
-/** What one transaction may use since EIP-7825. */
+/** The limit of one transaction since EIP-7825. */
 const MOST_GAS = 2n ** 24n;
 
 function capGas(gas: bigint): bigint {
   return gas < MOST_GAS ? gas : MOST_GAS;
 }
 
-/** A quarter more than the node says, because the state can change until the transaction is mined. */
 export async function estimateGas(
   { from, to, data }: Call,
   { request }: FetchEip155Reader,
@@ -24,7 +23,6 @@ export async function estimateGas(
   return capGas((BigInt(estimate as string) * 5n) / 4n);
 }
 
-/** Runs the sweep without sending it, with as much gas as a transaction can have. */
 export function dryRun(
   unsigned: UnsignedSweep,
   reader: FetchEip155Reader,
@@ -37,10 +35,7 @@ function countSwept(simulation: SweepSimulation): number {
   return simulation.ok ? (simulation.outcome?.swept.length ?? 0) : -1;
 }
 
-/**
- * Finds a gas limit with which the sweep forwards all that it can. The estimate of a node is not
- * enough: with too little gas for a transfer, the contract can keep the money and still succeed.
- */
+/** With too little gas for a transfer, the contract can keep the money and still succeed. */
 export async function findGasLimit(
   unsigned: UnsignedSweep,
   reader: FetchEip155Reader,
