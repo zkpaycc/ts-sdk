@@ -8,7 +8,7 @@ import {
   type DecodedId,
 } from '@zkpay/core';
 import { bytesEqual } from '@zkpay/core/bytes';
-import { SUI_NETWORK_REF_MAP, createRegistryClient, getSnapshot } from '@zkpay/registry';
+import { DEFAULT_ENDPOINTS, SUI_NETWORK_REF_MAP, createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { formatAssetAmount, type Payment, type PaymentTransfer } from '@zkpay/sdk';
 import { eip155Adapter } from '@zkpay/sdk/evm';
 import { anchorFromRegistry } from '@zkpay/sdk/mint';
@@ -34,9 +34,9 @@ export interface PayOption {
   readonly createPayment?: (() => Promise<{ readonly checkoutUrl?: string; readonly paymentId?: string }>) | undefined;
 }
 
-const DEFAULT_API_BASE_URL = 'https://api.zkpay.cc';
-const DEFAULT_PAY_ORIGIN = 'https://pay.zkpay.cc';
-const DEFAULT_REALTIME_BASE_URL = 'wss://rt.zkpay.cc';
+const DEFAULT_API_BASE_URL = DEFAULT_ENDPOINTS.api;
+const DEFAULT_PAY_ORIGIN = DEFAULT_ENDPOINTS.pay;
+const DEFAULT_REALTIME_BASE_URL = DEFAULT_ENDPOINTS.realtime;
 
 const adapters = createAdapterSet([eip155Adapter, solanaAdapter, suiAdapter]);
 const registry = createRegistryClient(getSnapshot());

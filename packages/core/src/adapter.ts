@@ -159,11 +159,13 @@ export interface SuiReader {
   getBalance(owner: string, coinType: string): Promise<SuiBalanceBreakdown>;
 }
 
+export type ReaderFinality = 'confirmed' | 'safe' | 'finalized' | { readonly depth: number };
+
 export interface ReaderOptions {
   /** Without it, nothing checks which network an endpoint serves. */
   readonly network?: Uint8Array;
   /** Without it, the newest block counts too, which the network can still drop. */
-  readonly finality?: 'safe' | 'finalized';
+  readonly finality?: ReaderFinality;
 }
 
 export interface FamilyReaderMap {

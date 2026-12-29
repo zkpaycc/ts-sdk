@@ -4,11 +4,14 @@ import { fromCaip2, toCaip19, toCaip2 } from '@zkpay/core';
 import { hexToBytes, toPrefixedHex, utf8ToBytes } from '@zkpay/core/bytes';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  DEFAULT_ENDPOINTS,
   NETWORKS,
   SNAPSHOT_SHA256,
   SPEC_REF,
   SUI_NETWORK_REF_MAP,
+  getNativeAsset,
   getNetwork,
+  getNetworkBySlug,
   getSnapshot,
   listNetworks,
   listWebhookSigners,
@@ -51,6 +54,22 @@ describe('the bundled snapshot', () => {
   it('has a contract on the five testnets', () => {
     expect(listNetworks({ status: 'active' }).every(({ testnet }) => testnet)).toBe(true);
     expect(listNetworks({ status: 'active' })).toHaveLength(5);
+  });
+
+  it('exports default service endpoints', () => {
+    expect(DEFAULT_ENDPOINTS).toEqual({
+      api: 'https://api.zkpay.cc',
+      pay: 'https://pay.zkpay.cc',
+      realtime: 'wss://rt.zkpay.cc',
+      dashboard: 'https://app.zkpay.cc',
+      docs: 'https://docs.zkpay.cc',
+    });
+    expect(Object.isFrozen(DEFAULT_ENDPOINTS)).toBe(true);
+  });
+
+  it('indexes bundled networks by slug and native asset', () => {
+    expect(getNetworkBySlug('base')?.caip2).toBe(NETWORKS.BASE);
+    expect(getNativeAsset(NETWORKS.BASE)?.symbol).toBe('ETH');
   });
 
   it('says in its types that a value can still be a placeholder', () => {

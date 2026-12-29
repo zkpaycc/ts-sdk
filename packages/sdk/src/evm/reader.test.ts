@@ -30,6 +30,52 @@ describe('createEip155Reader', () => {
     expect(server.calls.map(({ params }) => params[1])).toEqual(['safe', 'safe', 'safe']);
   });
 
+  it('coalesces concurrent eth_blockNumber calls under blockDepth', async () => {
+    const depthServer = await startJsonRpcServer(({ method }) => ({
+      result: method === 'eth_blockNumber' ? '0xc8' : '0x2a',
+    }));
+    try {
+      const reader = createEip155Reader(depthServer.url, { blockDepth: 100 });
+      await Promise.all([
+        reader.getBalance(ACCOUNT),
+        reader.getCode(ACCOUNT),
+        reader.call({ to: ACCOUNT, data: new Uint8Array() }),
+      ]);
+      const blockNumberCalls = depthServer.calls.filter(({ method }) => method === 'eth_blockNumber');
+      expect(blockNumberCalls).toHaveLength(1);
+      expect(
+        depthServer.calls
+          .filter(({ method }) => method !== 'eth_blockNumber')
+          .map(({ params }) => params[1]),
+      ).toEqual(['0x64', '0x64', '0x64']);
+    } finally {
+      depthServer.close();
+    }
+  });
+
+  it('clamps to block 0x0 when head is below blockDepth', async () => {
+    const lowServer = await startJsonRpcServer(({ method }) => ({
+      result: method === 'eth_blockNumber' ? '0x05' : '0x2a',
+    }));
+    try {
+      const reader = createEip155Reader(lowServer.url, { blockDepth: 100 });
+      await reader.getBalance(ACCOUNT);
+      expect(lowServer.calls).toEqual([
+        { method: 'eth_blockNumber', params: [] },
+        { method: 'eth_getBalance', params: [ACCOUNT, '0x0'] },
+      ]);
+    } finally {
+      lowServer.close();
+    }
+  });
+
+  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects invalid blockDepth %s',
+    (blockDepth) => {
+      expect(() => createEip155Reader(server.url, { blockDepth })).toThrow(RangeError);
+    },
+  );
+
   it('refuses an RPC of another chain', async () => {
     const reader = createEip155Reader(server.url, { chainId: 1n });
     await expect(reader.getBalance(ACCOUNT)).rejects.toThrow(

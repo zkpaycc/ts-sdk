@@ -4,6 +4,7 @@ const DESTINATION_PROBE = '0x00000000000000000000000000000000007a6b70';
 
 export interface FakeEvmNodeOptions {
   readonly chainId?: number;
+  readonly blockNumber?: bigint;
   readonly balances?: Readonly<Record<string, bigint>>;
   readonly takesNative?: boolean;
   readonly contracts?: readonly string[];
@@ -15,6 +16,7 @@ function toWord(value: bigint): string {
 
 export function startEvmNode({
   chainId = 84_532,
+  blockNumber = 1_000n,
   balances = {},
   takesNative = true,
   contracts = [],
@@ -23,6 +25,8 @@ export function startEvmNode({
     switch (method) {
       case 'eth_chainId':
         return { result: `0x${chainId.toString(16)}` };
+      case 'eth_blockNumber':
+        return { result: `0x${blockNumber.toString(16)}` };
       case 'eth_getCode':
         return { result: contracts.includes(params[0] as string) ? '0x00' : '0x' };
       case 'eth_getBalance':

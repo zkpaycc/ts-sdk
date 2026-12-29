@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hexToBytes, utf8ToBytes } from '../bytes.js';
-import { fromCaip2, toCaip10, toCaip19, toCaip2 } from './caip.js';
+import { fromCaip2, nativeAssetId, toCaip10, toCaip19, toCaip2 } from './caip.js';
 import { FAMILY_CODES, type KnownFamilyName } from './families/codes.js';
 import type { SuiNetworkRefMap } from './families/rules.js';
 
@@ -140,5 +140,23 @@ describe('toCaip19', () => {
     ['a family without rules', 'aptos', Uint8Array.of(1), undefined],
   ])('writes nothing for %s', (_what, family, networkRef, asset) => {
     expect(toCaip19(family, networkRef, asset, SUI_NETWORKS)).toBeUndefined();
+  });
+});
+
+describe('nativeAssetId', () => {
+  it.each<[KnownFamilyName, string, string]>([
+    ['eip155', 'eip155:1', 'eip155:1/slip44:60'],
+    ['solana', SOLANA, `${SOLANA}/slip44:501`],
+    ['sui', 'sui:mainnet', 'sui:mainnet/slip44:784'],
+  ])('returns the native asset id for %s on %s', (family, caip2, expected) => {
+    expect(nativeAssetId(family, caip2)).toBe(expected);
+  });
+
+  it('supports numeric family codes', () => {
+    expect(nativeAssetId(FAMILY_CODES.eip155, 'eip155:8453')).toBe('eip155:8453/slip44:60');
+  });
+
+  it('returns undefined for an unknown family', () => {
+    expect(nativeAssetId('aptos', 'aptos:1')).toBeUndefined();
   });
 });

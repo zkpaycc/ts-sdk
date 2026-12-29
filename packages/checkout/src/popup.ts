@@ -1,3 +1,5 @@
+import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
+
 export type CheckoutMode = 'redirect' | 'popup';
 
 export interface CheckoutEventMessage {
@@ -36,7 +38,7 @@ export interface CheckoutHandle {
   readonly closed: Promise<void>;
 }
 
-const DEFAULT_PAY_ORIGIN = 'https://pay.zkpay.cc';
+const DEFAULT_PAY_ORIGIN = DEFAULT_ENDPOINTS.pay;
 const DEFAULT_WIDTH = 480;
 const DEFAULT_HEIGHT = 760;
 const MOBILE_BREAKPOINT = 640;

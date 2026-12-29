@@ -30,10 +30,11 @@ export function withAnvil(): Snapshot {
       ? [deployment, { ...deployment, caip2 }]
       : deployment,
   );
-  const networks = snapshot.networks.flatMap((network) =>
-    network.caip2 === NETWORKS.BASE_SEPOLIA
-      ? [network, { ...network, caip2, networkRef: '0x7a69', name: 'Anvil' }]
-      : network,
-  );
+  const networks = snapshot.networks.flatMap((network) => {
+    if (network.caip2 !== NETWORKS.BASE_SEPOLIA) return network;
+    const anvil = { ...network, caip2, networkRef: '0x7a69', name: 'Anvil' };
+    delete anvil.slug;
+    return [network, anvil];
+  });
   return { ...snapshot, networks };
 }

@@ -32,9 +32,39 @@ describe('resolveNetwork', () => {
 });
 
 describe('toNetworkInput', () => {
-  it('returns the id of a network that has no name', () => {
-    const local = { ...resolveNetwork(registry, 'base'), caip2: 'eip155:31337' };
+  it('returns the slug of a network that has one', () => {
+    expect(toNetworkInput(resolveNetwork(registry, 'base'))).toBe('base');
+  });
+
+  it('returns the id of a network that has no slug', () => {
+    const base = resolveNetwork(registry, 'base');
+    const local = { ...base, caip2: 'eip155:31337' };
+    delete local.slug;
 
     expect(toNetworkInput(local)).toBe('eip155:31337');
+  });
+});
+
+describe('custom snapshot slugs', () => {
+  it('resolves a brand-new network and slug without code changes', () => {
+    const baseSnapshot = getSnapshot();
+    const template = resolveNetwork(registry, 'base');
+    const customRegistry = createRegistryClient({
+      ...baseSnapshot,
+      networks: [
+        ...baseSnapshot.networks,
+        {
+          ...template,
+          caip2: 'eip155:31337',
+          slug: 'anvil',
+          networkRef: '0x7a69',
+          name: 'Anvil',
+        },
+      ],
+    });
+
+    const found = resolveNetwork(customRegistry, 'anvil');
+    expect(found.caip2).toBe('eip155:31337');
+    expect(toNetworkInput(found)).toBe('anvil');
   });
 });

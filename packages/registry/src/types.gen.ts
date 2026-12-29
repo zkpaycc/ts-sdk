@@ -26,6 +26,10 @@ export interface Network {
    */
   family: string;
   /**
+   * Short unique network alias used by SDKs and APIs (e.g. ethereum, base, bnb, sepolia, base-sepolia).
+   */
+  slug?: string;
+  /**
    * Exact lowercase hex bytes of the network ref as encoded inside a format 0x02 payment ID payload.
    */
   networkRef: string;
@@ -48,6 +52,14 @@ export interface Network {
      * Positive integer number of tip blocks/slots whose hashes the monitor retains for reorg detection.
      */
     reorgWindow: number | `TBD-${string}`;
+    /**
+     * Typical block, slot, or checkpoint interval in milliseconds.
+     */
+    blockTimeMs?: number;
+    /**
+     * Typical wall-clock seconds until confirmation under this finality policy.
+     */
+    estimatedSeconds?: number;
     [k: string]: unknown | undefined;
   };
   /**
