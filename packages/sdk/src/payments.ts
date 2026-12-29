@@ -20,8 +20,31 @@ export interface PaymentDetails {
   readonly referenceId?: string;
   /** Where checkout sends the customer afterwards. */
   readonly redirectUrl?: string;
+  /** Where checkout sends the customer if they go back before paying. */
+  readonly cancelUrl?: string;
+  /** Whether checkout enables Fast Return on seen (`'detected'`) or waits for confirmation (`'confirmed'`). */
+  readonly returnOn?: 'detected' | 'confirmed';
+  /** Seconds before checkout automatically redirects back to `redirectUrl`. `0` disables it. */
+  readonly autoRedirectSeconds?: number;
   /** Only without an `apiKey`. With one, add the endpoint in the dashboard. */
   readonly webhookUrl?: string;
+}
+
+export interface GetOrCreateChannelParams {
+  readonly network: MintParams['network'];
+  readonly asset: string;
+  readonly referenceId: string;
+  readonly destination?: string;
+  readonly redirectUrl?: string;
+  readonly cancelUrl?: string;
+  readonly metadata?: Readonly<Record<string, string>>;
+  readonly webhookUrl?: string;
+}
+
+export interface ChannelResult {
+  readonly payment: Payment;
+  readonly checkoutUrl: string;
+  readonly depositAddress: string;
 }
 
 export interface CreatePaymentParams extends MintParams, PaymentDetails {
@@ -68,7 +91,16 @@ const DIGEST_RE = /^[0-9a-f]{64}$/i;
 
 function toRequestBody(
   { id, deposit }: MintedId,
-  { kind, metadata, referenceId, redirectUrl, webhookUrl }: CreatePaymentParams,
+  {
+    kind,
+    metadata,
+    referenceId,
+    redirectUrl,
+    cancelUrl,
+    returnOn,
+    autoRedirectSeconds,
+    webhookUrl,
+  }: CreatePaymentParams,
 ): Omit<OrUndefined<RegisterPaymentRequest>, 'kind'> & { readonly kind: CreatePaymentParams['kind'] } {
   return {
     id,
@@ -77,6 +109,9 @@ function toRequestBody(
     metadata,
     reference_id: referenceId,
     redirect_url: redirectUrl,
+    cancel_url: cancelUrl,
+    return_on: returnOn,
+    auto_redirect_seconds: autoRedirectSeconds,
     webhook_url: webhookUrl,
   };
 }
@@ -93,7 +128,16 @@ async function verifyPayment(
 ): Promise<Payment> {
   const payment = asPayment(answer);
   await assertOwnPayment(payment, merchant);
-  return { ...payment, checkout_url: toCheckoutUrl(checkoutOrigin, payment.id) };
+  const raw = answer as Partial<Payment>;
+  return {
+    ...payment,
+    checkout_url: toCheckoutUrl(checkoutOrigin, payment.id),
+    cancel_url:
+      typeof raw.cancel_url === 'string' || raw.cancel_url === null ? raw.cancel_url : null,
+    return_on: raw.return_on === 'detected' ? 'detected' : 'confirmed',
+    auto_redirect_seconds:
+      typeof raw.auto_redirect_seconds === 'number' ? raw.auto_redirect_seconds : 5,
+  };
 }
 
 /** The API runs the same check, so this one runs only on the merchant's own RPC. */
@@ -140,6 +184,50 @@ export async function registerPayment(
   }
   for (const { code, message } of payment.warnings ?? []) logger?.warn(message, { code });
   return { payment, checkoutUrl: minted.checkoutUrl };
+}
+
+export async function getOrCreateChannel(
+  params: GetOrCreateChannelParams,
+  context: PaymentsContext,
+): Promise<ChannelResult> {
+  if (typeof params.referenceId !== 'string' || params.referenceId.trim() === '') {
+    throw new SdkConfigError('getOrCreateChannel requires a non-empty referenceId');
+  }
+  const network = resolveNetwork(context.merchant.chains.registry, params.network);
+  const answer = await context.api.request({
+    method: 'POST',
+    path: '/v2/payments',
+    body: {
+      network: network.caip2,
+      asset: params.asset,
+      kind: 'per_customer',
+      reuse_channel: true,
+      reference_id: params.referenceId,
+      ...(params.destination === undefined ? {} : { destination: params.destination }),
+      ...(params.redirectUrl === undefined ? {} : { redirect_url: params.redirectUrl }),
+      ...(params.cancelUrl === undefined ? {} : { cancel_url: params.cancelUrl }),
+      ...(params.metadata === undefined ? {} : { metadata: params.metadata }),
+      ...(params.webhookUrl === undefined ? {} : { webhook_url: params.webhookUrl }),
+    },
+  });
+  const payment = await verifyPayment(answer, context);
+  if (payment.network !== network.caip2) {
+    throw new DestinationMismatchError('network', 'The API returned a channel on another network');
+  }
+  if (payment.kind !== 'per_customer') {
+    throw new DestinationMismatchError('kind', 'The API returned a non-channel payment');
+  }
+  if (payment.owner !== undefined && payment.owner.reference_id !== params.referenceId) {
+    throw new DestinationMismatchError(
+      'reference_id',
+      'The API returned a channel with another reference_id',
+    );
+  }
+  return {
+    payment,
+    checkoutUrl: payment.checkout_url,
+    depositAddress: payment.deposit_address,
+  };
 }
 
 export async function getPayment(id: string, context: PaymentsContext): Promise<Payment> {

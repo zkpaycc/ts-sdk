@@ -43,5 +43,20 @@
     "name": "@zkpay/sdk/sui",
     "path": "../packages/sdk/dist/sui/index.js",
     "limit": "19 kB"
+  },
+  {
+    "name": "@zkpay/checkout",
+    "path": "../packages/checkout/dist/index.js",
+    "limit": "55 kB"
+  },
+  {
+    "name": "@zkpay/checkout/elements",
+    "path": "../packages/checkout/dist/elements.js",
+    "limit": "75 kB"
+  },
+  {
+    "name": "@zkpay/checkout/browser",
+    "path": "../packages/checkout/dist/browser.js",
+    "limit": "80 kB"
   }
 ]

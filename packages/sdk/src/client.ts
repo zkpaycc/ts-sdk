@@ -14,11 +14,14 @@ import { assertKnownOptions, assertOptions, type OptionNames } from './options.j
 import { assertOwnPayment, resolveOwnId } from './own-ids.js';
 import { MINT_OPTIONS, mintOn, type MintParams, type MintedId } from './payment-ids.js';
 import {
+  getOrCreateChannel,
   getPayment,
   listPayments,
   registerPayment,
+  type ChannelResult,
   type CreatePaymentParams,
   type CreatedPayment,
+  type GetOrCreateChannelParams,
   type ListPaymentsParams,
   type PaymentPage,
 } from './payments.js';
@@ -37,6 +40,8 @@ export interface ZkpayClient {
    * before you show the address.
    */
   createPayment(params: CreatePaymentParams): Promise<CreatedPayment>;
+  /** Atomically returns the existing channel for `(network, asset, referenceId)` or creates one. Needs an `apiKey`. */
+  getOrCreateChannel(params: GetOrCreateChannelParams): Promise<ChannelResult>;
   /** Takes the id of a payment, or its digest. */
   getPayment(id: string): Promise<Payment>;
   /** Needs an `apiKey`. */
@@ -64,8 +69,22 @@ const CREATE_OPTIONS: OptionNames<CreatePaymentParams> = {
   referenceId: true,
   metadata: true,
   redirectUrl: true,
+  cancelUrl: true,
+  returnOn: true,
+  autoRedirectSeconds: true,
   webhookUrl: true,
   kind: true,
+};
+
+const CHANNEL_OPTIONS: OptionNames<GetOrCreateChannelParams> = {
+  network: true,
+  asset: true,
+  referenceId: true,
+  destination: true,
+  redirectUrl: true,
+  cancelUrl: true,
+  metadata: true,
+  webhookUrl: true,
 };
 
 function mintFor(
@@ -109,6 +128,13 @@ export function createZkpay(config: ZkpayConfig): ZkpayClient {
     async createPayment(params) {
       assertOptions('createPayment', params, CREATE_OPTIONS);
       return registerPayment(params, () => mintFor(merchant, params, checkoutOrigin), context);
+    },
+    async getOrCreateChannel(params) {
+      if (apiOptions.apiKey === undefined) {
+        throw new SdkConfigError('getOrCreateChannel needs an apiKey');
+      }
+      assertOptions('getOrCreateChannel', params, CHANNEL_OPTIONS);
+      return getOrCreateChannel(params, context);
     },
     getPayment: (id) => getPayment(id, context),
     async listPayments(params = {}) {
