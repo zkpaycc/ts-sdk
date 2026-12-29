@@ -4,23 +4,21 @@ import type { HttpAnswer } from '../http.js';
 import { createHttpClient, type RpcClientOptions } from '../rpc-client.js';
 import { chainIdentifierToNetworkRef } from './network.js';
 
-/** Sui GraphQL answers with `null` for what it does not have. */
 export type Nullable<T> = T | null | undefined;
 
 export interface SuiGraphqlOptions extends RpcClientOptions {
-  /** The client refuses every endpoint that serves another network. */
+  /** Without it, nothing checks which network an endpoint serves. */
   readonly chainIdentifier?: string;
 }
 
 export interface GraphqlQuery<Data, Result> {
   readonly query: string;
   readonly variables?: Readonly<Record<string, unknown>>;
-  /** `undefined` when the answer lacks what was asked for. */
+  /** `undefined` when the answer is incomplete, so that it never looks like an empty account. */
   readonly read: (data: Data) => Result | undefined;
 }
 
 export interface GraphqlClient {
-  /** Asks the next endpoint when an answer is incomplete, so that it never looks like an empty account. */
   readonly ask: <Data, Result>(query: GraphqlQuery<Data, Result>) => Promise<Result>;
 }
 

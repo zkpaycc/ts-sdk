@@ -6,15 +6,12 @@ export type TransactionStatus<T> =
   | { readonly state: 'unknown' | 'pending' }
   | { readonly state: 'landed'; readonly result: T }
   | { readonly state: 'failed'; readonly reason: string }
-  /** It never landed and no longer can. */
   | { readonly state: 'lost'; readonly reason: string };
 
 export interface SignedTransaction<T> {
-  /** The hash, signature or digest, which is known before anything is sent. */
   readonly id: string;
-  /** After this time the outcome counts as unknown. */
   readonly waitMs: number;
-  /** Sends the same bytes every time, so a second call cannot pay twice. */
+  /** Has to send the same bytes every time, or a second call could pay twice. */
   readonly send: () => Promise<void>;
   readonly readStatus: () => Promise<TransactionStatus<T>>;
 }
@@ -58,13 +55,7 @@ function reasonOf(result: Offer | Reading<unknown>): string | undefined {
   return 'reason' in result ? result.reason : undefined;
 }
 
-/**
- * Sends a transaction until the network knows it, and waits for what it did. Never throws, because
- * the caller has to tell what happened to a transaction that may be under way.
- *
- * An answer such as a timeout leaves open whether the node passed the transaction on. After one, a
- * refusal no longer proves that nothing was sent.
- */
+/** A refusal proves nothing once an earlier answer, such as a timeout, was unclear. */
 export async function deliver<T>(
   transaction: SignedTransaction<T>,
   { now, sleep }: Clock,

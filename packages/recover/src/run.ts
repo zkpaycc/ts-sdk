@@ -17,7 +17,6 @@ const COMMANDS: Readonly<Record<CommandName, (args: CommandArgs, io: Io) => Prom
   sweep,
 };
 
-/** Runs one command. It never calls a zkpay server, only the RPC that the person names. */
 export async function runRecoverCli(argv: readonly string[], io: Io): Promise<ExitCode> {
   const json = argv.includes('--json');
   try {

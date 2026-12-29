@@ -28,7 +28,7 @@ export {
   type FetchEip155Reader,
 };
 
-/** Networks with EIP-7708 log each transfer of the coin in the name of this address, in lower case as nodes return it. The registry has the first such block as `eip7708Logs`. */
+/** Sends the transfer logs of EIP-7708. In lower case, as nodes return it. */
 export const EIP7708_SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
 
 function toReaderOptions({ network, finality }: ReaderOptions): Eip155ReaderOptions {
@@ -47,7 +47,6 @@ export const eip155Adapter: FamilyAdapter<'eip155', Eip155Reader> = {
   formatAddress: (bytes) => formatEip55Address(bytes),
   encodeToken: (address) => parseEip55Address(address),
   deploymentConstants,
-  /** The factory has the same address on every chain, so this needs no RPC. */
   checkAnchor: (id) => Promise.resolve(checkAnchor(id)),
   // eslint-disable-next-line @typescript-eslint/require-await -- a wrong anchor has to reject
   deriveDeposit: async (id, anchor) => deriveDeposit(id, anchor),

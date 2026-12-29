@@ -5,7 +5,6 @@ import type { Family } from '../families/family.js';
 import type { Io } from '../io.js';
 import type { KeySource } from '../keys.js';
 
-/** Who signs: this process with a key, or another wallet later. */
 export type Wallet = { readonly key: KeySource } | { readonly sender: string };
 
 function isAddress(text: string, adapter: AnyFamilyAdapter): boolean {
@@ -23,11 +22,10 @@ function chooseSender({ key, sender }: CommandArgs, { adapter, anySender }: Fami
   if (wallet === undefined) {
     throw usageError('Here --print-unsigned needs --sender: the wallet that will sign and pay the fee');
   }
-  if (!isAddress(wallet, adapter)) throw usageError('--sender is no address on this network');
+  if (!isAddress(wallet, adapter)) throw usageError('--sender is not an address on this network');
   return wallet;
 }
 
-/** Finds the wrong options before anything is read from the chain. */
 export function chooseWallet(args: CommandArgs, family: Family, { ask }: Io): Wallet {
   const { key, sender, printUnsigned, yes } = args;
   if (printUnsigned) return { sender: chooseSender(args, family) };
@@ -36,7 +34,7 @@ export function chooseWallet(args: CommandArgs, family: Family, { ask }: Io): Wa
     throw usageError('Pass --key file:<path>, env:<VAR> or prompt, or --print-unsigned to sign elsewhere');
   }
   if (!yes && ask === undefined) {
-    throw usageError('Nobody is at the terminal to confirm. Pass --yes, or --print-unsigned to only look');
+    throw usageError('There is no terminal to confirm in. Pass --yes to send without asking, or --print-unsigned to only see the transaction');
   }
   return { key };
 }

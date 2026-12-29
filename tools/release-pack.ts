@@ -26,7 +26,6 @@ function integrityOf(packDir: string, { tarball }: Release, algorithm: 'sha256' 
   return `${algorithm}-${hash(algorithm, bytes, 'base64')}`;
 }
 
-/** Why the packed folder of `changeset pack` must not go to npm under this dist-tag. */
 export function findReleaseProblems(packDir: string, distTag: string): string[] {
   const releases = readReleases(packDir);
   if (releases.length === 0) return ['no package has a version that npm does not have yet'];
@@ -43,7 +42,6 @@ export function findReleaseProblems(packDir: string, distTag: string): string[] 
   });
 }
 
-/** What the person who approves the release compares with npm, in Markdown. */
 export function renderReleaseSummary(packDir: string): string {
   return [
     '## Waiting for approval on npm',

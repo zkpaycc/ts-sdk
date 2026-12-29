@@ -11,7 +11,7 @@ export const EXIT_CODES = Object.freeze({
 
 export type ExitCode = (typeof EXIT_CODES)[keyof typeof EXIT_CODES];
 
-/** Ends the command. The message never repeats an argument, because it can hold a key or a password. */
+/** The message must not repeat an argument, because that can be a key. */
 export class CliError extends Error {
   override readonly name = 'CliError';
   readonly exitCode: ExitCode;
@@ -32,7 +32,7 @@ export function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** A command that sent something reports it itself, so any other error means that nothing was sent. */
+/** A command that sent something reports it itself, so here nothing was sent. */
 export function toCliError(err: unknown): CliError {
   if (err instanceof CliError) return err;
   return new CliError(EXIT_CODES.unreadable, `${messageOf(err)}\nNothing was sent.`);

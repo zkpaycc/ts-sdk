@@ -6,21 +6,14 @@ const PAID_STATUSES: ReadonlySet<string | undefined> = new Set([
 ]);
 
 /**
- * Whether the customer has paid, confirmed on chain. Late payments and overpayments count, and so does
- * a payment that is short by no more than your tolerance (`paid_within_tolerance`).
- *
- * Always false for a payment that can be paid many times: one without an amount, or of kind
- * `per_customer`. Handle each `payment.confirmed` webhook there.
+ * Also true when the payment came late, was too much, or is short within your tolerance. Always
+ * false without an amount and for `per_customer`: handle each `payment.confirmed` webhook there.
  */
 export function isPaid(payment: { readonly amount_status?: string }): boolean {
   return PAID_STATUSES.has(payment.amount_status);
 }
 
-/**
- * Whether a single payment has been detected in full on chain (confirmed + pending meets the
- * asked amount minus tolerance), even before finality. Never fulfills orders on its own; use for
- * UX status and Fast Return only.
- */
+/** Counts transfers that are not final yet, so never ship on it. */
 export function isDetectedInFull(payment: {
   readonly kind?: string;
   readonly amount?: string | null;

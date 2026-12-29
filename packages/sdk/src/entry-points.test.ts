@@ -6,7 +6,6 @@ import { globSync, readFileSync } from 'node:fs';
 const SOURCES = import.meta.dirname;
 const CHAIN_LIBRARIES = ['viem', '@solana/kit', '@mysten/sui'];
 
-/** The files that end up in the bundle of someone who imports one entry point. */
 async function listInputs(entry: string): Promise<readonly string[]> {
   const { metafile } = await build({
     entryPoints: [path.join(SOURCES, entry)],

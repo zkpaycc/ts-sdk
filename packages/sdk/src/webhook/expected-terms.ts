@@ -7,12 +7,11 @@ import { resolveNetwork, type NetworkInput } from '../networks.js';
 import { assertOptions, type OptionNames } from '../options.js';
 import { isSameId } from '../payment-check.js';
 
-/** What your own record says about the payment. A term you leave out is not checked. */
+/** A term you leave out is not checked. */
 export interface VerifyWebhookExpectedTerms {
-  /** In the asset's smallest unit, as you passed it to `createPayment`. */
+  /** In the asset's smallest unit. */
   readonly amount?: AmountInput;
   readonly network?: NetworkInput;
-  /** A symbol such as `'USDC'`, or a CAIP-19 id. */
   readonly asset?: string;
 }
 
@@ -50,7 +49,6 @@ function assertTerm(name: string, isMatch: boolean): void {
   );
 }
 
-/** Compares a payment with the merchant's own record of it. An unknown name in there throws. */
 export function assertExpectedTerms(
   payment: PayerPayment,
   expected: VerifyWebhookExpectedTerms,

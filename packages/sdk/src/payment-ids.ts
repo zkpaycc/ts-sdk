@@ -25,33 +25,22 @@ import { parseBaseUrl } from './urls.js';
 export const DEFAULT_CHECKOUT_ORIGIN = 'https://pay.zkpay.cc' as const;
 
 export interface MintParams {
-  /** A name such as `'base'` or `'solana'`, or a CAIP-2 id. */
   readonly network: NetworkInput;
-  /**
-   * What the customer pays with: a symbol such as `'USDC'` or `'ETH'`, a CAIP-19 id, or
-   * `{ address, decimals }` for a token zkpay does not list.
-   */
   readonly asset: AssetInput;
   /**
    * In the asset's smallest unit: 25 USDC is `'25000000'` on Base, but `'25000000000000000000'` on
-   * BNB Chain, where USDC has 18 decimals. Leave it out to accept any amount.
+   * BNB Smart Chain, where USDC has 18 decimals. Leave it out to accept any amount.
    */
   readonly amount?: AmountInput;
-  /** When the price stops being valid, as a `Date` or Unix seconds. */
+  /** When the price stops being valid. A number is in Unix seconds. */
   readonly quoteExpiry?: Date | number;
 }
 
 export interface MintContext {
-  /**
-   * The wallet that receives the money, on the payment's network. An exchange deposit address works
-   * only if the exchange needs no memo or tag.
-   */
+  /** An exchange deposit address works only if the exchange needs no memo or tag. */
   readonly destination: string | Uint8Array;
-  /** The networks and contracts to use. Defaults to the ones in `@zkpay/registry`. */
   readonly snapshot?: Snapshot;
-  /** Defaults to the adapters of the launched chains. */
   readonly adapters?: readonly AnyFamilyAdapter[];
-  /** Defaults to `https://pay.zkpay.cc`. */
   readonly checkoutOrigin?: string;
 }
 
@@ -80,7 +69,6 @@ const CONTEXT_OPTIONS: OptionNames<MintContext> = {
 export interface MintTarget {
   readonly destination: string | Uint8Array;
   readonly checkoutOrigin: string;
-  /** A contract that the registry does not list. */
   readonly anchor?: VerifiedAnchor | undefined;
 }
 
@@ -133,7 +121,6 @@ export async function mintOn(
   };
 }
 
-/** Creates a payment id without any network call. */
 export async function mintId(params: MintParams, context: MintContext): Promise<MintedId> {
   assertOptions('mintId', params, MINT_OPTIONS);
   assertOptions('mintId', context, CONTEXT_OPTIONS);

@@ -5,7 +5,6 @@ import { chainNumberRules } from './chain-number.js';
 import { fieldRule, nonZeroOfLength, ofLength, type FamilyRules } from './rules.js';
 
 const ADDRESS_PREFIX = 0x41;
-/** Marks the number of a TRC-10 token. A TRC-20 token is its contract address without a mark. */
 const TRC10_MARK = 0x10;
 
 const base58check = createBase58check(sha256);

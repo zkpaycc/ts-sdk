@@ -2,7 +2,7 @@ import { getSnapshot, createRegistryClient, type RegistryClient } from '@zkpay/r
 import { AmountError } from './errors.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
 
-/** A whole number of the asset's smallest unit, as digits or a `bigint`: `'25000000'` is 25 USDC on Base. */
+/** In the asset's smallest unit: `'25000000'` is 25 USDC on Base. */
 export type AmountInput = string | bigint;
 
 const WHOLE_NUMBER_RE = /^[1-9][0-9]*$/;
@@ -13,7 +13,6 @@ const USD_STABLECOINS = new Set(['USDC', 'USDT']);
 const UNIT_HELP =
   "a whole number in the asset's smallest unit, as a string or bigint. 25 USDC on Base is '25000000', because USDC has 6 decimals there";
 
-/** Reads an amount without converting it. A JavaScript number is refused, because it can lose digits. */
 export function toAtomicAmount(amount: AmountInput): bigint {
   const isDigits = typeof amount === 'string' && WHOLE_NUMBER_RE.test(amount);
   if (typeof amount !== 'bigint' && !isDigits) {
@@ -49,7 +48,6 @@ function findListedDecimals(
   return { decimals: listed.decimals, symbol: listed.symbol };
 }
 
-/** Converts a human decimal string (e.g. `'25.00'`) into exact smallest-unit integer digits for a registry asset. */
 export function parseAssetAmount(
   decimal: string,
   network: NetworkInput,
@@ -75,7 +73,6 @@ export function parseAssetAmount(
   return scaled.toString(10);
 }
 
-/** Formats smallest-unit integer digits or `bigint` into an exact decimal string for a registry asset. */
 export function formatAssetAmount(
   smallestUnits: string | bigint,
   network: NetworkInput,

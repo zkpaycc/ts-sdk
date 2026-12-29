@@ -1,79 +1,118 @@
 # `@zkpay/checkout`
 
-Zero-framework browser helpers and custom elements for zkpay v2 checkouts and reusable payment channels.
+Opens the zkpay checkout from your site, follows a payment live, and shows pay buttons and payment addresses. It works with any framework or none.
+
+## Install
 
 ```sh
 npm install @zkpay/checkout
 ```
 
-Or load the self-contained browser bundle directly from a `<script type="module">` tag with zero bundler required:
+Without a bundler, load the browser build. It registers both elements and puts the functions on `zkpayCheckout`:
 
 ```html
 <script type="module" src="https://unpkg.com/@zkpay/checkout/dist/browser.js"></script>
 ```
 
-## Entry points
+## Open the checkout
 
-| Subpath | Contents |
-| --- | --- |
-| `@zkpay/checkout` | `openZkpayCheckout`, `watchZkpayPayment`, `renderQrSvg` |
-| `@zkpay/checkout/elements` | `registerZkpayElements`, `ZkpayChannelElement`, `ZkpayPayButtonElement` |
-| `@zkpay/checkout/browser` | Self-contained bundle that registers `<zkpay-channel>` and `<zkpay-pay-button>` automatically |
-
-## Redirect checkout (default) and optional popup mode
-
-`openZkpayCheckout` and `<zkpay-pay-button>` default to full-page redirect (`mode: 'redirect'`) for the cleanest wallet extension focus, mobile support, and back-button behavior. With Fast Return enabled, `pay.zkpay.cc` returns the buyer to your `redirect_url` seconds after the transfer is detected on chain.
+Create the payment on your server with [`@zkpay/sdk`](https://github.com/zkpaycc/ts-sdk/tree/main/packages/sdk), then pass its `checkoutUrl` to the browser:
 
 ```ts
-import { openZkpayCheckout, watchZkpayPayment } from '@zkpay/checkout';
+import { openZkpayCheckout } from '@zkpay/checkout';
 
-// Default: full-page redirect to pay.zkpay.cc
-openZkpayCheckout({
-  checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1...',
-});
+openZkpayCheckout({ checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1...' });
+```
 
-// Optional: desktop popup overlay (falls back to redirect on mobile < 640px or blocked popups)
-watchZkpayPayment({
-  paymentId: 'zkpay1...',
-  onSeen: (payment) => console.log('Detected on chain', payment.id),
-  onPaid: (payment) => console.log('Confirmed', payment.id),
-});
+This leaves your page for the checkout, and the customer comes back to the payment's `redirectUrl`. To keep your page open, use a popup:
 
+```ts
 openZkpayCheckout({
   checkoutUrl: 'https://pay.zkpay.cc/p/zkpay1...',
   mode: 'popup',
-  onSeen: () => console.log('Buyer can return (Fast Return)'),
-  onPaid: () => console.log('Confirmed'),
-  onDone: () => console.log('Checkout finished and popup closed'),
+  onPaid: ({ paymentId }) => console.log('Confirmed', paymentId),
+  onDone: () => console.log('Finished, the popup closes'),
+  onCancel: () => console.log('The customer went back'),
 });
 ```
 
-When using `mode: 'popup'`, ensure your merchant page does **not** send `Cross-Origin-Opener-Policy: same-origin` (use `same-origin-allow-popups` or `unsafe-none`) so `window.opener` stays intact across origins, and keep `watchZkpayPayment` running after `onClose` if you want to keep tracking confirmation.
+Ship only when your server says that the payment is paid, by a verified webhook or `isPaid`. Anyone can fake what a browser reports.
 
-`watchZkpayPayment` connects to `wss://rt.zkpay.cc/v2/payments/{id}/ws` and falls back to polling `GET /v2/payments/{id}` when a socket closes or fails. Always fulfill orders on the server from verified webhooks or `isPaid(await zkpay.getPayment(id))`, never from browser callbacks.
+| Option | What it does |
+| --- | --- |
+| `checkoutUrl` or `paymentId` | Which payment to open. One of them is required |
+| `mode` | `'redirect'` by default, or `'popup'`. A window narrower than 640px or a blocked popup still redirects |
+| `width`, `height` | The size of the popup, 480 by 760 by default |
+| `onReady` | Popup only, like all callbacks: checkout has loaded |
+| `onSeen`, `onPaid` | The payment was seen on chain, and it is confirmed |
+| `onDone`, `onCancel` | The customer finished, or went back. The popup closes |
+| `onClose` | The popup is closed, for any reason |
 
-## Custom elements
+A popup can't report back if your page sends `Cross-Origin-Opener-Policy: same-origin`. Use `same-origin-allow-popups` there.
 
-Register once in JavaScript (`registerZkpayElements()`) or load `@zkpay/checkout/browser`:
+## Follow a payment
+
+`watchZkpayPayment` listens over a WebSocket and polls the API when that fails. It returns a function that stops it.
+
+```ts
+import { watchZkpayPayment } from '@zkpay/checkout';
+
+const stop = watchZkpayPayment({
+  paymentId: 'zkpay1...',
+  onSeen: (payment) => console.log('Seen on chain', payment.id),
+  onPaid: (payment) => console.log('Confirmed', payment.id),
+  onError: (error) => console.error(error),
+});
+```
+
+`onUpdate` gets every change, and `onTransfer` each transfer. `pollIntervalMs` is 5000 by default.
+
+## Elements
+
+Register the elements once, or load the browser build, which does it for you:
+
+```ts
+import { registerZkpayElements } from '@zkpay/checkout/elements';
+
+registerZkpayElements();
+```
+
+`<zkpay-pay-button>` opens the checkout of one payment:
 
 ```html
 <zkpay-pay-button
-  payment-id="zkpay1..."
+  checkout-url="https://pay.zkpay.cc/p/zkpay1..."
   display-amount="25.00"
   asset="USDC"
 ></zkpay-pay-button>
+```
 
+`<zkpay-channel>` shows the address that a customer can pay again and again, with its QR code and the transfers as they arrive:
+
+```html
 <zkpay-channel
   payment-id="zkpay1..."
   expected-destination="0x1111111111111111111111111111111111111111"
 ></zkpay-channel>
 ```
 
-- **Local destination verification:** `<zkpay-channel>` decodes the `zkpay1...` payment ID in the browser, verifies the contract anchor against `@zkpay/registry`, compares the embedded recipient against `expected-destination`, and derives the deposit address locally. Mismatches refuse to render an address and emit `zkpay-error`.
-- **Strict CSP compatibility:** Shadow DOM styles use constructable stylesheets (`adoptedStyleSheets`) so both elements render cleanly under `style-src 'self'` without `'unsafe-inline'`, falling back to `<style>` only on runtimes that lack `adoptedStyleSheets`.
-- **Formatted live transfers:** Incoming transfers are formatted with `@zkpay/registry` decimals (including checksummed EVM CAIP-19 asset IDs) and emit `zkpay-transfer-seen` / `zkpay-transfer-confirmed` events.
+It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet.
 
-In Vue 3, configure `isCustomElement: (tag) => tag.startsWith('zkpay-')` so Vue passes attributes straight through to the custom elements.
+| Element | Attributes | Events |
+| --- | --- | --- |
+| `<zkpay-pay-button>` | `checkout-url` or `payment-id`, `label`, `display-amount`, `asset`, `mode`, `theme`, `disabled`, `options` | `zkpay-seen`, `zkpay-paid`, `zkpay-done`, `zkpay-cancel`, `zkpay-close` (popup only), `zkpay-error` |
+| `<zkpay-channel>` | `payment-id`, `expected-destination`, `channels`, `theme` | `zkpay-transfer-seen`, `zkpay-transfer-confirmed`, `zkpay-error` |
+
+`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties. `theme` is `light`, `dark` or `auto`.
+
+Both elements work under a Content Security Policy with `style-src 'self'`. In Vue, set `isCustomElement: (tag) => tag.startsWith('zkpay-')`.
+
+## Docs
+
+- [Checkout and embed](https://docs.zkpay.cc/checkout-and-embed)
+- [Framework integrations](https://docs.zkpay.cc/integrations)
+- [Payment channels](https://docs.zkpay.cc/payment-channels)
+- [Live demo](https://zkpay.cc/demo)
 
 ## License
 

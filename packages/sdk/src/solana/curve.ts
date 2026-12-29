@@ -57,7 +57,7 @@ function uvRatio(u: bigint, v: bigint): bigint | null {
   return x;
 }
 
-/** Decides like `curve25519-dalek`, which the Solana runtime uses. */
+/** Has to decide like `curve25519-dalek`, which the Solana runtime uses. */
 export function isOnEd25519Curve(bytes: Uint8Array): boolean {
   if (bytes.length !== 32) {
     return false;

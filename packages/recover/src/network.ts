@@ -6,7 +6,6 @@ import { resolveNetwork, type AssetNetwork } from '@zkpay/sdk/mint';
 import { usageError } from './errors.js';
 import { REGISTRY } from './registry.js';
 
-/** The CAIP-2 id. One that nobody listed still gets a name, so that every command can show it. */
 export function describeNetwork(family: number, ref: Uint8Array): string {
   const known = toCaip2(family, ref, SUI_NETWORK_REF_MAP);
   if (known !== undefined) return known;
@@ -32,7 +31,6 @@ function findListedNetwork(text: string): AssetNetwork | undefined {
   }
 }
 
-/** The EVM network that `--network` names, listed or not. */
 export function parseEvmNetwork(text: string): AssetNetwork {
   const written = fromCaip2(text);
   const network =

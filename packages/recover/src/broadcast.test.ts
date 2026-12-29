@@ -13,7 +13,6 @@ const NO_ANSWER = new TransportError('The RPC did not answer');
 
 type Step = Error | TransactionStatus<string>;
 
-/** The last entry of each list answers all later rounds. */
 async function run(sends: readonly (Error | undefined)[], statuses: readonly Step[]) {
   let sent = 0;
   let read = 0;

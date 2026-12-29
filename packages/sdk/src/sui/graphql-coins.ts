@@ -35,7 +35,6 @@ interface CoinsData {
 
 export interface CoinPage {
   readonly coins: readonly SuiCoinObject[];
-  /** `null` on the last page. */
   readonly nextCursor: string | null;
 }
 

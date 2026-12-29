@@ -11,7 +11,6 @@ export interface SolanaPaymentRequestOptions {
 const NATIVE_RENT_NOTE =
   'When empty, a Solana deposit needs at least the 0-byte rent minimum (about 0.00033 SOL) to receive native SOL.';
 
-/** Gives a Solana Pay link only when both options say that the wallet can pay it. */
 export function buildSolanaPaymentRequest(
   id: DecodedId,
   { address }: Deposit,

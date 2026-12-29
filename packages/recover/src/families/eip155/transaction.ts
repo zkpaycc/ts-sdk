@@ -16,7 +16,6 @@ import { estimateFeesPerGas, getTransactionCount } from 'viem/actions';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
 
 export interface EvmNode {
-  /** Refuses an endpoint of another chain. */
   readonly reader: FetchEip155Reader;
   readonly chainId: bigint;
 }
@@ -29,7 +28,7 @@ export interface EvmCall {
 }
 
 const WAIT_MS = 5 * 60_000;
-/** Keeps the transaction valid while the base fee doubles. Only the real base fee is paid. */
+/** Leaves room for the base fee to double. Only the real base fee is paid. */
 const BASE_FEE_MULTIPLIER = 2;
 
 function createViemClient({ reader, chainId }: EvmNode) {
@@ -54,7 +53,7 @@ async function readFees(client: ViemClient) {
   }
 }
 
-/** viem wraps the error of the RPC client in its own, whose message holds the whole request. */
+/** The message of viem's error holds the whole request. */
 function unwrap(err: unknown): unknown {
   if (!(err instanceof BaseError)) return err;
   return err.walk((cause) => cause instanceof ZkpayError) ?? new Error(err.shortMessage, { cause: err });
@@ -71,7 +70,6 @@ async function readTerms(client: ViemClient, sender: Hex) {
   }
 }
 
-/** `readResult` tells from the logs of the mined transaction what it did. */
 export async function signCall<T>(
   call: EvmCall,
   account: PrivateKeyAccount,

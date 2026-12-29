@@ -16,15 +16,16 @@ import { asPayment } from './payment-shape.js';
 
 export interface PaymentDetails {
   readonly metadata?: Readonly<Record<string, string>>;
-  /** Your own label, such as an order number. It never changes the payment. Needs an `apiKey`. */
+  /** Needs an `apiKey`. */
   readonly referenceId?: string;
-  /** Where checkout sends the customer afterwards. */
   readonly redirectUrl?: string;
-  /** Where checkout sends the customer if they go back before paying. */
   readonly cancelUrl?: string;
-  /** Whether checkout enables Fast Return on seen (`'detected'`) or waits for confirmation (`'confirmed'`). */
+  /**
+   * `'detected'` sends the customer back before the payment is final, so don't ship on their
+   * return.
+   */
   readonly returnOn?: 'detected' | 'confirmed';
-  /** Seconds before checkout automatically redirects back to `redirectUrl`. `0` disables it. */
+  /** `0` turns the automatic redirect off. */
   readonly autoRedirectSeconds?: number;
   /** Only without an `apiKey`. With one, add the endpoint in the dashboard. */
   readonly webhookUrl?: string;
@@ -58,22 +59,20 @@ export interface CreatedPayment {
 
 export interface UnverifiedPayment {
   readonly id: string | undefined;
-  /** Why it is not in `data`. */
   readonly error: ZkpayError;
 }
 
 export interface PaymentPage {
   readonly data: readonly Payment[];
   /**
-   * Payments of your account that failed the check against your own config, such as one that pays a
-   * wallet you no longer have in `destinations`. Don't act on them before you know why.
+   * Payments that don't fit your config, such as one to a wallet that is no longer in
+   * `destinations`. Find out why before you act on them.
    */
   readonly unverified: readonly UnverifiedPayment[];
   readonly nextCursor: string | null;
 }
 
 export interface ListPaymentsParams {
-  /** The `nextCursor` of the page before. */
   readonly cursor?: string | null | undefined;
   readonly limit?: number | undefined;
 }
@@ -121,7 +120,6 @@ function readId(answer: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined;
 }
 
-/** Nothing that the API says about a payment is returned before it agrees with the payment's own id. */
 async function verifyPayment(
   answer: unknown,
   { merchant, checkoutOrigin }: PaymentsContext,

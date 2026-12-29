@@ -11,7 +11,6 @@ const ADAPTERS = createAdapterSet([eip155Adapter, solanaAdapter, suiAdapter]);
 export interface DeploymentCheck {
   readonly network: string;
   readonly scheme: string;
-  /** Missing when the chain confirms the contract. */
   readonly problem?: string;
 }
 
@@ -56,10 +55,7 @@ async function findProblem(
   return findMissingEvmContract(rpcs, BigInt(network.networkRef));
 }
 
-/**
- * Reads the contract of every `active` deployment from its chain. The SDK creates payments from the
- * registry without a chain read, so a single wrong entry has to stop a release.
- */
+/** The SDK trusts the registry without a chain read, so a wrong entry has to stop a release. */
 export function checkActiveDeployments(
   snapshot: Snapshot,
   findRpcs: FindRpcs = getPublicRpcs,

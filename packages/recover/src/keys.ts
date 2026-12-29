@@ -14,7 +14,7 @@ const RAW_KEYS = [
   /^\s*\[/,
 ];
 
-/** Takes only the place of a key, because other programs can read the arguments of this one. */
+/** Refuses the key itself, because other programs can read the arguments of this one. */
 export function parseKeySource(text: string): KeySource {
   const source = text.trim();
   if (source === 'prompt') return { kind: 'prompt' };

@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
 
-/** Only these exports of `@zkpay/sdk` may load a chain library. */
 const NEEDS_CHAIN_LIBRARY = [
   './evm/pay',
   './evm/sweep',
@@ -37,7 +36,6 @@ function listExternalImports(entryPoint: string): string[] {
   return [...new Set(imports.filter(({ external }) => external).map((each) => each.path))];
 }
 
-/** A user of one chain must not have to install the libraries of the others. */
 export function findUndeclaredImports(sdkDir: string): string[] {
   const { name: packageName = '@zkpay/sdk', exports, dependencies } = JSON.parse(
     readFileSync(path.join(sdkDir, 'package.json'), 'utf8'),

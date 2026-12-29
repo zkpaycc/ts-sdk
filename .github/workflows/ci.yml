@@ -45,6 +45,9 @@ jobs:
           pnpm -v
           pnpm exec tsc -v
 
+      - name: Refuse paths into somebody's home directory
+        run: pnpm check:paths
+
       - name: Check the strict flags of every tsconfig
         run: pnpm check:tsconfigs
 

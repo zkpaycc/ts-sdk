@@ -11,7 +11,6 @@ import { SUI_1_SCHEME } from '../../src/sui/schemes/sui-1.gen.js';
 import { buildImmutablePublishTx } from '../../src/sui/sweep.js';
 import { PACKAGE_ID, REGISTRY_ID } from './payment.js';
 
-/** The whole genesis digest. Its first 4 bytes are the network ref of the testnet. */
 export const TESTNET_CHAIN_ID = '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD';
 export const OBJECT_DIGEST = '11111111111111111111111111111112';
 const DEPLOYER = `0x${'22'.repeat(32)}`;
@@ -24,7 +23,6 @@ export interface FakeRegistry {
   readonly contents: Uint8Array | null;
 }
 
-/** What the chain knows about a transaction. `pruned` ones are gone from the full node. */
 export type FakeTransaction = Uint8Array | 'pruned' | 'genesis';
 
 export function encodeRegistry(
@@ -45,7 +43,6 @@ export async function buildBytes(transaction: Transaction): Promise<Uint8Array> 
 export const digestOf = (bytes: Uint8Array): string =>
   TransactionDataBuilder.getDigestFromBytes(bytes);
 
-/** A chain with the zkpay package on it. Tests change what it holds and what its nodes refuse. */
 export class FakeSuiChain {
   chainIdentifier = TESTNET_CHAIN_ID;
   registry: FakeRegistry | ReadFailure | null = {
@@ -61,7 +58,6 @@ export class FakeSuiChain {
     ),
   };
   linkage: readonly string[] = ['0x1', '0x2'];
-  /** The digest that the package names, and what the full node answers for it. */
   publishDigest: string | undefined;
   publish: FakeTransaction = 'genesis';
   coins: readonly SuiCoinObject[] = [];

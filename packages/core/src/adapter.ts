@@ -13,21 +13,12 @@ export type SchemeConstants = Readonly<Record<string, Uint8Array | string | numb
 export interface VerifiedAnchorFields {
   readonly family: FamilyName;
   readonly scheme: number;
-  /** The payment ID's anchor bytes covered by this verification. */
   readonly anchor: Uint8Array;
-  /** The payment ID's network ref bytes covered by this verification. */
   readonly network: Uint8Array;
   readonly source: 'offline' | 'chain' | 'registry';
-  /** Scheme constants required by `deriveDeposit` (e.g. implementation address, code cell, registry ID). */
   readonly constants: SchemeConstants;
 }
 
-/**
- * Branded witness produced only by `issueVerifiedAnchor` (`@zkpay/core/adapter-internal`).
- * `FamilyAdapter.deriveDeposit` accepts only a `VerifiedAnchor` matching the exact ID being derived.
- *
- * Prevents accidental omission of anchor verification; not a cryptographic security boundary.
- */
 export interface VerifiedAnchor extends VerifiedAnchorFields {
   readonly [verifiedAnchorBrand]: true;
 }
@@ -38,11 +29,9 @@ export type AnchorCheck =
   | {
       readonly status: 'unchecked';
       readonly reason: 'no-reader' | 'reader-failed';
-      /** The error behind `reader-failed`, when the adapter reports it. */
       readonly cause?: unknown;
     };
 
-/** Why `FamilyAdapter.checkDestination` refuses a destination, by family. */
 export const DESTINATION_REFUSAL_CODES = {
   eip155: {
     rejectsNative: 'destination_rejects_native',
@@ -68,25 +57,19 @@ export type DestinationCheck =
   | {
       readonly status: 'unchecked';
       readonly reason: 'no-check-for-family' | 'reader-failed';
-      /** The error behind `reader-failed`, when the adapter reports it. */
       readonly cause?: unknown;
     };
 
 export type DepositExtras = Record<string, unknown> & {
-  /** Solana: CAIP-19 -> deposit ATA under the asset's token program. */
   readonly tokenAccounts?: Readonly<Record<string, string>>;
-  /** Sui: the registry object ID the derived deposit derives from. */
   readonly registryId?: string;
 };
 
 export interface Deposit<E extends Record<string, unknown> = DepositExtras> {
   readonly family: FamilyName;
   readonly scheme: number;
-  /** Canonical formatted deposit address (`formatAddress` output). */
   readonly address: string;
-  /** Raw deposit address bytes. */
   readonly raw: Uint8Array;
-  /** What only this family has, such as the token accounts on Solana. */
   readonly extras: E;
 }
 
@@ -95,21 +78,17 @@ export type PaymentRequest =
   | { readonly kind: 'address'; readonly address: string; readonly note?: string };
 
 export interface AssetRef {
-  /** The CAIP-19 id. */
   readonly caip19: string;
-  /** The asset term of a payment id. `null` is the network's own coin. */
+  /** `null` is the network's own coin. */
   readonly raw: Uint8Array | null;
-  /** For showing an amount to people. `undefined` when nobody said how many the token has. */
   readonly decimals: number | undefined;
 }
 
 export interface Balance {
   readonly asset: AssetRef;
-  /** Atomic unit balance (`bigint` everywhere; JS `number` is never accepted for amounts). */
   readonly amount: bigint;
-  /** Optional chain-specific balance form (e.g. `'coin-objects' | 'address-balance'` on Sui). */
+  /** On Sui, `coin-objects` or `address-balance`. An asset has a row for each, so add them up. */
   readonly form?: string;
-  /** Account holding the balance when distinct from the deposit address (Solana ATA). */
   readonly account?: string;
 }
 
@@ -121,7 +100,6 @@ export interface Eip155StateOverrideEntry {
 export interface Eip155Call {
   readonly to: string;
   readonly data: Uint8Array;
-  /** Without it, the node gives the call as much as it allows. */
   readonly gas?: bigint;
   readonly stateOverride?: Readonly<Record<string, Eip155StateOverrideEntry>>;
 }
@@ -182,9 +160,9 @@ export interface SuiReader {
 }
 
 export interface ReaderOptions {
-  /** Network ref that every endpoint must serve. The reader refuses the others. */
+  /** Without it, nothing checks which network an endpoint serves. */
   readonly network?: Uint8Array;
-  /** Without it, the reader also counts the newest block, which the network can still drop. */
+  /** Without it, the newest block counts too, which the network can still drop. */
   readonly finality?: 'safe' | 'finalized';
 }
 
@@ -198,18 +176,12 @@ export type FamilyReader<F extends FamilyName = FamilyName> = F extends keyof Fa
   ? FamilyReaderMap[F]
   : Record<string, unknown>;
 
-/** What a registry lists about one deployed contract scheme. */
 export interface ListedDeployment {
   readonly anchor: string;
   readonly treasury: string;
-  /** On Sui, the package that holds the contract. */
   readonly packageId?: string;
 }
 
-/**
- * Everything zkpay needs to know about one chain family. `@zkpay/sdk` has the adapters for the
- * launched ones, and another family needs only another adapter.
- */
 export interface FamilyAdapter<
   F extends FamilyName = FamilyName,
   R = FamilyReader<F>,
@@ -218,18 +190,12 @@ export interface FamilyAdapter<
   readonly family: F;
   readonly code: number;
   readonly schemes: readonly number[];
-  /** The token standards of this family, each with the asset namespace that CAIP-19 has for it. */
   readonly tokenStandards: Readonly<Record<string, string>>;
 
   parseAddress(text: string): Uint8Array;
   formatAddress(bytes: Uint8Array, network: Uint8Array): string;
-  /** Writes a token as the asset term of a payment id. Throws `AddressError` for a malformed one. */
   encodeToken(reference: string, standard: string): Uint8Array;
 
-  /**
-   * The constants that `deriveDeposit` and the sweep builders need for a deployment the registry
-   * lists. Throws `UnsupportedAnchorError` for one that this adapter was not built for.
-   */
   deploymentConstants(deployment: ListedDeployment): SchemeConstants;
   checkAnchor(id: DecodedId, ctx?: { readonly reader?: R }): Promise<AnchorCheck>;
   deriveDeposit(id: DecodedId, anchor: VerifiedAnchor): Promise<Deposit<E>>;
@@ -239,7 +205,6 @@ export interface FamilyAdapter<
   createReader(endpoint: string | readonly string[], options?: ReaderOptions): R;
 }
 
-/** An adapter of any family, so that adapters with different readers fit into one list. */
 export interface AnyFamilyAdapter {
   readonly family: FamilyName;
   readonly code: number;
@@ -260,24 +225,14 @@ export interface AnyFamilyAdapter {
 }
 
 export interface AdapterSet {
-  /** Returns the adapter registered for a numeric family code, or `undefined`. */
   getByCode(code: number): AnyFamilyAdapter | undefined;
-  /** Returns the adapter registered for a family name, or `undefined`. */
   getByFamily<F extends KnownFamilyName>(family: F): FamilyAdapter<F> | undefined;
   getByFamily(family: FamilyName): AnyFamilyAdapter | undefined;
-  /** Returns `true` if an adapter is registered for the given family name or code. */
   has(familyOrCode: FamilyName | number): boolean;
-  /**
-   * Routes a decoded payment ID to its adapter by family code.
-   * Throws `UnsupportedFamilyError` if no adapter handles the family, or
-   * `UnsupportedSchemeError` if the adapter does not support `id.fields.scheme`.
-   */
   forId(id: DecodedId): AnyFamilyAdapter;
-  /** Returns all registered adapters in registration order. */
   list(): readonly AnyFamilyAdapter[];
 }
 
-/** Finds the adapter of a payment id. Throws when two adapters are for the same family. */
 export function createAdapterSet(adapters: readonly AnyFamilyAdapter[]): AdapterSet {
   const byCode = new Map<number, AnyFamilyAdapter>();
   const byFamily = new Map<string, AnyFamilyAdapter>();

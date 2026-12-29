@@ -22,7 +22,6 @@ function checkTagOrder(tag: number, previous: number): void {
   );
 }
 
-/** The terms as they stand at the end of a payload. Throws `IdError` when their tags do not ascend. */
 export function encodeTerms(terms: readonly Term[]): Uint8Array {
   return concatBytes(
     terms.flatMap(({ tag, value }, index) => {
@@ -78,7 +77,6 @@ function readCoreTerms(terms: readonly Term[], assetRule: FieldRule | undefined)
   };
 }
 
-/** `assetRule` is `undefined` for a scheme this version does not know. */
 export function interpretTerms(
   terms: readonly Term[],
   assetRule: FieldRule | undefined,

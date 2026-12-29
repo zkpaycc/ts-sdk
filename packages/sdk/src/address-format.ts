@@ -8,7 +8,6 @@ const FORMAT_ADDRESS: ReadonlyMap<string, (address: Uint8Array) => string> = new
   ['sui', formatSuiAddress],
 ]);
 
-/** How the API writes an address of the family. Unlike an adapter, it cannot derive one. */
 export function addressFormatOf(family: string): ((address: Uint8Array) => string) | undefined {
   return FORMAT_ADDRESS.get(family);
 }

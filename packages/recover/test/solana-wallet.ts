@@ -4,7 +4,6 @@ import { formatSolanaAddress } from '@zkpay/sdk/solana';
 
 export interface SolanaWallet {
   readonly address: string;
-  /** What `solana-keygen` writes into its file. */
   readonly key: string;
 }
 

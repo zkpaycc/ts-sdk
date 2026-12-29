@@ -4,9 +4,9 @@ import { createJsonRpcClient, type JsonRpcClient, type RpcClientOptions } from '
 import { decodeSolanaTokenAccount } from './token-account.js';
 
 export interface SolanaRpcReaderOptions extends RpcClientOptions {
-  /** The newest block that counts. The network can still drop a `confirmed` one. */
+  /** The network can still drop a `confirmed` block. */
   readonly commitment?: 'confirmed' | 'finalized';
-  /** The reader refuses every endpoint that serves another cluster. */
+  /** Without it, nothing checks which cluster an endpoint serves. */
   readonly genesisHash?: string;
 }
 
@@ -28,7 +28,6 @@ function toAccountInfo({ lamports, owner, executable, data }: RpcAccount): Solan
   return { lamports: BigInt(lamports), owner, executable, data: base64.decode(data[0]) };
 }
 
-/** Reads over `fetch`, without a chain library. Several URLs are asked in turn until one answers. */
 export function createSolanaRpcReader(
   endpoint: string | readonly string[],
   { genesisHash, commitment = 'confirmed', ...options }: SolanaRpcReaderOptions = {},
@@ -73,7 +72,6 @@ export function createSolanaRpcReader(
       return BigInt(await readValue<number>('getBalance', address));
     },
 
-    /** `null` when there is no such token account. */
     async getTokenAccountBalance(address) {
       const account = await getAccountInfo(address);
       return account && (decodeSolanaTokenAccount(account)?.amount ?? null);

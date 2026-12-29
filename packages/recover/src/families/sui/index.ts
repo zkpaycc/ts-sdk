@@ -37,7 +37,6 @@ function connectToGraphql(network: AssetNetwork, endpoints: Endpoints): Connecti
   };
 }
 
-/** The full node answers everything but the transaction that published the package, once it pruned it. */
 function connectToGrpc(network: AssetNetwork, endpoints: Endpoints): Connection {
   const { caip2 } = network;
   const historyUrl = endpoints.historyRpc ?? getPublicRpcs(caip2).find(isSuiGraphqlUrl);

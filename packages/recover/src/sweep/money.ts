@@ -8,7 +8,6 @@ import { toJson, toLines, type OpenAsset } from './result.js';
 
 export interface Money {
   readonly holdings: readonly Holding[];
-  /** What could not be read. */
   readonly unread: readonly OpenAsset[];
 }
 
@@ -31,7 +30,6 @@ async function readChosen(
   return { held: [{ asset, balances: [balance] }], unread: [] };
 }
 
-/** Finds what there is to sweep. Throws when that is nothing. */
 export async function findMoney(payment: OpenPayment, args: CommandArgs): Promise<Money> {
   const { held, unread } = await readChosen(payment, args);
   const holdings = held.filter(isWorthSweeping);

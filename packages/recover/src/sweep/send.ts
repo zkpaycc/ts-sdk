@@ -7,9 +7,7 @@ import { combineResults, toResult, type OpenAsset, type SweepResult } from './re
 
 export interface SentSweep {
   readonly result: SweepResult;
-  /** Every transaction that a node was offered, also one that it refused. */
   readonly txHashes: readonly string[];
-  /** Why the run stopped before its last transaction landed. */
   readonly problem?: string;
 }
 
@@ -18,11 +16,7 @@ function leaveOpen(steps: readonly Step[], reason: OpenAsset['reason']): SweepRe
   return { swept: [], open: [...new Set(assets)].map((asset) => ({ asset, reason })) };
 }
 
-/**
- * Signs and sends one transaction after the other, and takes what each forwarded from what the
- * contract recorded. Never throws once something was sent. Stops at the first transaction that does
- * not land, because the next one would come from the same wallet.
- */
+/** Must not throw once something was sent, because an error means that nothing was. */
 export async function sendSweeps(
   steps: readonly Step[],
   signer: Signer,

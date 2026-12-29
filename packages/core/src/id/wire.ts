@@ -1,7 +1,6 @@
 import { concatBytes } from '../bytes.js';
 import { IdError } from '../errors.js';
 
-/** In front of a length or a family code that does not fit into one byte. */
 export const ESCAPE = 0xff;
 
 export function uint16Bytes(value: number): Uint8Array {
@@ -20,7 +19,6 @@ export function withLengthPrefix(bytes: Uint8Array): Uint8Array {
   return concatBytes([prefix, bytes]);
 }
 
-/** Reads a payload from front to back, and fails when the bytes end too early. */
 export class PayloadReader {
   readonly #bytes: Uint8Array;
   #offset = 0;

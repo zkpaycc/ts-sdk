@@ -18,12 +18,9 @@ const KEY = ['--key', 'env:SWEEPER_KEY'];
 const WITH_KEY: Person = { env: { SWEEPER_KEY: FUNDED_WALLET.key } };
 const EMPTY_WALLET_KEY = `0x${'5e'.repeat(32)}`;
 const REFUSES_COIN = '0x60006000fd';
-/** The code of a merchant that refuses coins that come with less than 60,000 gas. */
 const WANTS_60_000_GAS = '0x5a61ea6011600957005b5f5ffd';
-/** The code of a merchant that spends about 22,000 gas on each slot when coins arrive. */
 const writesSlots = (count: number) =>
   `0x61${count.toString(16).padStart(4, '0')}5b808055600190038060035700`;
-/** A token whose `balanceOf` answers 1,000 and whose `transfer` uses up all gas. */
 const BURNS_ALL_GAS = '0x5f3560e01c6370a0823114600f57fe5b6103e85f5260205ff3';
 
 interface SweepJson {
@@ -48,7 +45,6 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   let chain: Anvil;
   let token: Address;
   let rpc: JsonRpcServer;
-  /** Answers in place of the node. `undefined` leaves the call to it. */
   let intercept: (
     call: JsonRpcCall,
   ) => JsonRpcReply | undefined | Promise<JsonRpcReply | undefined>;
@@ -69,7 +65,6 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
   });
 
   let merchants = 0;
-  /** Each has an address and storage of its own. */
   async function newSmartMerchant(code: string): Promise<string> {
     merchants += 1;
     const address = `0x${String(merchants).padStart(40, 'd')}`;

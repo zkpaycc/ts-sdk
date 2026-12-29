@@ -27,14 +27,13 @@ export const suiAdapter: FamilyAdapter<'sui', SuiReader> = {
   formatAddress: (bytes) => formatSuiAddress(bytes),
   encodeToken: (coinType) => encodeSuiCoinType(coinType),
   deploymentConstants,
-  /** Each network has a package and a Registry of its own, so only a reader can confirm them. */
   checkAnchor: (id, { reader } = {}) => checkAnchor(id, reader),
   // eslint-disable-next-line @typescript-eslint/require-await -- a wrong anchor has to reject
   deriveDeposit: async (id, anchor) => deriveDeposit(id, anchor),
   paymentRequest: toPaymentRequest,
   readBalances,
   checkDestination: (destination, _network, reader) => checkDestination(destination, reader),
-  /** Sui never drops a checkpoint, so every answer is final. */
+  /** Sui never drops a checkpoint, so there is no `finality` to choose. */
   createReader: (endpoint, { network } = {}) =>
     createSuiGraphqlReader(
       endpoint,

@@ -1,11 +1,9 @@
 import type { Asset, Network, SchemeDeployment, Snapshot, WebhookSigner } from './types.gen.js';
 
-/** All but `family` keep a network when one of its deployments matches all that is given. */
 export interface NetworkFilter {
   readonly family?: string;
   readonly scheme?: string;
   readonly status?: string;
-  /** Such as `isOpen`, `isServed` or `isDeployed`. */
   readonly deployment?: (deployment: SchemeDeployment) => boolean;
 }
 
@@ -37,7 +35,6 @@ function toPrefixedHex(bytes: Uint8Array): string {
   return `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** One key for every way to write an asset: ERC-20 addresses in any case, other ids encoded or not. */
 function assetKey(assetId: string): string {
   if (/^eip155:\d+\/erc20:0x[0-9a-fA-F]{40}$/.test(assetId)) return assetId.toLowerCase();
   return assetId.replaceAll(/%([0-7][0-9a-f])/gi, (_, hex: string) =>
@@ -49,7 +46,6 @@ function matches(value: string, wanted: string | undefined): boolean {
   return wanted === undefined || value === wanted;
 }
 
-/** The lookups of this package over another snapshot, such as one with a local chain. */
 export function createRegistryClient(snapshot: Snapshot): RegistryClient {
   const { networks, assets, schemeDeployments, webhookSigners } = snapshot;
   const networkByCaip2 = indexBy(networks, ({ caip2 }) => caip2);

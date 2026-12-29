@@ -35,32 +35,24 @@ import {
 } from './webhook/verify.js';
 
 export interface ZkpayClient {
-  /**
-   * Creates a payment and registers it with zkpay. Every call creates a new one, so save `payment.id`
-   * before you show the address.
-   */
+  /** Every call creates a new payment, so save `payment.id` before you show the address. */
   createPayment(params: CreatePaymentParams): Promise<CreatedPayment>;
-  /** Atomically returns the existing channel for `(network, asset, referenceId)` or creates one. Needs an `apiKey`. */
+  /** Needs an `apiKey`. */
   getOrCreateChannel(params: GetOrCreateChannelParams): Promise<ChannelResult>;
-  /** Takes the id of a payment, or its digest. */
   getPayment(id: string): Promise<Payment>;
   /** Needs an `apiKey`. */
   listPayments(params?: ListPaymentsParams): Promise<PaymentPage>;
-  /** Checks that a webhook came from zkpay and is about a payment you created. */
+  /** The event can also be `payment.seen` or `payment.partial`. Check `type` before you ship. */
   verifyWebhook(
     rawBody: string | Uint8Array,
     headers: WebhookHeaders,
     checks: WebhookChecks,
   ): Promise<VerifiedWebhook>;
-  /** Looks up an asset that zkpay lists, such as for its decimals. */
   getAsset(network: NetworkInput, asset: string): AssetInfo;
-  /** Asks the chain whether your destination on this network, or `address`, can take its own coin. */
   checkDestination(network: NetworkInput, address?: string): Promise<DestinationCheck>;
-  /** Throws `DestinationMismatchError` unless the id is intact and pays one of your destinations. */
   assertOwnId(id: string): DecodedId;
-  /** Reads what a deposit address holds from the chain, not from zkpay. */
+  /** Asks your own RPC only if you set it in `rpcs`. Do that before you ship on the answer. */
   readDeposit(id: string, options?: ReadDepositOptions): Promise<ReadDepositResult>;
-  /** Creates a payment id without telling zkpay. Makes no network call. */
   createPaymentId(params: MintParams): Promise<MintedId>;
 }
 
@@ -101,7 +93,6 @@ function mintFor(
   });
 }
 
-/** A webhook has its own error codes for what `assertOwnPayment` finds. */
 async function checkWebhookPayment(
   payment: PayerPayment,
   merchant: Merchant,

@@ -16,7 +16,6 @@ import { resolveNetwork } from './networks.js';
 
 const { BASE_SEPOLIA, SOLANA_DEVNET, SUI_TESTNET } = NETWORKS;
 
-/** An adapter for schemes that no contract has yet. */
 function evmAdapter(schemes: readonly number[]): AnyFamilyAdapter {
   return { ...(eip155Adapter as unknown as AnyFamilyAdapter), schemes };
 }
@@ -26,7 +25,6 @@ function anchorOnBaseSepolia(chains: Chains): VerifiedAnchor {
   return anchorForNewPayment(chains, network, adapterOn(chains, network));
 }
 
-/** The registry after a second contract was deployed on Base Sepolia. */
 function withSecondScheme(first: string, second: string): Snapshot {
   return withDeployments((deployment) =>
     deployment.caip2 === BASE_SEPOLIA

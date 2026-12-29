@@ -19,7 +19,6 @@ export interface CallResult {
 
 const presence = new WeakMap<Eip155Reader, Promise<boolean>>();
 
-/** Asks each reader only once. */
 export function hasMulticall3(reader: Eip155Reader): Promise<boolean> {
   const known = presence.get(reader);
   if (known !== undefined) return known;
@@ -29,7 +28,6 @@ export function hasMulticall3(reader: Eip155Reader): Promise<boolean> {
   return found;
 }
 
-/** Runs the calls one after the other on the same state. One that fails does not stop the rest. */
 export async function callInOrder(
   reader: Eip155Reader,
   calls: readonly ContractCall[],

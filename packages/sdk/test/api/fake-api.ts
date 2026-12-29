@@ -13,7 +13,6 @@ import { renderPayment } from './render-payment.js';
 
 export interface ApiRequest {
   readonly method: string;
-  /** With its query. */
   readonly path: string;
   readonly headers: IncomingHttpHeaders;
   readonly body: unknown;
@@ -44,14 +43,10 @@ export function refusal(
   return { status, body: { error: { code, message, request_id: 'req_1', ...details } } };
 }
 
-/** The payments part of the zkpay API as a real HTTP server. */
 export class FakeApi {
   readonly requests: ApiRequest[] = [];
-  /** By id, in the order they were created. */
   readonly payments = new Map<string, Payment>();
-  /** Replies in place of the API. `undefined` leaves the request to it. */
   intercept: ((request: ApiRequest) => ApiReply | undefined) | undefined;
-  /** Changes every payment on its way out. */
   tamper: (payment: Payment) => unknown = (payment) => payment;
   private readonly server: Server;
 

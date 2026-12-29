@@ -4,7 +4,6 @@ import { paymentFields } from './payment-fields.js';
 
 export const USDC = hexToBytes('833589fcd6edb6e08f4c7c32d4f71b54bda02913');
 
-/** The worked example of the spec, `id/SPEC.md`: 100 USDC on Base. */
 export const EXAMPLE = {
   fields: paymentFields('eip155', {
     terms: [

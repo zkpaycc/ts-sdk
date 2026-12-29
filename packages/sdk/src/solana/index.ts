@@ -68,7 +68,6 @@ export const solanaAdapter: FamilyAdapter<'solana', SolanaReader> = {
   encodeToken: (mint, standard) =>
     encodeSolanaAssetTerm(standard === 'token-2022' ? 'token-2022' : 'token', mint),
   deploymentConstants,
-  /** The program sits at another address on each cluster, so only a reader can confirm it. */
   checkAnchor: (id, { reader } = {}) => checkAnchor(id, reader),
   // eslint-disable-next-line @typescript-eslint/require-await -- a wrong anchor has to reject
   deriveDeposit: async (id, anchor) => deriveDeposit(id, anchor),

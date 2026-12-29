@@ -68,7 +68,6 @@ afterEach(() => {
   cluster.close();
 });
 
-/** For SOL, or for the token of one of the two programs. */
 async function newPayment(kind?: SolanaTokenProgramKind) {
   const { raw } = kind === undefined ? SOL : tokenAsset(MINT, kind);
   const reader = createSolanaRpcReader(cluster.url);

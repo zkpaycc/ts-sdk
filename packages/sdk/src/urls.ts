@@ -1,6 +1,5 @@
 import { SdkConfigError } from './errors.js';
 
-/** Requests and links get their path added to this URL, so it ends without a slash. */
 export function parseBaseUrl(option: string, value: string): string {
   const url = URL.parse(value);
   const isHttp = url?.protocol === 'http:' || url?.protocol === 'https:';

@@ -23,11 +23,9 @@ const { cases } = readVectorSuite('webhooks').get('conformance.json') as {
   readonly cases: readonly [GoldenCase];
 };
 
-/** The signed delivery that the docs and the spec show: 100 USDC on Base were paid. */
 export const [GOLDEN] = cases;
 export const GOLDEN_ID = GOLDEN.headers['webhook-id'] ?? '';
 
-/** Signs a body as the backend does, with viem in place of the code under test. */
 export async function signDelivery(
   rawBody: string | Uint8Array,
   {

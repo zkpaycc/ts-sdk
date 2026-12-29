@@ -2,11 +2,9 @@ import type { AssetRef } from '@zkpay/core';
 import { EXIT_CODES, type CliError, type ExitCode } from './errors.js';
 import type { Io } from './io.js';
 
-/** What a command prints: `data` with `--json`, `lines` without. */
 export interface Report {
   readonly data: Readonly<Record<string, unknown>>;
   readonly lines: readonly string[];
-  /** Set when the command did not do all that it was asked. */
   readonly failure?: { readonly exitCode: ExitCode; readonly message: string };
 }
 
@@ -37,7 +35,6 @@ export function printError(
   return exitCode;
 }
 
-/** `null` when nobody said how many decimals the token has. */
 export function describeAsset({ caip19, decimals }: AssetRef): {
   readonly asset: string;
   readonly decimals: number | null;

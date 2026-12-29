@@ -20,15 +20,13 @@ const NAME_BY_ID: ReadonlyMap<string, string> = new Map(
 
 export type NetworkName = keyof typeof NETWORK_IDS;
 
-/** A network name such as `'base'`, or the CAIP-2 id the API returns in `payment.network`. */
+/** A name such as `'base'`, or a CAIP-2 id such as `'eip155:8453'`. */
 export type NetworkInput = NetworkName | (string & {});
 
-/** What a merchant writes for this network: its name, or the CAIP-2 id of one without a name. */
 export function toNetworkInput({ caip2 }: Network): string {
   return NAME_BY_ID.get(caip2) ?? caip2;
 }
 
-/** Finds a network by its name or CAIP-2 id. An unknown one throws and lists the names. */
 export function resolveNetwork(registry: RegistryClient, network: NetworkInput): Network {
   const caip2 = Object.hasOwn(NETWORK_IDS, network) ? NETWORK_IDS[network as NetworkName] : network;
   const found = registry.getNetwork(caip2);

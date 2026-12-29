@@ -14,7 +14,6 @@ const RULES: ReadonlyMap<FamilyName | undefined, FamilyRules> = new Map(
   >),
 );
 
-/** Takes a name or a code. `undefined` for a family without fixed encodings. */
 export function familyRules(family: FamilyName | number): FamilyRules | undefined {
   return RULES.get(typeof family === 'number' ? familyNameByCode(family) : family);
 }

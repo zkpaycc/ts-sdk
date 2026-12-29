@@ -15,14 +15,12 @@ import { eip155Adapter } from './evm/index.js';
 import { solanaAdapter } from './solana/index.js';
 import { suiAdapter } from './sui/index.js';
 
-/** The adapters of the launched chains. None of them loads a chain library. */
 export const DEFAULT_LAUNCH_ADAPTERS: readonly AnyFamilyAdapter[] = Object.freeze([
   eip155Adapter,
   solanaAdapter,
   suiAdapter,
 ]);
 
-/** The networks and contracts that a registry lists, and the adapters that can work with them. */
 export interface Chains {
   readonly registry: RegistryClient;
   readonly adapters: AdapterSet;

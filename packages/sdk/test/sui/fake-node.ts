@@ -13,17 +13,13 @@ export type FakeReply =
   | 'no answer';
 
 export interface FakeRequest {
-  /** `graphql`, `history`, or the name of the gRPC method. */
   readonly method: string;
   readonly body: Buffer;
 }
 
-/** One HTTP server that is a GraphQL endpoint, a gRPC full node and a GraphQL archive. */
 export class FakeSuiNode {
   readonly requests: FakeRequest[] = [];
-  /** Kept by the archive, by digest. */
   readonly history = new Map<string, Uint8Array>();
-  /** Replies in place of the node. `undefined` leaves the request to it. */
   intercept: ((request: FakeRequest) => FakeReply | undefined) | undefined;
   readonly chain: FakeSuiChain;
   private readonly server: Server;
@@ -56,7 +52,6 @@ export class FakeSuiNode {
     return node;
   }
 
-  /** The gRPC endpoint. */
   get url(): string {
     return `http://127.0.0.1:${String((this.server.address() as AddressInfo).port)}`;
   }

@@ -7,7 +7,6 @@ export interface SdkLogger {
 }
 
 export interface ApiClientOptions {
-  /** Ends without a slash. */
   readonly baseUrl: string;
   readonly timeoutMs: number;
   readonly apiKey?: string | undefined;
@@ -25,7 +24,6 @@ export interface ApiRequest {
 }
 
 export interface ApiClient {
-  /** Returns the JSON of a successful answer. */
   request(request: ApiRequest): Promise<unknown>;
 }
 
@@ -37,7 +35,6 @@ const TOO_MANY_REQUESTS = 429;
 const CONFLICT = 409;
 const SERVER_ERROR = 500;
 
-/** The API refused the request for now, or it still works on an earlier one with the same key. */
 function isBusy({ status, details }: ZkpayApiError): boolean {
   return (
     status === TOO_MANY_REQUESTS ||
@@ -46,7 +43,6 @@ function isBusy({ status, details }: ZkpayApiError): boolean {
   );
 }
 
-/** Whether the request can still succeed, or did so without an answer. */
 export function isTemporary(err: unknown): boolean {
   return err instanceof TransportError || (err instanceof ZkpayApiError && isBusy(err));
 }

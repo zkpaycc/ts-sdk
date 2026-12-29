@@ -14,7 +14,6 @@ import type { UnsignedSweep } from '@zkpay/core';
 export interface SolanaUnsignedSweepPayload {
   readonly programAddress: Address;
   readonly feePayer: TransactionSigner;
-  /** Names the payment in the records that the program writes. */
   readonly digest: Uint8Array;
   readonly instructions: readonly Instruction[];
 }
@@ -24,7 +23,6 @@ export interface SolanaTransactionLifetime {
   readonly lastValidBlockHeight: bigint;
 }
 
-/** Kit signs and sends this message. The network takes it only until the blockhash expires. */
 export function toTransactionMessage(
   { payload }: UnsignedSweep,
   lifetime: SolanaTransactionLifetime,

@@ -18,7 +18,6 @@ import { toNetworkInput } from './networks.js';
 import { assertOptions } from './options.js';
 
 export interface ReadDepositOptions {
-  /** Defaults to every asset that zkpay lists on the network. The payment's own is always read. */
   readonly assets?: readonly AssetInput[];
 }
 
@@ -64,7 +63,6 @@ function assetsToRead(
   return assets;
 }
 
-/** Reads what a payment's address holds from the chain, after it checked the contract there. */
 export async function readDeposit(
   { chains, readers }: Merchant,
   id: string,

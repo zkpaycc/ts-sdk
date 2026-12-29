@@ -1,15 +1,12 @@
 import type { IdError } from '../errors.js';
 import type { DecodedId } from '../id/types.js';
 
-/** One thing that a pasted text can be. */
 export type Candidate =
   | {
-      /** The payment link of another wallet, such as `solana:<address>`. */
       readonly kind: 'chainRequest';
       readonly family: string;
-      /** Who the link pays. For a token transfer that is the recipient, not the token. */
+      /** For a token transfer, the recipient and not the token. */
       readonly address: string;
-      /** The CAIP-2 id of the network, when the link names one. */
       readonly network?: string;
       readonly raw: string;
     }

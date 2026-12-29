@@ -3,13 +3,9 @@ import { startJsonRpcServer, type JsonRpcServer } from '../json-rpc-server.js';
 const DESTINATION_PROBE = '0x00000000000000000000000000000000007a6b70';
 
 export interface FakeEvmNodeOptions {
-  /** Defaults to Base Sepolia. */
   readonly chainId?: number;
-  /** What every account holds, by token address in lower case. `native` is the chain's own coin. */
   readonly balances?: Readonly<Record<string, bigint>>;
-  /** Whether an account takes the chain's own coin. */
   readonly takesNative?: boolean;
-  /** The accounts that are contracts. */
   readonly contracts?: readonly string[];
 }
 
@@ -17,7 +13,6 @@ function toWord(value: bigint): string {
   return `0x${value.toString(16).padStart(64, '0')}`;
 }
 
-/** A node without Multicall3, over a real HTTP connection. */
 export function startEvmNode({
   chainId = 84_532,
   balances = {},

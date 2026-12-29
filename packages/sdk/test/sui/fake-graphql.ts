@@ -127,7 +127,6 @@ function toAccount(chain: FakeSuiChain, address: string) {
   };
 }
 
-/** Executes the query on the official schema, so a wrong field or argument fails as on a real node. */
 export async function answerGraphql(
   chain: FakeSuiChain,
   { query, variables = {} }: GraphqlRequest,
@@ -159,7 +158,6 @@ export async function answerGraphql(
   return answer;
 }
 
-/** A GraphQL endpoint that keeps every transaction. */
 export async function answerHistory(
   transactions: ReadonlyMap<string, Uint8Array>,
   { query, variables = {} }: GraphqlRequest,

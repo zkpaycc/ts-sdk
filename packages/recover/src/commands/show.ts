@@ -16,10 +16,9 @@ import { networkOfPayment } from '../network.js';
 import type { Report } from '../output.js';
 import { decodePayment } from '../payment.js';
 
-/** RFC 3339 has no later second than 9999-12-31T23:59:59Z. */
+/** 9999-12-31T23:59:59Z, the last second that RFC 3339 can write. */
 const LAST_DATE_SECONDS = 253_402_300_799n;
 
-/** Shows the bytes themselves for a contract that this version does not know. */
 function formatAddress(bytes: Uint8Array, { fields }: DecodedId, adapter?: AnyFamilyAdapter): string {
   return adapter === undefined ? toPrefixedHex(bytes) : adapter.formatAddress(bytes, fields.networkRef);
 }
@@ -49,7 +48,6 @@ function describeUnknownTerm({ tag, value, mustUnderstand }: DecodedId['unknownT
   return `${name}=${toPrefixedHex(value)}`;
 }
 
-/** Works for a family or a contract that this version does not know, and never asks a server. */
 export async function show({ id: text }: CommandArgs): Promise<Report> {
   const id = decodePayment(text);
   const { fields, terms, unknownTerms } = id;
@@ -101,15 +99,15 @@ export async function show({ id: text }: CommandArgs): Promise<Report> {
       `Anchor:      ${data.anchor}`,
       `Destination: ${data.destination}`,
       `Digest:      ${data.digest}`,
-      `Payment Ref: ${data.ref}`,
+      `Reference:   ${data.ref}`,
       `Payable:     ${String(data.payable)}`,
       `Asset:       ${data.terms.asset}`,
       `Amount:      ${amount ?? 'open'}`,
-      `Quote Exp:   ${expiry.text}`,
+      `Expires:     ${expiry.text}`,
       ...(unknownTerms.length === 0
         ? []
-        : [`Unknown Terms: ${unknownTerms.map(describeUnknownTerm).join(', ')}`]),
-      `Anchor (offline): ${check.status} (${anchorResult})`,
+        : [`Unknown terms: ${unknownTerms.map(describeUnknownTerm).join(', ')}`]),
+      `Anchor check: ${check.status} (${anchorResult})`,
     ],
   };
 }

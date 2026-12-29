@@ -1,16 +1,28 @@
 # `zkpay-recover`
 
-Moves the money of a zkpay payment to its merchant without any zkpay server.
+Makes the zkpay contract forward a payment to its merchant, without any zkpay server. The contract can only pay the merchant's address inside the payment id, less the 0.5% fee, so anyone can run it for anyone.
 
-You need the payment id, an RPC URL of the network that holds the money, and a wallet that pays the network fee. The contract can only pay the merchant's address inside the id, less the 0.5 % fee, so anybody can run a sweep for anybody.
+## Install
 
-```bash
-npx zkpay-recover show <id>
-npx zkpay-recover balances <id> --rpc <url>
-npx zkpay-recover sweep <id> --rpc <url> --key file:<path>
+You can run it with `npx`, or install it:
+
+```sh
+npm install --global zkpay-recover
 ```
 
-Its version is always the version of `@zkpay/sdk` that it was built with.
+It needs Node.js 26 or newer.
+
+## Forward a payment
+
+You need the payment id, an RPC URL of the network that holds the money, and a wallet that pays the network fee.
+
+```sh
+npx zkpay-recover show <id>
+npx zkpay-recover balances <id> --rpc <url>
+npx zkpay-recover sweep <id> --rpc <url> --key prompt
+```
+
+`show` and `balances` only look. `sweep` shows the amounts and asks before it sends.
 
 ## Commands
 
@@ -19,7 +31,7 @@ Its version is always the version of `@zkpay/sdk` that it was built with.
 | `show <id>` | Shows everything the id holds. Works offline, also for a network or contract that this version does not know. |
 | `address <id> [--rpc <url>]` | Proves that the contract is the zkpay one and shows the payment address. Only EVM payments work without `--rpc`. |
 | `balances <id> --rpc <url> [--asset <asset>]...` | Shows what the payment address holds. |
-| `sweep <id> --rpc <url> --key <source> [--asset <asset>]... [--yes]` | Pays the merchant. Tries every transaction in a dry run, shows the amounts and asks before it sends. |
+| `sweep <id> --rpc <url> --key <source> [--asset <asset>]... [--yes]` | Forwards the money to the merchant. Tries every transaction in a dry run, shows the amounts and asks before it sends. |
 | `sweep <id> --rpc <url> --print-unsigned [--sender <address>]` | Prints the transactions for another wallet to sign, and sends nothing. |
 | `deploy-anchors <id> --rpc <url> --key <source>` | Deploys the zkpay contracts on an EVM network that does not have them yet. |
 
@@ -47,7 +59,7 @@ For a hardware wallet, use `--print-unsigned`. Solana and Sui transactions name 
 
 ## What a sweep reports
 
-A transaction can succeed and still move nothing, for example because the merchant's contract refuses the money. So `sweep` counts an asset as swept only when the zkpay contract recorded that in the transaction, and takes the amounts from that record. The JSON is the same on every network:
+A transaction can succeed and still move nothing, for example because the merchant's address refuses the money. So `sweep` counts an asset as swept only when the zkpay contract recorded that in the transaction, and takes the amounts from that record. The JSON is the same on every network:
 
 ```json
 {
@@ -87,7 +99,7 @@ Solana takes one transaction for each asset. Sui takes one for each asset and fo
 
 A payment has the same address on every EVM network. When somebody sent the money on the wrong one, name that network:
 
-```bash
+```sh
 zkpay-recover sweep <id> --network eip155:137 --rpc <url> --key <source>
 ```
 
@@ -97,7 +109,7 @@ zkpay-recover sweep <id> --network eip155:137 --rpc <url> --key <source>
 
 Tokens can sit in another account than the usual one, the associated token account. Name such an account:
 
-```bash
+```sh
 zkpay-recover sweep <id> --rpc <url> --key <source> --token-account <address>
 ```
 
@@ -123,3 +135,12 @@ The tool reads the transaction that published the contract, because only that pr
 | `5` | The dry run shows that nothing would be swept, so nothing was sent |
 | `6` | A transaction was refused, failed, has no known outcome or did not forward every asset |
 | `7` | The chain could not be read, so nothing was sent |
+
+## Docs
+
+- [Recovery without zkpay](https://docs.zkpay.cc/recovery)
+- [Recovery by hand](https://github.com/zkpaycc/spec/blob/main/recovery/README.md), with `cast` and `sui` instead of this tool
+
+## License
+
+Apache-2.0.

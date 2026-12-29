@@ -18,5 +18,5 @@ export function parseKey(secret: string): Keypair {
   } catch {
     // The text is no key at all.
   }
-  throw usageError('The key is no Sui key. It is the suiprivkey1... text that sui keytool export prints');
+  throw usageError('This is not a Sui key. Pass the suiprivkey1... text that sui keytool export prints');
 }

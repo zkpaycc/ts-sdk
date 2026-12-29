@@ -10,7 +10,6 @@ import { isImmutablePublish } from './publish.js';
 const NOT_FOUND: number = GrpcStatusCode.NOT_FOUND;
 const { Owner_OwnerKind: OwnerKind } = GrpcTypes;
 
-/** Named as in the GraphQL schema. */
 const OWNER_TYPES: Partial<Record<GrpcTypes.Owner_OwnerKind, string>> = {
   [OwnerKind.ADDRESS]: 'AddressOwner',
   [OwnerKind.OBJECT]: 'ObjectOwner',
@@ -19,7 +18,6 @@ const OWNER_TYPES: Partial<Record<GrpcTypes.Owner_OwnerKind, string>> = {
   [OwnerKind.CONSENSUS_ADDRESS]: 'ConsensusAddressOwner',
 };
 
-/** `null` is the node saying that the object does not exist. */
 async function readFields(
   { origin, call }: SuiGrpcNode,
   objectId: string,

@@ -10,7 +10,6 @@ import { RpcError, TransportError } from '../errors.js';
 
 export interface SuiGrpcNode {
   readonly origin: string;
-  /** Throws `RpcError` when the node refuses what it is asked, and `TransportError` without an answer. */
   readonly call: <T>(ask: (client: SuiGrpcClient) => PromiseLike<T>) => Promise<T>;
 }
 

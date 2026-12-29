@@ -6,14 +6,9 @@ import { parseSolanaLogLines } from './logs.js';
 import { SYSTEM_PROGRAM_ID } from './programs.js';
 import type { SolanaUnsignedSweepPayload } from './transaction.js';
 
-/** The runtime writes this in place of every line past its limit. */
 const LOG_TRUNCATED = 'Log truncated';
 
-/**
- * Reads from the log lines of a landed sweep what it forwarded. A landed transaction alone proves
- * nothing: when the destination cannot take the money, the program keeps it in the deposit and
- * still succeeds. Counts only what the zkpay program wrote about this payment.
- */
+/** A transaction can land although the program kept the money in the deposit. */
 export function readSweepOutcome(
   unsigned: UnsignedSweep,
   logs: readonly string[],

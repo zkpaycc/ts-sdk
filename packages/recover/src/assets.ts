@@ -10,10 +10,8 @@ export type TokenRef = AssetRef & { readonly raw: Uint8Array };
 export interface AssetSource {
   readonly id: DecodedId;
   readonly adapter: AnyFamilyAdapter;
-  /** Where the money is, which is not always the network of the payment. */
   readonly network: AssetNetwork;
   readonly isNetworkOfPayment: boolean;
-  /** Asks the chain which standard a token has, where the family has several. */
   readonly readTokenStandard?: ((token: string) => Promise<string | null>) | undefined;
 }
 
@@ -46,19 +44,14 @@ async function parseAsset(text: string, source: AssetSource): Promise<AssetRef> 
     if (!(err instanceof SdkConfigError)) throw err;
     const symbols = listAssets(source).map(({ symbol }) => symbol);
     const choices = [...symbols, 'a token address', 'a CAIP-19 id'].join(', ');
-    throw usageError(`Option --asset names no asset on ${source.network.name}. Use one of: ${choices}`);
+    throw usageError(`--asset does not match any asset on ${source.network.name}. Use one of: ${choices}`);
   }
 }
 
-/** Two texts can name the same asset, so only the bytes that a payment id would have tell them apart. */
 function withoutRepeats(assets: readonly AssetRef[]): readonly AssetRef[] {
   return [...new Map(assets.map((asset) => [asset.raw && bytesToHex(asset.raw), asset])).values()];
 }
 
-/**
- * The assets that `--asset` names, or else everything that can be known to be there: the native
- * coin, the asset of the payment and what zkpay lists on the network.
- */
 export async function selectAssets(
   source: AssetSource,
   texts: readonly string[],
@@ -75,7 +68,6 @@ export async function selectAssets(
   ]);
 }
 
-/** The one token that a single token account can hold. */
 export async function selectToken(
   source: AssetSource,
   texts: readonly string[],

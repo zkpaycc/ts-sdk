@@ -13,7 +13,6 @@ export interface SuiSchemeConstants {
   readonly treasury: string;
 }
 
-/** The package that every `sui/1` anchor has to come from, and where its fees go. */
 export function schemeConstants(): SuiSchemeConstants {
   const {
     status,

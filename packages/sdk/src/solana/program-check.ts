@@ -31,7 +31,6 @@ function isLoaderAccount(info: SolanaAccountInfo, state: number, minLength: numb
   );
 }
 
-/** The account that holds the code, or `null` when this account is no upgradeable program. */
 export function readProgramDataAddress(program: SolanaAccountInfo): string | null {
   return isLoaderAccount(program, PROGRAM_STATE, PROGRAM_LENGTH)
     ? formatSolanaAddress(program.data.slice(SLOT_OFFSET, PROGRAM_LENGTH))
@@ -42,7 +41,6 @@ export type ProgramCodeCheck =
   | { readonly ok: true; readonly deploySlot: bigint }
   | { readonly ok: false; readonly reason: AnchorFailure };
 
-/** Confirms that nobody can change the program and that it runs the code of the scheme. */
 export function checkProgramCode(programData: SolanaAccountInfo | null): ProgramCodeCheck {
   if (programData === null) return { ok: false, reason: 'not-deployed' };
   if (!isLoaderAccount(programData, PROGRAM_DATA_STATE, CODE_OFFSET)) {

@@ -4,9 +4,9 @@ import { createJsonRpcClient, type JsonRpcClient } from '../rpc-client.js';
 
 export interface Eip155ReaderOptions {
   readonly timeoutMs?: number;
-  /** The reader refuses every endpoint that serves another chain. */
+  /** Without it, nothing checks which chain an endpoint serves. */
   readonly chainId?: bigint;
-  /** The newest block that counts. The network can still drop a `latest` one. */
+  /** The network can still drop a `latest` block. */
   readonly blockTag?: 'latest' | 'safe' | 'finalized';
 }
 
@@ -28,7 +28,6 @@ function encodeStateOverride(override: NonNullable<Eip155Call['stateOverride']>)
   );
 }
 
-/** Reads over `fetch`, without a chain library. Several URLs are asked in turn until one answers. */
 export function createEip155Reader(
   endpoint: string | readonly string[],
   { chainId, blockTag = 'latest', ...options }: Eip155ReaderOptions = {},

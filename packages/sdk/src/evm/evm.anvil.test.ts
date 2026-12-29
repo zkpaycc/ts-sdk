@@ -39,7 +39,6 @@ const COIN = nativeAsset();
 const ONE_COIN = 1_000_000_000_000_000_000n;
 const REFUSES_COIN = '0x60006000fd';
 const TAKES_COIN = '0x60006000a000';
-/** Writes 60 storage slots when coins arrive, which takes about 1.3 million gas. */
 const WRITES_60_SLOTS = '0x61003c5b808055600190038060035700';
 const NICK_PROXY_CODE_HASH = '0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989';
 

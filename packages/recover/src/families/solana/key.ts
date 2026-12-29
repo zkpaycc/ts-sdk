@@ -23,5 +23,5 @@ export async function parseKey(secret: string): Promise<KeyPairSigner> {
   } catch {
     // The two halves do not belong together.
   }
-  throw usageError('The key is no Solana key. It is the JSON list of 64 numbers that solana-keygen writes');
+  throw usageError('This is not a Solana key. Pass the JSON list of 64 numbers that solana-keygen writes');
 }

@@ -17,7 +17,7 @@ async function readBalance(
   return { asset, amount: amount ?? 0n, account: address };
 }
 
-/** Counts a token only in the associated account of the deposit, which holds nothing until it exists. */
+/** Counts a token only in the associated account of the deposit. */
 export function readBalances(
   deposit: Deposit,
   assets: readonly AssetRef[],

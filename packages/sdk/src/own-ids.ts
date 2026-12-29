@@ -43,7 +43,6 @@ function findAnchor(
   return anchorOfPayment(chains, network, adapter, scheme);
 }
 
-/** Decodes a payment id, and throws unless it pays the merchant through a zkpay contract. */
 export function resolveOwnId(id: string, merchant: Merchant): OwnId {
   const decoded = decode(id);
   const { family, scheme, networkRef, destination } = decoded.fields;
@@ -74,10 +73,7 @@ export function resolveOwnId(id: string, merchant: Merchant): OwnId {
   return { decoded, adapter, network, anchor };
 }
 
-/**
- * Throws unless the payment is one to the merchant and everything it says agrees with its id. The
- * deposit address is derived here, so nobody can swap it for another one.
- */
+/** The deposit address is derived here, so nobody can swap it for another one. */
 export async function assertOwnPayment(
   payment: CheckedPayment & { readonly id: string },
   merchant: Merchant,

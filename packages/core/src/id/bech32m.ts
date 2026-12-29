@@ -1,4 +1,3 @@
-/** Five bits each. */
 type Words = readonly number[];
 
 const ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -28,14 +27,12 @@ function prefixWords(prefix: string): Words {
   return [...codes.map((code) => code >> 5), 0, ...codes.map((code) => code & 31)];
 }
 
-/** The words that go behind `words`, so that a reader notices a wrong character. */
 export function bech32mChecksum(prefix: string, words: Words): Words {
   const padding = Array<number>(CHECKSUM_WORDS).fill(0);
   const residue = polymod([...prefixWords(prefix), ...words, ...padding]) ^ BECH32M_RESIDUE;
   return padding.map((_, index) => (residue >>> (5 * (CHECKSUM_WORDS - 1 - index))) & 31);
 }
 
-/** Which checksum the last six words are. `undefined` when they are none, so the text is damaged. */
 export function checksumKind(prefix: string, words: Words): 'bech32m' | 'bech32' | undefined {
   const residue = polymod([...prefixWords(prefix), ...words]);
   if (residue === BECH32M_RESIDUE) return 'bech32m';
@@ -66,7 +63,6 @@ export function bytesToWords(bytes: Uint8Array): Words {
   return words;
 }
 
-/** `undefined` when the bits left over are a whole word or not zero. */
 export function wordsToBytes(words: Words): Uint8Array | undefined {
   const bytes: number[] = [];
   let buffer = 0;

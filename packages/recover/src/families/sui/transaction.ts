@@ -10,7 +10,6 @@ type Call = SuiGrpcReader['call'];
 
 const WAIT_MS = 60_000;
 
-/** Picks the coin that pays for the gas, and the gas budget. */
 function buildBytes({ payload }: UnsignedSweep, call: Call): Promise<Uint8Array> {
   const { transaction } = payload as SuiUnsignedSweepPayload;
   return call((client) => transaction.build({ client }));

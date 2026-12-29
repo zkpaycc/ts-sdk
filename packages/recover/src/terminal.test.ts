@@ -2,7 +2,6 @@ import { PassThrough, Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTerminal, type TerminalProcess } from './terminal.js';
 
-/** A terminal that records what it shows. In raw mode it shows nothing that is typed. */
 class FakeStdin extends PassThrough {
   readonly isTTY = true;
   isRaw = false;

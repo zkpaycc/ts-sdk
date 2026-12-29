@@ -48,7 +48,7 @@ export interface CommandArgs {
   readonly printUnsigned: boolean;
 }
 
-/** `node:util` repeats values in its own messages, so this finds the same mistakes first. */
+/** Runs first, because the errors of `node:util` repeat the values, and one can be a key. */
 function checkOptions(args: string[]): readonly string[] {
   const { tokens } = parseArgs({
     args,
@@ -82,7 +82,6 @@ function requireOptionsOf(command: CommandName, given: readonly string[]): void 
   if (other !== undefined) throw usageError(`${command} has no option --${other}`);
 }
 
-/** `'help'` when the person asked for the usage, and `undefined` without any command. */
 export function parseCommandLine(argv: readonly string[]): CommandArgs | 'help' | undefined {
   const args = [...argv];
   const given = checkOptions(args);

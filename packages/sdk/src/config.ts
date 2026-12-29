@@ -14,50 +14,32 @@ import { parseBaseUrl } from './urls.js';
 import { parseSigners, pinnedSigners, type WebhookSigners } from './webhook/signers.js';
 
 export interface ZkpayOptions {
-  /**
-   * A `zk_test_` or `zk_live_` key from the dashboard. Without one, payments are anonymous: they work,
-   * but show in no account.
-   */
+  /** Without one, payments work but show in no account. */
   readonly apiKey?: string;
-  /**
-   * Your own RPC endpoints, by network. Networks you leave out use public ones for
-   * `checkDestination` and `readDeposit`.
-   */
   readonly rpcs?: ByNetwork<RpcSource>;
-  /** Defaults to `https://api.zkpay.cc`. */
   readonly baseUrl?: string;
-  /** Defaults to `https://pay.zkpay.cc`. */
   readonly checkoutOrigin?: string;
-  /** Per request to the zkpay API. Defaults to 10,000. */
   readonly timeoutMs?: number;
   readonly fetch?: typeof globalThis.fetch;
-  /** `console` works. Silent when left out. It never gets keys, payloads or webhook bodies. */
   readonly logger?: SdkLogger;
-  /** Another registry snapshot, for local chains. */
   readonly snapshot?: Snapshot;
-  /** Contracts that are not in the registry, for local chains. */
   readonly anchorOverrides?: ByNetwork<VerifiedAnchor>;
-  /** Replaces the built-in webhook signers, for tests or a relay you host. */
+  /** Replaces the built-in signers. For tests, or a zkpay you host yourself. */
   readonly webhookSigners?: readonly string[];
-  /** Which built-in webhook signers to accept. Defaults to `'production'`. */
   readonly webhookEnvironment?: string;
 }
 
 interface DestinationsConfig {
   /**
-   * The wallets that receive your money. Best is a cold wallet or a multisig, never the wallet you
-   * sign in to the dashboard with. An exchange deposit address works only if the exchange needs no
-   * memo or tag. To change a wallet, give a list with the new one first, so that payments to the old
-   * one still count as yours.
+   * Use a cold wallet or a multisig, not the wallet you sign in to the dashboard with. An exchange
+   * deposit address works only if the exchange needs no memo or tag.
    */
   readonly destinations: Destinations;
   readonly adapters?: never;
 }
 
 interface CustomChainsConfig {
-  /** As usual, plus one entry for each chain in `adapters`, by the adapter's family name. */
   readonly destinations: Destinations & Readonly<Record<string, Destination | undefined>>;
-  /** Adapters for chains the SDK does not include, or replacements for the ones it does. */
   readonly adapters: readonly AnyFamilyAdapter[];
 }
 
@@ -127,7 +109,6 @@ function toApiOptions(config: ZkpayConfig): ApiClientOptions {
   return { apiKey, baseUrl: parseBaseUrl('baseUrl', baseUrl), timeoutMs, fetch, logger };
 }
 
-/** Reads the whole config at once, so that a mistake in it fails at startup. */
 export function parseConfig(config: ZkpayConfig): ClientSettings {
   assertOptions('createZkpay', config, CONFIG_OPTIONS);
   const { checkoutOrigin = DEFAULT_CHECKOUT_ORIGIN, webhookSigners, webhookEnvironment } = config;

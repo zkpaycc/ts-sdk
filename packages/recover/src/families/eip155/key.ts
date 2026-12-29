@@ -10,5 +10,5 @@ export function parseKey(secret: string): PrivateKeyAccount {
       // Not every number of 32 bytes is a key.
     }
   }
-  throw usageError('The key is no EVM private key. It has 64 hex digits, with or without 0x');
+  throw usageError('This is not an EVM private key. A key has 64 hex digits, with or without 0x');
 }

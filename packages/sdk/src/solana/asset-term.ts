@@ -4,7 +4,6 @@ import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 
 const TERM_LENGTH = 33;
 
-/** The first byte of an asset term names the token program. */
 const TOKEN_PROGRAMS = [
   {
     tokenProgramKind: 'token',

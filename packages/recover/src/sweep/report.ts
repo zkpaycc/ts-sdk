@@ -13,7 +13,6 @@ export type SweepReporter = (
   },
 ) => Report;
 
-/** Every report of one sweep names the same things, however the sweep ended. */
 export function createSweepReporter(
   { family, network, deposit, destination, isNetworkOfPayment }: OpenPayment,
   { tokenAccount }: CommandArgs,
@@ -47,12 +46,11 @@ function describeUnsigned(transaction: UnsignedTransaction): readonly string[] {
   return ['Unsigned transaction:', ...fields];
 }
 
-/** `remaining` is what has to wait until these landed. */
 export function describeUnsignedSweeps(
   unsigned: readonly UnsignedTransaction[],
   remaining: number,
 ): { readonly data: object; readonly lines: readonly string[] } {
-  const rest = `Run the command again when it landed: ${String(remaining)} more to sign.`;
+  const rest = `Run the command again once this one is confirmed: ${String(remaining)} more to sign.`;
   return {
     data: { unsigned, remaining },
     lines: [...unsigned.flatMap(describeUnsigned), ...(remaining === 0 ? [] : [rest])],

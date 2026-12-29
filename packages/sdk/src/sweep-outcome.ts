@@ -15,7 +15,6 @@ export type SweepSimulation =
     }
   | { readonly ok: false; readonly error: string };
 
-/** What moved for one asset, or why nothing proves that it moved. */
 export type AssetRecord = Pick<SweepAssetSummary, 'merchant' | 'fee'> | UnconfirmedReason;
 
 export function toSweepOutcome(

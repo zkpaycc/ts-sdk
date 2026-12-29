@@ -29,14 +29,12 @@ const EXPLANATIONS: Readonly<Record<Reason, string>> = {
   'transaction-unknown': 'the outcome of its transaction is not known',
 };
 
-/** An asset whose money nobody saw arriving at the merchant. */
 export interface OpenAsset {
   readonly asset: AssetRef;
   readonly reason: Reason;
   readonly detail?: string;
 }
 
-/** What a sweep forwarded, or would forward, over all of its transactions. */
 export interface SweepResult {
   readonly swept: readonly SweepAssetSummary[];
   readonly open: readonly OpenAsset[];
@@ -55,7 +53,6 @@ function addUp(a: SweepAssetSummary, b: SweepAssetSummary): SweepAssetSummary {
   };
 }
 
-/** On Sui, one asset can take several transactions. */
 export function combineResults(results: readonly SweepResult[]): SweepResult {
   const swept = new Map<string, SweepAssetSummary>();
   for (const each of results.flatMap((result) => result.swept)) {

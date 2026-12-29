@@ -32,14 +32,12 @@ export type { SolanaUnsignedSweepPayload };
 
 export interface SolanaSweepAssetInput extends TokenSweepOptions {
   readonly asset: AssetRef;
-  /** What the deposit holds, for the summary. The program always sweeps the whole balance. */
+  /** Only for the summary. The program always sweeps the whole balance. */
   readonly amount: bigint;
 }
 
 export interface SolanaSweepOptions extends SweepOptions {
-  /** Signs for `sender`. Without it, the transaction still needs the signature. */
   readonly sweeperSigner?: TransactionSigner;
-  /** At most one entry for each asset. */
   readonly assetDetails?: readonly SolanaSweepAssetInput[];
 }
 
@@ -49,10 +47,7 @@ function toSigner({ sender, sweeperSigner }: SolanaSweepOptions): TransactionSig
   throw new RangeError('sweeperSigner has to sign for sender');
 }
 
-/**
- * Builds the instructions that sweep these assets out of the deposit of one payment. The amounts in
- * the summary are what the balances promise. Only `readSweepOutcome` says what a sent sweep moved.
- */
+/** Only `readSweepOutcome` says what a sent sweep moved. The summary is an estimate. */
 export function buildSweep(
   id: DecodedId,
   anchor: VerifiedAnchor,

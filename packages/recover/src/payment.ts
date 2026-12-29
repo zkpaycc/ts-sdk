@@ -9,7 +9,6 @@ import type { Connection, Family, VerifiedPayment } from './families/family.js';
 import { networkOfPayment, parseEvmNetwork } from './network.js';
 import { missingRpcError } from './rpc.js';
 
-/** A payment on the network where its money is. */
 export interface OpenPayment extends VerifiedPayment {
   readonly family: Family;
   readonly connection: Connection;
@@ -27,7 +26,7 @@ export function decodePayment(text: string): DecodedId {
   }
   throw new CliError(
     EXIT_CODES.invalidId,
-    'This is no payment id. It starts with zkpay1, or it is a link that ends in /p/<id> or /x/<id>',
+    'This is not a payment id. A payment id starts with zkpay1. A link that ends in /p/<id> or /x/<id> works too',
   );
 }
 
@@ -78,7 +77,6 @@ function anchorError(
   );
 }
 
-/** Derives the payment address, but only for a contract that proved to be the zkpay one. */
 export async function verifyPayment(
   id: DecodedId,
   family: Family,
@@ -95,7 +93,6 @@ export function formatDestination({ fields }: DecodedId, { adapter }: Family): s
   return adapter.formatAddress(fields.destination, fields.networkRef);
 }
 
-/** Refuses options that this family has no use for, instead of ignoring them. */
 export function requireFamilyOptions(
   { network, historyRpc, tokenAccount }: CommandArgs,
   { adapter }: Family,

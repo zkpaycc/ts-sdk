@@ -4,10 +4,6 @@ import { balanceQuery, coinsQuery, type CoinPage } from './graphql-coins.js';
 import { objectQuery, packageQuery } from './graphql-objects.js';
 import { chainIdentifierQuery, createGraphqlClient, type SuiGraphqlOptions } from './graphql.js';
 
-/**
- * Reads over `fetch` from a Sui GraphQL endpoint, without a chain library. Several URLs are asked in
- * turn until one answers.
- */
 export function createSuiGraphqlReader(
   endpoint: string | readonly string[],
   options?: SuiGraphqlOptions,

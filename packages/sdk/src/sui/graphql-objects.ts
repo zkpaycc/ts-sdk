@@ -130,7 +130,7 @@ function toPackageInfo(
   };
 }
 
-/** `null` is the server saying that the object does not exist. An absent field says nothing. */
+/** `null` says that the object does not exist. An absent field says nothing. */
 export function objectQuery(
   id: string,
 ): GraphqlQuery<{ readonly object?: ObjectNode | null }, SuiObjectInfo | null> {
@@ -151,7 +151,7 @@ export function packageQuery(
   };
 }
 
-/** The BCS bytes of a transaction. The caller has to check them against the digest. */
+/** The caller has to check the bytes against the digest. */
 export function transactionQuery(digest: string): GraphqlQuery<TransactionData, Uint8Array> {
   return {
     query: TRANSACTION_QUERY,

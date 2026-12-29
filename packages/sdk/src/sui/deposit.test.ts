@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { formatSuiAddress, parseSuiAddress } from './address.js';
 import { deriveSuiDepositRaw } from './deposit.js';
 
-/** Pseudorandom, and the same on every run. */
 function createByteSource(seed: number) {
   let state = seed;
   return () =>

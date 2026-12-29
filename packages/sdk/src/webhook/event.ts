@@ -5,16 +5,14 @@ import { WebhookVerificationError } from '../errors.js';
 export interface WebhookEvent {
   readonly object: string;
   readonly id: string;
-  /** Such as `payment.confirmed`. zkpay can add new ones, so ignore a type you don't know. */
+  /** zkpay can add new ones, so ignore a type you don't know. */
   readonly type: string;
   readonly version: number;
   readonly created_at: string;
   readonly data: {
     /** On every `payment.*` event. */
     readonly payment?: PayerPayment;
-    /** The transfer that the event is about. */
     readonly transfer?: PaymentTransfer;
-    /** The forward that the event is about. */
     readonly settlement?: PaymentSettlement;
     /** On events without a payment. */
     readonly merchant_id?: string;
@@ -35,7 +33,6 @@ function parseJson(body: Uint8Array): unknown {
   }
 }
 
-/** Reads the event only after its signature was checked. */
 export function parseEvent(body: Uint8Array, webhookId: string): WebhookEvent {
   const event = parseJson(body);
   if (!isRecord(event) || event['id'] !== webhookId) {

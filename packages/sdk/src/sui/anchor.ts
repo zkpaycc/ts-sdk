@@ -19,9 +19,7 @@ import {
 } from './package-check.js';
 import { schemeConstants } from './scheme.js';
 
-/** What the readers put into `SuiObjectInfo.content`. */
 export interface SuiObjectMetadata {
-  /** `Shared`, `AddressOwner`, `ObjectOwner`, `ConsensusAddressOwner` or `Immutable`. */
   readonly ownerType: string;
   /** BCS bytes of the Move struct, starting with the 32-byte object id. A package has none. */
   readonly contents: Uint8Array | undefined;

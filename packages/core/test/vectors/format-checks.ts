@@ -10,7 +10,6 @@ import type {
   ValidId,
 } from './format-vectors.js';
 
-/** What the checks call, of the sources or of the built package. */
 type CoreModule = Pick<
   typeof Core,
   | 'IdError'
@@ -33,7 +32,6 @@ export interface FormatCheck {
 const PREFIX = 'zkpay1';
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 
-/** Every vector as a check that throws when it fails. It runs in Node and in a browser. */
 export function formatChecks(core: CoreModule, vectors: FormatVectors): readonly FormatCheck[] {
   const checksOf = <T extends { readonly name: string }>(
     cases: readonly T[],

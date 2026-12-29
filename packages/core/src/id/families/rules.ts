@@ -1,14 +1,9 @@
 import { isAllZero } from '../../bytes.js';
 import { IdError, type IdErrorCode } from '../../errors.js';
 
-/**
- * Names the Sui networks: from the chain identifier in lowercase hex, such as `35834a8a`, to the
- * CAIP-2 id, such as `sui:mainnet`. Nothing in the identifier says which network it is, so the
- * caller has to know. `@zkpay/registry` exports the map as `SUI_NETWORK_REF_MAP`.
- */
+/** CAIP-2 ids by chain identifier in lowercase hex: `35834a8a` is `sui:mainnet`. */
 export type SuiNetworkRefMap = Readonly<Record<string, string>>;
 
-/** What one field of a payment id can hold. */
 export interface FieldRule {
   readonly id: string;
   readonly code: IdErrorCode;
@@ -25,12 +20,9 @@ export interface SchemeRules {
 export interface FamilyRules {
   readonly networkRef: FieldRule;
   readonly schemes: Readonly<Record<number, SchemeRules>>;
-  /** SLIP-44 number of the network's own coin. */
   readonly slip44: number;
   readonly toCaip2: (networkRef: Uint8Array, suiRefMap?: SuiNetworkRefMap) => string | undefined;
-  /** Takes what follows the colon of a CAIP-2 id. */
   readonly fromCaip2: (reference: string, suiRefMap?: SuiNetworkRefMap) => Uint8Array | undefined;
-  /** What follows the slash of a CAIP-19 id, such as `erc20:0x...`. */
   readonly tokenToCaip19: (asset: Uint8Array) => string;
 }
 

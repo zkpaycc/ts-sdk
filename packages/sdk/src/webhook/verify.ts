@@ -12,21 +12,15 @@ import type { WebhookSigners } from './signers.js';
 
 export interface WebhookChecks {
   /**
-   * Required for `payment.*` events. Return exactly `true`, and only for a payment id that you saved
-   * when you created the payment. Anyone can create a payment to your wallet, so the signature is not
-   * enough.
+   * Required for `payment.*` events. Return `true` only for a payment id that you saved when you
+   * created the payment. Anyone can create a payment to your wallet, and zkpay signs its webhooks
+   * too.
    */
   readonly isMyPayment?: (paymentId: string) => boolean | Promise<boolean>;
-  /**
-   * Your account id. Required for events without a payment: `webhook.ping`, which zkpay sends when you
-   * add the endpoint, and `destination.changed`.
-   */
+  /** Your account id. Required for events without a payment, such as `webhook.ping`. */
   readonly expectedMerchantId?: string;
-  /** What your own record says about the payment. */
   readonly expected?: VerifyWebhookExpectedTerms;
-  /** How old a webhook can be. Defaults to 300. */
   readonly maxAgeSeconds?: number;
-  /** The time to compare with, for tests. */
   readonly nowSeconds?: number;
 }
 
@@ -36,14 +30,12 @@ export interface VerifiedWebhook {
   readonly webhookId: string;
   readonly timestamp: number;
   readonly signer: string;
-  /** For `payment.*` events. */
   readonly decodedId?: DecodedId;
 }
 
 export interface WebhookVerifier {
   readonly signers: WebhookSigners;
   readonly registry: RegistryClient;
-  /** Throws unless the payment is one to the merchant's wallets and agrees with its own id. */
   readonly checkPayment: (payment: PayerPayment) => DecodedId | Promise<DecodedId>;
 }
 
@@ -82,7 +74,7 @@ function assertFresh(
   }
 }
 
-/** The header can hold several signatures, so that zkpay can change its key without a gap. */
+/** The header holds several signatures while zkpay changes its key. */
 function findSigner(header: string, digest: Uint8Array, signers: WebhookSigners): string {
   for (const entry of header.split(/\s+/)) {
     const [scheme, , signature, ...rest] = entry.split(',');
@@ -125,7 +117,6 @@ function assertOwnAccount(merchantId: unknown, { expectedMerchantId }: WebhookCh
   }
 }
 
-/** Runs every check in the order that the error codes are documented in. */
 export async function verifyDelivery(
   rawBody: string | Uint8Array,
   headers: WebhookHeaders,

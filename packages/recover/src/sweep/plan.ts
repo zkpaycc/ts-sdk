@@ -2,7 +2,6 @@ import type { UnsignedSweep } from '@zkpay/core';
 import type { Holding, Sweeper } from '../families/family.js';
 import { toResult, type OpenAsset, type SweepResult } from './result.js';
 
-/** A transaction that moves money, as far as a dry run can tell. */
 export interface Step {
   readonly sweep: UnsignedSweep;
   readonly expected: SweepResult;
@@ -10,11 +9,9 @@ export interface Step {
 
 export interface Plan {
   readonly steps: readonly Step[];
-  /** What the dry runs ruled out. */
   readonly leftOut: readonly OpenAsset[];
 }
 
-/** Without a chain that shows what would move, only the balances tell. */
 function expectAll({ summary }: UnsignedSweep): SweepResult {
   return { swept: summary.assets, open: [] };
 }
@@ -30,10 +27,6 @@ async function dryRun(sweep: UnsignedSweep, { simulate }: Sweeper): Promise<Step
   return expected.swept.length === 0 ? expected.open : { sweep, expected };
 }
 
-/**
- * Tries every transaction before anybody signs one. When one with several assets fails, each asset
- * gets its own, so that a broken token does not stop the others.
- */
 export async function planSweep(
   sweeper: Sweeper,
   holdings: readonly Holding[],

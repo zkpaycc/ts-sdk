@@ -7,12 +7,7 @@ import { findMismatch } from './payment-check.js';
 import { asPayment } from './payment-shape.js';
 
 /**
- * Reads the payment with this id from what the API sent about it: the answer of
- * `GET /v2/payments/{id}`, or the `payment` of a live update.
- *
- * Throws `TransportError` for anything that is no complete payment, and `DestinationMismatchError` for
- * one that disagrees with the id. Only `deposit_address` is not compared, because it takes the chain's
- * contract to derive it.
+ * Checks neither `deposit_address` nor whose wallet is paid. Do both before you show an address.
  */
 export function parsePayment(id: string, answer: unknown): PayerPayment {
   const decoded = decodeId(id);

@@ -19,7 +19,6 @@ interface ReadMask {
   readonly paths: readonly string[];
 }
 
-/** A node returns only the fields that the read mask names. */
 function applyReadMask<Message>(
   codec: Codec<Message>,
   message: Message,
@@ -106,7 +105,6 @@ function readPublish({ publish }: FakeSuiChain, mask?: ReadMask): GrpcTypes.GetT
   });
 }
 
-/** An empty balance comes without its parts. */
 function readBalance({ coinBalance, addressBalance }: FakeSuiChain, coinType: string | undefined) {
   return GrpcTypes.GetBalanceResponse.create({
     balance: {
