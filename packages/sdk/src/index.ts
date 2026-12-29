@@ -11,7 +11,7 @@ export {
   type Deposit,
   type DestinationCheck,
 } from '@zkpay/core';
-export type { AmountInput } from './amounts.js';
+export { formatAssetAmount, parseAssetAmount, type AmountInput } from './amounts.js';
 export type { SdkLogger } from './api/client.js';
 export type {
   ListPaymentsResponse,
@@ -46,10 +46,12 @@ export {
 export type { NetworkInput, NetworkName } from './networks.js';
 export type { MintParams, MintedId } from './payment-ids.js';
 export { parsePayment } from './payment-parser.js';
-export { isPaid } from './payment-status.js';
+export { isDetectedInFull, isPaid } from './payment-status.js';
 export type {
+  ChannelResult,
   CreatePaymentParams,
   CreatedPayment,
+  GetOrCreateChannelParams,
   ListPaymentsParams,
   PaymentDetails,
   PaymentPage,

@@ -11,7 +11,7 @@ It needs Node.js 26 or newer, and no chain library.
 ## Create a payment
 
 ```ts
-import { createZkpay } from '@zkpay/sdk';
+import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
 
 const zkpay = createZkpay({
   destinations: { evm: '0x1111111111111111111111111111111111111111' },
@@ -20,11 +20,29 @@ const zkpay = createZkpay({
 const { payment, checkoutUrl } = await zkpay.createPayment({
   network: 'base-sepolia',
   asset: 'USDC',
-  amount: '10000000', // 10 USDC
+  amount: parseAssetAmount('10.00', 'base-sepolia', 'USDC'),
+  returnOn: 'detected',
+  autoRedirectSeconds: 5,
+  redirectUrl: 'https://shop.example/thanks',
+  cancelUrl: 'https://shop.example/cart',
 });
 ```
 
-Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so if you lose the id, you cannot tell what the customer paid for.
+Save `payment.id` in your database, then send the customer to `checkoutUrl` (or launch it in a popup with `@zkpay/checkout`). Every call creates a new payment with its own address, so if you lose the id, you cannot tell what the customer paid for.
+
+`returnOn: 'detected'` enables Fast Return so buyers can return to `redirectUrl` once the full amount is seen on chain (`autoRedirectSeconds` defaults to `5` when unset, `0` disables automatic redirect), and `cancelUrl` links back to your cart before payment. Fulfillment must still wait for `payment.confirmed` or `isPaid`.
+
+For a reusable customer deposit channel (`per_customer`), call `getOrCreateChannel` with an `apiKey` and your customer `referenceId`:
+
+```ts
+const channel = await zkpay.getOrCreateChannel({
+  network: 'base-sepolia',
+  asset: 'USDC',
+  referenceId: 'customer:alice',
+});
+```
+
+`getOrCreateChannel` sends `reuse_channel: true` and verifies the returned channel id, active destination, and deposit address locally.
 
 With an `apiKey`, `referenceId: 'ORD-4411'` puts your own label on the payment. It shows in the dashboard and never changes the payment.
 
@@ -51,7 +69,15 @@ Only the testnets are open for payments today. `createPayment` on another networ
 
 ## Amounts
 
-Every amount is in the asset's smallest unit, as a string of digits or a `bigint`. The SDK never converts it, and refuses a decimal point or a JavaScript number. For the smallest unit, move the decimal point to the right by the decimals of the asset:
+Every wire amount is in the asset's smallest unit, as a string of digits or a `bigint`. `createPayment` never converts decimals silently and refuses a decimal point or a JavaScript number. Use `parseAssetAmount` and `formatAssetAmount` when converting to or from human decimal strings using registry decimals:
+
+```ts
+import { formatAssetAmount } from '@zkpay/sdk';
+
+parseAssetAmount('10.00', 'base', 'USDC'); // '10000000'
+parseAssetAmount('10.00', 'bnb', 'USDC'); // '10000000000000000000'
+formatAssetAmount('10000000', 'base', 'USDC'); // '10.00'
+```
 
 | You want | `amount` |
 | --- | --- |
@@ -68,16 +94,17 @@ Leave `amount` out to accept any amount, any number of times. Each arrival then 
 ## Check whether it is paid
 
 ```ts
-import { isPaid } from '@zkpay/sdk';
+import { isDetectedInFull, isPaid } from '@zkpay/sdk';
 
-if (isPaid(await zkpay.getPayment(payment.id))) {
-  await shipOnce(payment.id);
+const status = await zkpay.getPayment(payment.id);
+if (isPaid(status)) {
+  await shipOnce(status.id);
 }
 ```
 
-`isPaid` is true once the payment is confirmed on chain, also when it came late or was too much. It is also true when the payment is a little short but within the tolerance of your account (`amount_status` is then `paid_within_tolerance`).
+`isPaid` is true once the payment is confirmed on chain, also when it came late or was too much. It is also true when the payment is a little short but within the tolerance of your account (`amount_status` is then `paid_within_tolerance`). `isDetectedInFull` is true for one-time payments once confirmed plus pending transfers cover the required amount within tolerance — useful for checkout UX and Fast Return, never for fulfillment.
 
-It is always false for a payment that can be paid many times: one without an amount, or one of kind `reusable` or `per_customer`, even with an amount. Use the webhook there.
+It is always false for a payment channel (`per_customer`) or any payment without an amount. Use per-transfer webhooks there.
 
 ## Handle a webhook
 

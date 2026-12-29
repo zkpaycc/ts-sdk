@@ -14,6 +14,7 @@ const NEEDS_CHAIN_LIBRARY = [
 ];
 
 interface SdkManifest {
+  readonly name?: string;
   readonly exports: Readonly<Record<string, { readonly default: string }>>;
   readonly dependencies: Readonly<Record<string, string>>;
 }
@@ -38,15 +39,15 @@ function listExternalImports(entryPoint: string): string[] {
 
 /** A user of one chain must not have to install the libraries of the others. */
 export function findUndeclaredImports(sdkDir: string): string[] {
-  const { exports, dependencies } = JSON.parse(
+  const { name: packageName = '@zkpay/sdk', exports, dependencies } = JSON.parse(
     readFileSync(path.join(sdkDir, 'package.json'), 'utf8'),
   ) as SdkManifest;
   return Object.entries(exports).flatMap(([name, target]) => {
     const file = path.join(sdkDir, target.default);
-    if (!existsSync(file)) return [`@zkpay/sdk: "${name}" is not built`];
-    if (NEEDS_CHAIN_LIBRARY.includes(name)) return [];
+    if (!existsSync(file)) return [`${packageName}: "${name}" is not built`];
+    if (packageName === '@zkpay/sdk' && NEEDS_CHAIN_LIBRARY.includes(name)) return [];
     return listExternalImports(file)
       .filter((specifier) => !Object.hasOwn(dependencies, packageOf(specifier)))
-      .map((specifier) => `@zkpay/sdk: "${name}" loads ${specifier}, which is not a dependency`);
+      .map((specifier) => `${packageName}: "${name}" loads ${specifier}, which is not a dependency`);
   });
 }

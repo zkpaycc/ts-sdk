@@ -1,4 +1,5 @@
 export { anchorFromRegistry } from './anchors.js';
+export { formatAssetAmount, parseAssetAmount } from './amounts.js';
 export {
   resolveAsset,
   type AssetInput,

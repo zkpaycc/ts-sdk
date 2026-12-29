@@ -1,0 +1,48 @@
+{
+  "name": "@zkpay/checkout",
+  "version": "2.5.0",
+  "description": "Zero-framework browser checkout popup, live payment watcher, and custom elements for zkpay v2",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zkpaycc/ts-sdk.git",
+    "directory": "packages/checkout"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./elements": {
+      "types": "./dist/elements.d.ts",
+      "default": "./dist/elements.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zkpay/core": "workspace:^",
+    "@zkpay/registry": "workspace:^",
+    "@zkpay/sdk": "workspace:^",
+    "uqr": "^0.1.3"
+  }
+}

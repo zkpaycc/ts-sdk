@@ -249,14 +249,14 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Read how far below the asked amount still counts as paid */
+        /** Read checkout speed, default return links, and underpayment allowance */
         readonly get: operations["MerchantsController_getSettings"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
-        /** Change how far below the asked amount still counts as paid */
+        /** Change checkout speed, default return links, or underpayment allowance */
         readonly patch: operations["MerchantsController_patchSettings"];
         readonly trace?: never;
     };
@@ -593,6 +593,23 @@ export type webhooks = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "payment.dropped": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** A previously detected transfer was dropped by a reorg before confirmation */
+        readonly post: operations["WebhooksDocsController_paymentDropped"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "payment.forwarded": {
         readonly parameters: {
             readonly query?: never;
@@ -656,7 +673,7 @@ export type webhooks = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** The first transfer was detected but is not confirmed yet */
+        /** A transfer was detected but is not confirmed yet (once per payment on single payments, once per transfer on channels) */
         readonly post: operations["WebhooksDocsController_paymentSeen"];
         readonly delete?: never;
         readonly options?: never;
@@ -790,7 +807,7 @@ export type components = {
             /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
             readonly action_signature?: string;
             /** @description The events that you want, or `null` for all of them */
-            readonly types?: readonly ("payment.seen" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
+            readonly types?: readonly ("payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
             /**
              * @description Where your events go. It starts with `https://` and names a server that is public
              * @example https://shop.example/webhooks/zkpay
@@ -898,7 +915,7 @@ export type components = {
             /** @description The owner wallet's signature of the text that came with the nonce. The X-Zkpay-Action-Signature header works too */
             readonly action_signature?: string;
             /** @description The events that you want, or `null` for all of them */
-            readonly types?: readonly ("payment.seen" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
+            readonly types?: readonly ("payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping")[] | null;
             /**
              * @description Where your events go. It starts with `https://` and names a server that is public
              * @example https://shop.example/webhooks/zkpay
@@ -1116,6 +1133,10 @@ export type components = {
              * @example USDC
              */
             readonly asset_symbol: string | null;
+            /** @example 5 */
+            readonly auto_redirect_seconds: number;
+            /** @example https://shop.example/cart */
+            readonly cancel_url: string | null;
             /**
              * @description Send your customer here
              * @example https://pay.zkpay.cc/p/zkpay1...
@@ -1168,6 +1189,11 @@ export type components = {
             readonly redirect_url: string | null;
             /** @example 7W301-Z651K */
             readonly ref: string;
+            /**
+             * @example confirmed
+             * @enum {string}
+             */
+            readonly return_on: "detected" | "confirmed";
             /** @example eip155/1 */
             readonly scheme: string;
             /**
@@ -1279,6 +1305,32 @@ export type components = {
         };
         readonly MerchantSettingsDto: {
             /**
+             * @description Seconds before checkout navigates back to `redirect_url`. 0 disables automatic redirect
+             * @example 5
+             */
+            readonly auto_redirect_seconds: number;
+            /**
+             * @description Default https back link applied to new payments
+             * @example https://shop.example/cart
+             */
+            readonly default_cancel_url: string | null;
+            /**
+             * @description Default https return link applied to new payments
+             * @example https://shop.example/thanks
+             */
+            readonly default_redirect_url: string | null;
+            /**
+             * @description Maximum USDC or USDT amount in cents eligible for Fast Return when `fast_return_mode` is `stablecoins_up_to`
+             * @example 5000
+             */
+            readonly fast_return_max_usd_cents: number;
+            /**
+             * @description Whether checkout lets a payer return once a full transfer is detected on chain, before confirmation
+             * @example stablecoins_up_to
+             * @enum {string}
+             */
+            readonly fast_return_mode: "off" | "stablecoins_up_to" | "always";
+            /**
              * @description How far below the asked amount still counts as paid, in hundredths of a percent
              * @example 100
              */
@@ -1286,10 +1338,36 @@ export type components = {
         };
         readonly MerchantSettingsRequestDto: {
             /**
+             * @description Seconds before checkout navigates back to `redirect_url` after payment is complete or eligible for Fast Return. 0 disables automatic redirect
+             * @example 5
+             */
+            readonly auto_redirect_seconds?: number;
+            /**
+             * @description Default https back link applied to new payments when `cancel_url` is omitted
+             * @example https://shop.example/cart
+             */
+            readonly default_cancel_url?: string | null;
+            /**
+             * @description Default https return link applied to new payments when `redirect_url` is omitted
+             * @example https://shop.example/thanks
+             */
+            readonly default_redirect_url?: string | null;
+            /**
+             * @description Maximum USDC or USDT amount in cents eligible for Fast Return when `fast_return_mode` is `stablecoins_up_to`. 5000 is $50.00
+             * @example 5000
+             */
+            readonly fast_return_max_usd_cents?: number;
+            /**
+             * @description Whether the checkout page lets a payer return to your website once a full transfer is detected on chain, before confirmation
+             * @example stablecoins_up_to
+             * @enum {string}
+             */
+            readonly fast_return_mode?: "off" | "stablecoins_up_to" | "always";
+            /**
              * @description How far below the asked amount still counts as paid, in hundredths of a percent. 100 is 1%. It applies to payments created from now on
              * @example 100
              */
-            readonly tolerance_bps: number;
+            readonly tolerance_bps?: number;
         };
         readonly OnboardedDestinationDto: {
             /** @example eip155:1:0x52908400098527886E0F7030069857D2E4169EE7 */
@@ -1466,6 +1544,10 @@ export type components = {
             readonly anchor: string;
             /** @example eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e */
             readonly asset: string;
+            /** @example 5 */
+            readonly auto_redirect_seconds: number;
+            /** @example https://shop.example/cart */
+            readonly cancel_url: string | null;
             /**
              * @description Send your customer here
              * @example https://pay.zkpay.cc/p/zkpay1...
@@ -1501,6 +1583,11 @@ export type components = {
             readonly redirect_url: string | null;
             /** @example 7W301-Z651K */
             readonly ref: string;
+            /**
+             * @example confirmed
+             * @enum {string}
+             */
+            readonly return_on: "detected" | "confirmed";
             /** @example eip155/1 */
             readonly scheme: string;
             /**
@@ -1544,7 +1631,7 @@ export type components = {
             /** @example event */
             readonly object: string;
             /**
-             * @description Known values: `payment.seen`, `payment.partial`, `payment.confirmed`, `payment.overpaid`, `payment.wrong_asset`, `payment.wrong_network`, `payment.forwarded`, `payment.deferred`, `destination.changed`, `webhook.ping`
+             * @description Known values: `payment.seen`, `payment.dropped`, `payment.partial`, `payment.confirmed`, `payment.overpaid`, `payment.wrong_asset`, `payment.wrong_network`, `payment.forwarded`, `payment.deferred`, `destination.changed`, `webhook.ping`
              * @example payment.confirmed
              */
             readonly type: string;
@@ -1627,6 +1714,16 @@ export type components = {
              * @example USDC
              */
             readonly asset?: string;
+            /**
+             * @description Seconds before checkout navigates back to `redirect_url`. 0 disables automatic redirect
+             * @example 5
+             */
+            readonly auto_redirect_seconds?: number;
+            /**
+             * @description An https link back to your cart or website shown before payment (or http://localhost on testnets)
+             * @example https://shop.example/cart
+             */
+            readonly cancel_url?: string;
             /** @description Only with id: the payment address that your own code worked out for it. If ours is different, the payment is refused */
             readonly deposit_address?: string;
             /** @description The wallet that receives the money. Required without id if you send no token. With an API key or a sign-in it has to be your active wallet for the network, and you can leave it out */
@@ -1655,12 +1752,23 @@ export type components = {
              */
             readonly quote_expiry?: string;
             /**
-             * @description An https link to your website. Once the payment is paid, the pay page links back to it
+             * @description An https link to your website (or http://localhost on testnets). Once ready to return, the pay page links back to it
              * @example https://shop.example/thanks
              */
             readonly redirect_url?: string;
             /** @description Your own label, such as an order number. Only you can see it, and it is kept only for payments that belong to an account */
             readonly reference_id?: string;
+            /**
+             * @description When checkout lets the payer return: `detected` enables Fast Return on seen, `confirmed` waits for network confirmation
+             * @example confirmed
+             * @enum {string}
+             */
+            readonly return_on?: "detected" | "confirmed";
+            /**
+             * @description For authenticated `per_customer` channel requests with `reference_id`: return an existing matching channel for your active destination instead of creating a new one
+             * @example true
+             */
+            readonly reuse_channel?: boolean;
             /** @description Where the events of this payment go if you send no token. With an API key or a sign-in it is refused, because your account has webhook endpoints instead */
             readonly webhook_url?: string;
         };
@@ -2416,7 +2524,7 @@ export interface operations {
                 readonly livemode?: boolean;
                 /** @description Only events of the payment with this id */
                 readonly payment?: string;
-                readonly type?: "payment.seen" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping";
+                readonly type?: "payment.seen" | "payment.dropped" | "payment.partial" | "payment.confirmed" | "payment.overpaid" | "payment.wrong_asset" | "payment.wrong_network" | "payment.forwarded" | "payment.deferred" | "destination.changed" | "webhook.ping";
             };
             readonly header?: never;
             readonly path?: never;
@@ -3609,6 +3717,39 @@ export interface operations {
         };
     };
     readonly WebhooksDocsController_paymentDeferred: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PaymentWebhookEnvelopeDto"];
+            };
+        };
+        readonly responses: {
+            /** @description Webhook acknowledged */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Every error has this body. 429 and 503 also say when to try again */
+            readonly default: {
+                headers: {
+                    /** @description Seconds to wait, on 429 and 503 */
+                    readonly "Retry-After"?: number;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    readonly WebhooksDocsController_paymentDropped: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;

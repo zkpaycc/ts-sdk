@@ -32,6 +32,7 @@ export function findPackagingProblems(rootDir: string): string[] {
       findPackageManifestProblems(read(packagesDir, name, 'package.json') as Manifest),
     ),
     ...findUndeclaredImports(path.join(packagesDir, 'sdk')),
+    ...findUndeclaredImports(path.join(packagesDir, 'checkout')),
     ...readdirSync(workflowsDir).flatMap((file) =>
       findWorkflowProblems(file, read(workflowsDir, file) as Workflow),
     ),
