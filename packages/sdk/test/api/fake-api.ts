@@ -130,9 +130,8 @@ export class FakeApi {
     return { status: 201, body: this.tamper(payment) as object };
   }
 
-  private find(key: string): ApiReply {
-    const asked = key.toLowerCase();
-    const found = [...this.payments.values()].find(({ id, digest }) => asked === id || asked === digest);
+  private find(id: string): ApiReply {
+    const found = this.payments.get(id.toLowerCase());
     return found === undefined
       ? refusal(404, 'not_found')
       : { body: this.tamper(found) as object };

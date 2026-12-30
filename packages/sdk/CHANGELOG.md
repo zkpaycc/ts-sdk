@@ -33,6 +33,7 @@
   
   - **Breaking**: `suiFundingMode` in `planPayment`, `fundingMode` in `buildSuiPaymentTransaction` and the type `SuiFundingMode` are gone. A payment takes coins and the address balance of the sender alike.
 - **Breaking**: `API_ERROR_CODES` has no `webhookUrlRequiresEndpoint`, because the API doesn't send that error any more.
+- **Breaking**: `getPayment` takes the id of a payment and no digest. The API doesn't find a payment by its digest any more, so a digest already failed.
 
 ### Patch Changes
 
