@@ -9,6 +9,8 @@ import {
 import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import type { Payment } from '../../src/index.js';
+import { mintId } from '../../src/mint.js';
+import { WALLETS } from '../merchant.js';
 import { renderPayment } from './render-payment.js';
 
 export interface ApiRequest {
@@ -29,8 +31,12 @@ export type ApiReply =
   | 'no answer';
 
 interface Registration {
-  readonly id: string;
-  readonly deposit_address: string;
+  readonly id?: string;
+  readonly deposit_address?: string;
+  readonly network?: string;
+  readonly asset?: string;
+  readonly amount?: string;
+  readonly quote_expiry?: string;
   readonly metadata?: Readonly<Record<string, string>>;
 }
 
@@ -77,7 +83,7 @@ export class FakeApi {
     const body: unknown = content === '' ? undefined : JSON.parse(content);
     const request = { method, path, headers, body, receivedAt: performance.now() };
     this.requests.push(request);
-    const reply = this.intercept?.(request) ?? this.answer(request);
+    const reply = this.intercept?.(request) ?? (await this.answer(request));
     if (reply === 'no answer') return;
     if (reply === 'connection lost') {
       message.socket.destroy();
@@ -87,14 +93,38 @@ export class FakeApi {
     response.end(typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body));
   }
 
-  private answer({ method, path, body }: ApiRequest): ApiReply {
+  private async answer({ method, path, body }: ApiRequest): Promise<ApiReply> {
     const { pathname, searchParams } = new URL(path, this.url);
     if (method === 'POST') return this.register(body as Registration);
     if (pathname === '/v2/payments') return this.list(searchParams);
     return this.find(pathname.split('/').at(-1) ?? '');
   }
 
-  private register({ id, deposit_address: address, metadata = {} }: Registration): ApiReply {
+  private async register(body: Registration): Promise<ApiReply> {
+    const { metadata = {} } = body;
+    let id = body.id;
+    let address = body.deposit_address;
+    if (id === undefined || address === undefined) {
+      const network = body.network ?? 'eip155:84532';
+      const destination = network.startsWith('solana:')
+        ? WALLETS.solana
+        : network.startsWith('sui:')
+          ? WALLETS.sui
+          : WALLETS.evm;
+      const minted = await mintId(
+        {
+          network,
+          asset: body.asset ?? 'USDC',
+          ...(body.amount === undefined ? {} : { amount: body.amount }),
+          ...(body.quote_expiry === undefined
+            ? {}
+            : { quoteExpiry: Math.floor(Date.parse(body.quote_expiry) / 1000) }),
+        },
+        { destination },
+      );
+      id = minted.id;
+      address = minted.deposit.address;
+    }
     const payment = this.payments.get(id) ?? renderPayment(id, address, { metadata });
     this.payments.set(id, payment);
     return { status: 201, body: this.tamper(payment) as object };

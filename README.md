@@ -14,19 +14,18 @@ It needs Node.js 26 or newer.
 
 ## Create a payment
 
-You need no account for this, only the address of your wallet:
+With a zkpay account (`apiKey`), payments use your active dashboard destination automatically. Without an account, leave out `apiKey` and pass `destination` on each payment:
 
 ```ts
 import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
 
-const zkpay = createZkpay({
-  destinations: { evm: '0x1111111111111111111111111111111111111111' },
-});
+const zkpay = createZkpay();
 
 const { payment, checkoutUrl } = await zkpay.createPayment({
   network: 'base-sepolia',
   asset: 'USDC',
   amount: parseAssetAmount('10.00', 'base-sepolia', 'USDC'),
+  destination: '0x1111111111111111111111111111111111111111',
 });
 ```
 

@@ -1,20 +1,18 @@
 import type { AnyFamilyAdapter } from '@zkpay/core';
 import { NETWORKS, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import { FOREIGN_WALLET, WALLETS } from '../test/merchant.js';
+import { WALLETS } from '../test/merchant.js';
 import { parseConfig, type ZkpayConfig } from './config.js';
 import { eip155Adapter } from './evm/index.js';
 import { anchorFromRegistry } from './mint.js';
 
-const DESTINATIONS = { destinations: { evm: WALLETS.evm } };
-
 function parse(options: Partial<ZkpayConfig> = {}): ReturnType<typeof parseConfig> {
-  return parseConfig({ ...DESTINATIONS, ...options });
+  return parseConfig(options);
 }
 
 describe('the config of createZkpay', () => {
-  it('needs only destinations', () => {
-    const { api, checkoutOrigin, webhookSigners } = parse();
+  it('needs no options at all', () => {
+    const { api, checkoutOrigin, webhookSigners } = parseConfig();
 
     expect(api).toEqual({ baseUrl: 'https://api.zkpay.cc', timeoutMs: 10_000 });
     expect(checkoutOrigin).toBe('https://pay.zkpay.cc');
@@ -32,6 +30,11 @@ describe('the config of createZkpay', () => {
   });
 
   it.each<[string, Partial<ZkpayConfig>, string]>([
+    [
+      'legacy destinations option',
+      { destinations: { evm: WALLETS.evm } } as object,
+      'createZkpay no longer takes destinations',
+    ],
     ['a misspelled option', { apikey: 'zk_test_1' } as object, 'createZkpay has no option "apikey"'],
     [
       'an environment variable that is not set',
@@ -48,7 +51,6 @@ describe('the config of createZkpay', () => {
     ['a signer that is no address', { webhookSigners: ['0x123'] }, 'webhookSigners holds something'],
     ['an unknown environment', { webhookEnvironment: 'staging' }, 'Use one of: production'],
     ['an RPC without a scheme', { rpcs: { base: 'rpc.example' } }, 'rpcs.base must be an http(s) URL'],
-    ['an unknown destination', { destinations: { eip155: FOREIGN_WALLET } }, 'evm, solana'],
   ])('refuses %s at startup', (_label, options, message) => {
     expect(() => parse(options)).toThrow(
       expect.objectContaining({
@@ -87,13 +89,9 @@ describe('the config of createZkpay', () => {
     const evm = eip155Adapter as unknown as AnyFamilyAdapter;
     const other = { ...evm, code: 200, family: 'other' };
 
-    it('add a chain with a destination of its own', () => {
-      const { merchant } = parse({
-        adapters: [other],
-        destinations: { ...DESTINATIONS.destinations, other: FOREIGN_WALLET },
-      });
+    it('add a custom chain adapter', () => {
+      const { merchant } = parse({ adapters: [other] });
 
-      expect([...merchant.wallets.keys()]).toEqual(['eip155', 'other']);
       expect(merchant.chains.adapters.getByFamily('other')).toBe(other);
     });
 

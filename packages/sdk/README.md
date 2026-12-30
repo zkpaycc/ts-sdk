@@ -12,13 +12,13 @@ It needs Node.js 26 or newer.
 
 ## Create a payment
 
-You need no account for this, only the address of your wallet:
+With a zkpay account (`apiKey`), your account's active destination from the dashboard is always used automatically:
 
 ```ts
 import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
 
 const zkpay = createZkpay({
-  destinations: { evm: '0x1111111111111111111111111111111111111111' },
+  apiKey: process.env.ZKPAY_API_KEY!,
 });
 
 const { payment, checkoutUrl } = await zkpay.createPayment({
@@ -28,18 +28,33 @@ const { payment, checkoutUrl } = await zkpay.createPayment({
 });
 ```
 
+Without an account, leave out `apiKey` and pass `destination` on each payment:
+
+```ts
+const anon = createZkpay();
+
+const { payment: anonPayment, checkoutUrl: anonCheckoutUrl } = await anon.createPayment({
+  network: 'base-sepolia',
+  asset: 'USDC',
+  amount: parseAssetAmount('10.00', 'base-sepolia', 'USDC'),
+  destination: '0x1111111111111111111111111111111111111111',
+  webhookUrl: 'https://shop.example/webhooks/zkpay',
+});
+```
+
 Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so without the id you can't tell what the customer paid for.
 
 | Option | What it does |
 | --- | --- |
 | `network`, `asset` | Where and in what the customer pays, from [the table below](#networks-and-assets) |
+| `destination` | Required when `apiKey` is not set. Rejected with `apiKey` (accounts always use their active dashboard destination) |
 | `amount` | In the asset's smallest unit. Leave it out to accept any amount |
 | `redirectUrl`, `cancelUrl` | Where checkout sends the customer after the payment, and where its back link goes before it |
 | `returnOn` | `'detected'` lets the customer return as soon as the full amount is seen on chain, `'confirmed'` only once it is final |
-| `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 30 at most, and `0` turns it off |
+| `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 60 at most, and `0` turns it off |
 | `quoteExpiry` | When the price stops being valid |
 | `referenceId`, `metadata` | Your own labels, such as an order number. `referenceId` needs an `apiKey` |
-| `webhookUrl` | Where to send the webhooks of this payment, if you have no account |
+| `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; when `apiKey` is set, overrides dashboard endpoints for this payment only |
 
 The SDK retries a failed request with the same payment, so a network error never creates a second one. If there is still no clear answer, `createPayment` throws a `TransportError`. The payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
 
@@ -65,7 +80,7 @@ import type { WebhookEvent } from '@zkpay/sdk';
 
 const checks = {
   isMyPayment: (id: string) => savedPaymentIds.has(id),
-  expectedMerchantId: process.env.ZKPAY_MERCHANT_ID ?? '',
+  expectedMerchantId: process.env.ZKPAY_MERCHANT_ID!,
 };
 
 async function handleEvent({ type, data }: WebhookEvent): Promise<void> {
@@ -96,7 +111,7 @@ app.post('/webhooks/zkpay', express.raw({ type: 'application/json' }), async (re
 - `payment.seen` and `payment.partial` are signed too, so check the `type` before you ship.
 - An event can arrive twice, or after a newer one. Ship once for each payment id. For a payment that can be paid many times, count each `payment.confirmed` once by the `webhookId` that `verifyWebhook` returns.
 - If you store a payment's status, store its `sequence` too, and replace it only with an equal or higher one. Never skip a `payment.confirmed` because of its `sequence`.
-- `expected: { network: 'base-sepolia', asset: 'USDC', amount: '10000000' }` in the checks also compares the payment with your own record.
+- `expected: { network: 'base-sepolia', asset: 'USDC', amount: '10000000', destination: '0x...' }` in the checks also compares the payment with your own record.
 
 A failed check throws a `WebhookVerificationError`. The signers ship with the package and are never fetched, so upgrade when a release announces a new one.
 
@@ -109,6 +124,8 @@ const channel = await zkpay.getOrCreateChannel({
   network: 'base-sepolia',
   asset: 'USDC',
   referenceId: 'customer:alice',
+  // optional: overrides dashboard endpoints for this channel only when created
+  webhookUrl: 'https://shop.example/webhooks/zkpay',
 });
 ```
 
@@ -145,12 +162,11 @@ If a payment is too small to be forwarded on its own, `payment.warnings` holds `
 
 ## Options
 
-Everything is set once, in `createZkpay`. A mistake in an option throws right there and not at the first payment.
+Everything is optional in `createZkpay()`. A mistake in an option throws right there and not at the first payment.
 
 | Option | What it does |
 | --- | --- |
-| `destinations` | Required. The wallets that receive your money: `evm`, `solana`, `sui`. Use a cold wallet or a multisig, not the wallet you sign in to the dashboard with |
-| `apiKey` | A `zk_test_` or `zk_live_` key. Payments then show in your dashboard and in `listPayments()`. Without one the rate limits are strict |
+| `apiKey` | A `zk_test_` or `zk_live_` key. Payments use your active dashboard destinations and appear in `listPayments()`. Without one, pass `destination` on each `createPayment` |
 | `rpcs` | Your own RPC endpoints, such as `{ base: 'https://...' }`. Other networks use public ones |
 | `logger` | Gets warnings, for example `console`. It never gets keys, payloads or webhook bodies |
 | `timeoutMs`, `fetch` | For requests to the zkpay API. The default timeout is 10,000 ms |
@@ -159,16 +175,16 @@ Everything is set once, in `createZkpay`. A mistake in an option throws right th
 
 An exchange deposit address works as a destination only if the exchange needs no memo or tag.
 
-To change a wallet, put the new one first and keep the old one: `evm: [newWallet, oldWallet]`. New payments go to the first, and payments to the old one still count as yours.
+To change your destination wallet, update it in the dashboard. New payments immediately use the new wallet, and older orders and payment channels keep working automatically because every payment id commits to its own destination.
 
 ## Check things yourself
 
 | Method | What it does |
 | --- | --- |
-| `checkDestination(network, address?)` | Asks the chain whether a wallet can take the network's own coin |
-| `assertOwnId(id)` | Throws unless the id is intact and pays one of your destinations. It doesn't say who created the payment |
+| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin |
+| `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
 | `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base and seconds elsewhere |
-| `createPaymentId(params)` | Creates a payment id without a network call. Nothing watches that payment until its id is registered |
+| `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
 
 Before you ship on the answer of `readDeposit`, set your own RPC in `rpcs`: a dishonest one can report money that is not there.
 
@@ -198,6 +214,7 @@ const { id } = await zkpay.createPaymentId({
   network: 'base-sepolia',
   asset: { address: '0x4200000000000000000000000000000000000006', decimals: 18 },
   amount: '500000000000000000', // 0.5
+  destination: '0x1111111111111111111111111111111111111111',
 });
 const { balances } = await zkpay.readDeposit(id);
 ```

@@ -25,7 +25,6 @@ export interface CreateWebhookFixturesOptions {
 
 export interface WebhookFixtureSuite {
   readonly paymentId: string;
-  readonly pinnedDestination: Uint8Array;
   readonly timestamp: number;
   readonly replay: readonly [SignedTestWebhook, SignedTestWebhook];
   readonly outOfOrderSequence: {
@@ -76,7 +75,6 @@ export async function createWebhookFixtures(
 
   return {
     paymentId: own.payment.id,
-    pinnedDestination: decodeId(own.payment.id).fields.destination,
     timestamp,
     replay: [await sign(paid), await sign(paid, timestamp + REDELIVERY_SECONDS)],
     outOfOrderSequence: { newer: await sign(forward(own, 2)), older: await sign(underpay(own, 3)) },

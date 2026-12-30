@@ -30,7 +30,6 @@ export type { ByNetwork } from './by-network.js';
 export { createZkpay, type ZkpayClient } from './client.js';
 export type { ZkpayConfig } from './config.js';
 export type { ReadDepositOptions, ReadDepositResult } from './deposits.js';
-export type { Destination, Destinations } from './destinations.js';
 export {
   API_ERROR_CODES,
   AmountError,
@@ -52,6 +51,7 @@ export { parsePayment } from './payment-parser.js';
 export { isDetectedInFull, isPaid } from './payment-status.js';
 export type {
   ChannelResult,
+  CreatePaymentIdParams,
   CreatePaymentParams,
   CreatedPayment,
   GetOrCreateChannelParams,

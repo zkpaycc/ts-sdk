@@ -690,7 +690,7 @@ export type webhooks = {
         readonly put?: never;
         /**
          * The payment is paid and confirmed
-         * @description A one-time payment sends this once, also if it was paid after `quote_expiry`: its `status` is `paid_late` then. A payment channel sends it for each confirmed transfer, and `data.transfer` is the one to credit. What confirmed means depends on the network. On Base, a confirmed transfer is final about 20 minutes later: https://docs.zkpay.cc/glossary.
+         * @description A one-time payment sends this once, also if it was paid after `quote_expiry`: its `status` is `paid_late` then. A payment channel sends it for each confirmed transfer, and `data.transfer` is the one to credit. What confirmed means depends on the network. Ethereum waits for 6 blocks and Base waits for 100 blocks before confirming, and those transfers become final after L1 finality (about 13 to 19 minutes later); BNB Smart Chain, Solana and Sui wait for native finality. See https://docs.zkpay.cc/glossary.
          */
         readonly post: operations["WebhooksDocsController_paymentConfirmed"];
         readonly delete?: never;
@@ -916,7 +916,7 @@ export type components = {
         };
         readonly ApiErrorBodyDto: {
             /**
-             * @description What went wrong, for your software to act on. Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`, `webhook_url_requires_endpoint`.
+             * @description What went wrong, for your software to act on. Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_managed_by_account`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`, `webhook_url_requires_endpoint`.
              * @example invalid_id
              */
             readonly code: string;
@@ -2581,7 +2581,7 @@ export type components = {
              */
             readonly deposit_address?: string;
             /**
-             * @description The address of your wallet, which the money is forwarded to. Required if you send neither a token nor `id`. With an API key or a sign-in it has to be your active destination for the network, which is also the default.
+             * @description The address of your wallet, which the money is forwarded to. Required when you send neither a token nor `id`. With an API key or a sign-in, leave it out: authenticated accounts always use their active destination from the dashboard, and sending `destination` fails with `409 destination_managed_by_account`.
              * @example 0x1111111111111111111111111111111111111111
              */
             readonly destination?: string;
@@ -2638,7 +2638,7 @@ export type components = {
              */
             readonly reuse_channel?: boolean;
             /**
-             * @description Only without a token: the https URL that the events of this payment go to. zkpay sends it a test request first, which it has to answer within 5 seconds. An account uses webhook endpoints instead, see `POST /v2/webhook-endpoints`.
+             * @description Optional https URL that receives the events of this payment (or new payment channel). With an API key or a sign-in, setting it overrides your dashboard webhook endpoints for this payment only; leaving it out uses your dashboard endpoints. zkpay sends it a test request first, which has to answer within 5 seconds.
              * @example https://shop.example/webhooks/zkpay
              */
             readonly webhook_url?: string;

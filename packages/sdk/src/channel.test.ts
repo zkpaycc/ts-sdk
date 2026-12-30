@@ -1,20 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DestinationMismatchError, SdkConfigError, createZkpay } from './index.js';
+import { SdkConfigError, createZkpay } from './index.js';
 import { renderPayment } from '../test/api/render-payment.js';
 
 const EVM_DEST = '0x1111111111111111111111111111111111111111';
-const OTHER_EVM_DEST = '0x2222222222222222222222222222222222222222';
 
 describe('getOrCreateChannel', () => {
   it('requires an apiKey and a non-empty referenceId', async () => {
-    const anon = createZkpay({ destinations: { evm: EVM_DEST } });
+    const anon = createZkpay();
     await expect(
       anon.getOrCreateChannel({ network: 'base-sepolia', asset: 'USDC', referenceId: 'cust_1' }),
     ).rejects.toBeInstanceOf(SdkConfigError);
 
     const authed = createZkpay({
       apiKey: 'zk_test_prefix01_secretsecretsecretsecretsecret00',
-      destinations: { evm: EVM_DEST },
       fetch: vi.fn(),
     });
     await expect(
@@ -22,9 +20,13 @@ describe('getOrCreateChannel', () => {
     ).rejects.toBeInstanceOf(SdkConfigError);
   });
 
-  it('sends reuse_channel: true and verifies the returned channel', async () => {
-    const probe = createZkpay({ destinations: { evm: EVM_DEST } });
-    const minted = await probe.createPaymentId({ network: 'base-sepolia', asset: 'USDC' });
+  it('sends reuse_channel: true and optional webhook_url, and verifies the returned channel', async () => {
+    const probe = createZkpay();
+    const minted = await probe.createPaymentId({
+      network: 'base-sepolia',
+      asset: 'USDC',
+      destination: EVM_DEST,
+    });
     const payment = renderPayment(minted.id, minted.deposit.address, {
       kind: 'per_customer',
       owner: {
@@ -40,6 +42,7 @@ describe('getOrCreateChannel', () => {
       expect(body['reuse_channel']).toBe(true);
       expect(body['kind']).toBe('per_customer');
       expect(body['reference_id']).toBe('cust_42');
+      expect(body['webhook_url']).toBe('https://shop.example/channel-hook');
       return Promise.resolve(
         new Response(JSON.stringify(payment), {
           status: 200,
@@ -50,13 +53,13 @@ describe('getOrCreateChannel', () => {
 
     const client = createZkpay({
       apiKey: 'zk_test_prefix01_secretsecretsecretsecretsecret00',
-      destinations: { evm: EVM_DEST },
       fetch: fetchFn,
     });
     const channel = await client.getOrCreateChannel({
       network: 'base-sepolia',
       asset: 'USDC',
       referenceId: 'cust_42',
+      webhookUrl: 'https://shop.example/channel-hook',
     });
 
     expect(channel.payment.id).toBe(minted.id);
@@ -64,16 +67,38 @@ describe('getOrCreateChannel', () => {
     expect(channel.checkoutUrl).toContain(minted.id);
   });
 
-  it('refuses a channel bound to a different destination', async () => {
-    const attacker = createZkpay({ destinations: { evm: OTHER_EVM_DEST } });
-    const minted = await attacker.createPaymentId({ network: 'base-sepolia', asset: 'USDC' });
-    const tampered = renderPayment(minted.id, minted.deposit.address, { kind: 'per_customer' });
+  it('refuses destination on getOrCreateChannel', async () => {
     const client = createZkpay({
       apiKey: 'zk_test_prefix01_secretsecretsecretsecretsecret00',
-      destinations: { evm: EVM_DEST },
+      fetch: vi.fn(),
+    });
+
+    await expect(
+      client.getOrCreateChannel({
+        network: 'base-sepolia',
+        asset: 'USDC',
+        referenceId: 'cust_42',
+        destination: EVM_DEST,
+      } as never),
+    ).rejects.toMatchObject({
+      name: 'SdkConfigError',
+      message: expect.stringContaining('getOrCreateChannel has no option "destination"') as string,
+    });
+  });
+
+  it('refuses a channel returned for another asset', async () => {
+    const probe = createZkpay();
+    const minted = await probe.createPaymentId({
+      network: 'base-sepolia',
+      asset: 'ETH',
+      destination: EVM_DEST,
+    });
+    const wrongAsset = renderPayment(minted.id, minted.deposit.address, { kind: 'per_customer' });
+    const client = createZkpay({
+      apiKey: 'zk_test_prefix01_secretsecretsecretsecretsecret00',
       fetch: vi.fn(() =>
         Promise.resolve(
-          new Response(JSON.stringify(tampered), {
+          new Response(JSON.stringify(wrongAsset), {
             status: 200,
             headers: { 'content-type': 'application/json' },
           }),
@@ -83,6 +108,6 @@ describe('getOrCreateChannel', () => {
 
     await expect(
       client.getOrCreateChannel({ network: 'base-sepolia', asset: 'USDC', referenceId: 'cust_42' }),
-    ).rejects.toBeInstanceOf(DestinationMismatchError);
+    ).rejects.toMatchObject({ name: 'DestinationMismatchError', field: 'asset' });
   });
 });

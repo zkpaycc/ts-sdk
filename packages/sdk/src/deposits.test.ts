@@ -23,17 +23,21 @@ describe('readDeposit', () => {
   beforeEach(async () => {
     const balances = { native: 7n, [USDC.split(':').at(-1) ?? '']: 25_000_000n, [TOKEN]: 42n };
     node = await startEvmNode({ balances });
-    zkpay = createZkpay({ destinations: WALLETS, rpcs: { 'base-sepolia': node.url } });
+    zkpay = createZkpay({ rpcs: { 'base-sepolia': node.url } });
   });
   afterEach(() => {
     node.close();
   });
 
   const mint = async (asset: AssetInput): Promise<string> =>
-    (await zkpay.createPaymentId({ network: 'base-sepolia', asset })).id;
+    (await zkpay.createPaymentId({ network: 'base-sepolia', asset, destination: WALLETS.evm })).id;
 
   it('reads every asset that zkpay lists on the network', async () => {
-    const { id, deposit } = await zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC' });
+    const { id, deposit } = await zkpay.createPaymentId({
+      network: 'base-sepolia',
+      asset: 'USDC',
+      destination: WALLETS.evm,
+    });
 
     const read = await zkpay.readDeposit(id);
 
@@ -99,8 +103,12 @@ describe('readDeposit', () => {
   });
 
   it('says which RPC to set where there is no public one', async () => {
-    const local = createZkpay({ destinations: WALLETS, snapshot: withAnvil() });
-    const { id } = await local.createPaymentId({ network: 'eip155:31337', asset: { address: TOKEN } });
+    const local = createZkpay({ snapshot: withAnvil() });
+    const { id } = await local.createPaymentId({
+      network: 'eip155:31337',
+      asset: { address: TOKEN },
+      destination: WALLETS.evm,
+    });
 
     await expect(local.readDeposit(id)).rejects.toThrow(
       "No RPC for Anvil. Set rpcs['eip155:31337'] in createZkpay",
@@ -117,8 +125,12 @@ describe('readDeposit', () => {
     const cluster = await SolanaCluster.start();
     const { url } = cluster;
     cluster.close();
-    const onSolana = createZkpay({ destinations: WALLETS, rpcs: { 'solana-devnet': url } });
-    const { id } = await onSolana.createPaymentId({ network: 'solana-devnet', asset: 'SOL' });
+    const onSolana = createZkpay({ rpcs: { 'solana-devnet': url } });
+    const { id } = await onSolana.createPaymentId({
+      network: 'solana-devnet',
+      asset: 'SOL',
+      destination: WALLETS.solana,
+    });
 
     await expect(onSolana.readDeposit(id)).rejects.toMatchObject({
       code: 'ANCHOR_NOT_VERIFIED',

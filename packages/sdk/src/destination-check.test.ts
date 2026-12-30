@@ -17,31 +17,31 @@ describe('checkDestination', () => {
 
   const refused = { status: 'refused', code: 'destination_rejects_native' };
 
-  it("asks the merchant's RPC about the destination of the network", async () => {
-    const zkpay = createZkpay({ destinations: WALLETS, rpcs: { 'base-sepolia': node.url } });
+  it("asks the merchant's RPC about the given destination address", async () => {
+    const zkpay = createZkpay({ rpcs: { 'base-sepolia': node.url } });
 
-    await expect(zkpay.checkDestination('base-sepolia')).resolves.toEqual(refused);
+    await expect(zkpay.checkDestination('base-sepolia', WALLETS.evm)).resolves.toEqual(refused);
     expect(JSON.stringify(node.calls)).toContain(WALLETS.evm.slice(2).toLowerCase());
   });
 
-  it('can check another address, also on chains without a destination', async () => {
+  it('checks any valid address on a network configured with a CAIP-2 RPC', async () => {
     const rpcs = { 'eip155:84532': node.url } as const;
-    const zkpay = createZkpay({ destinations: { solana: WALLETS.solana }, rpcs });
+    const zkpay = createZkpay({ rpcs });
 
     await expect(zkpay.checkDestination('base-sepolia', FOREIGN_WALLET)).resolves.toEqual(refused);
     expect(JSON.stringify(node.calls)).toContain(FOREIGN_WALLET.slice(2).toLowerCase());
   });
 
-  it('needs a destination or an address', async () => {
-    const zkpay = createZkpay({ destinations: { solana: WALLETS.solana } });
+  it('requires a non-empty address', async () => {
+    const zkpay = createZkpay();
 
-    await expect(zkpay.checkDestination('base-sepolia')).rejects.toThrow(
-      'No destination for Base Sepolia. Set destinations.evm in createZkpay',
+    await expect(zkpay.checkDestination('base-sepolia', '   ')).rejects.toThrow(
+      'checkDestination requires a non-empty address',
     );
   });
 
   it('refuses an address of another kind of chain', async () => {
-    const zkpay = createZkpay({ destinations: WALLETS, rpcs: { 'base-sepolia': node.url } });
+    const zkpay = createZkpay({ rpcs: { 'base-sepolia': node.url } });
 
     await expect(zkpay.checkDestination('base-sepolia', WALLETS.sui)).rejects.toMatchObject({
       name: 'AddressError',
@@ -49,9 +49,9 @@ describe('checkDestination', () => {
   });
 
   it('does not say accepted when the RPC cannot tell', async () => {
-    const zkpay = createZkpay({ destinations: WALLETS, rpcs: { sepolia: node.url } });
+    const zkpay = createZkpay({ rpcs: { sepolia: node.url } });
 
-    await expect(zkpay.checkDestination('sepolia')).resolves.toMatchObject({
+    await expect(zkpay.checkDestination('sepolia', WALLETS.evm)).resolves.toMatchObject({
       status: 'unchecked',
       reason: 'reader-failed',
       cause: { name: 'WrongNetworkError' },

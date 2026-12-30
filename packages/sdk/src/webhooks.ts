@@ -1,5 +1,4 @@
 import { IdError, decodeId, familyNameByCode, type DecodedId } from '@zkpay/core';
-import { bytesEqual } from '@zkpay/core/bytes';
 import {
   createRegistryClient,
   getSnapshot,
@@ -28,8 +27,6 @@ export type { WebhookHeaders } from './webhook/headers.js';
 export type { VerifiedWebhook, WebhookChecks } from './webhook/verify.js';
 
 export interface VerifyWebhookOptions extends WebhookChecks {
-  /** Raw address bytes by chain family: `eip155`, `solana` or `sui`. */
-  readonly pinnedDestinations: Readonly<Record<string, Uint8Array | readonly Uint8Array[]>>;
   /** Replaces the built-in signers. For tests, or a zkpay you host yourself. */
   readonly signers?: readonly string[];
   readonly environment?: string;
@@ -38,7 +35,6 @@ export interface VerifyWebhookOptions extends WebhookChecks {
 
 const OPTIONS: OptionNames<VerifyWebhookOptions> = {
   ...WEBHOOK_CHECKS,
-  pinnedDestinations: true,
   signers: true,
   environment: true,
   snapshot: true,
@@ -53,24 +49,9 @@ function decodePaymentId(id: string): DecodedId {
   }
 }
 
-function checkPayment(
-  payment: PayerPayment,
-  pinned: VerifyWebhookOptions['pinnedDestinations'],
-  registry: RegistryClient,
-): DecodedId {
+function checkPayment(payment: PayerPayment, registry: RegistryClient): DecodedId {
   const decoded = decodePaymentId(payment.id);
-  const { destination } = decoded.fields;
   const family = familyNameByCode(decoded.fields.family) ?? '';
-  const wallets = Object.hasOwn(pinned, family) ? (pinned[family] ?? []) : [];
-  const isPinned = (wallets instanceof Uint8Array ? [wallets] : wallets).some((wallet) =>
-    bytesEqual(wallet, destination),
-  );
-  if (!isPinned) {
-    throw new WebhookVerificationError(
-      'destination_not_pinned',
-      `The payment does not pay a wallet in pinnedDestinations.${family}`,
-    );
-  }
   const formatAddress = addressFormatOf(family);
   if (formatAddress === undefined) {
     throw new WebhookVerificationError(
@@ -95,11 +76,11 @@ export async function verifyWebhook(
   options: VerifyWebhookOptions,
 ): Promise<VerifiedWebhook> {
   assertOptions('verifyWebhook', options, OPTIONS);
-  const { signers, environment, snapshot = getSnapshot(), pinnedDestinations } = options;
+  const { signers, environment, snapshot = getSnapshot() } = options;
   const registry = createRegistryClient(snapshot);
   return verifyDelivery(rawBody, headers, options, {
     registry,
     signers: signers === undefined ? pinnedSigners(environment) : parseSigners(signers, 'signers'),
-    checkPayment: (payment) => checkPayment(payment, pinnedDestinations, registry),
+    checkPayment: (payment) => checkPayment(payment, registry),
   });
 }
