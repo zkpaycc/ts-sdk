@@ -15,33 +15,31 @@ import {
 } from "@solana/kit";
 import { ZKPAY_PROGRAM_ADDRESS } from "../programs/index.js";
 
-export const ZKPAY_ERROR__BAD_INSTRUCTION_DATA = 0x0; // 0
-export const ZKPAY_ERROR__WRONG_DEPOSIT = 0x1; // 1
-export const ZKPAY_ERROR__WRONG_TREASURY = 0x2; // 2
-export const ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM = 0x3; // 3
-export const ZKPAY_ERROR__WRONG_TOKEN_PROGRAM = 0x4; // 4
-export const ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH = 0x5; // 5
-export const ZKPAY_ERROR__WRONG_ATA_PROGRAM = 0x6; // 6
-export const ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT = 0x7; // 7
-export const ZKPAY_ERROR__WRONG_DESTINATION_ATA = 0x8; // 8
-export const ZKPAY_ERROR__WRONG_TREASURY_ATA = 0x9; // 9
-export const ZKPAY_ERROR__EXTRAS_NOT_ALLOWED = 0xa; // 10
-export const ZKPAY_ERROR__BALANCE_MISMATCH = 0xb; // 11
-export const ZKPAY_ERROR__MISSING_SIGNER = 0xc; // 12
-export const ZKPAY_ERROR__NOT_WRITABLE = 0xd; // 13
-export const ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS = 0xe; // 14
-export const ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS = 0xf; // 15
-export const ZKPAY_ERROR__AMOUNT_TOO_SMALL = 0x10; // 16
-export const ZKPAY_ERROR__DESTINATION_BELOW_RENT = 0x11; // 17
-export const ZKPAY_ERROR__DESTINATION_FROZEN = 0x12; // 18
-export const ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT = 0x13; // 19
-export const ZKPAY_ERROR__INSUFFICIENT_BALANCE = 0x14; // 20
+export const ZKPAY_ERROR__BAD_INSTRUCTION_DATA = 0x7a6b0000; // 2053832704
+export const ZKPAY_ERROR__WRONG_DEPOSIT = 0x7a6b0001; // 2053832705
+export const ZKPAY_ERROR__WRONG_TREASURY = 0x7a6b0002; // 2053832706
+export const ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM = 0x7a6b0003; // 2053832707
+export const ZKPAY_ERROR__WRONG_TOKEN_PROGRAM = 0x7a6b0004; // 2053832708
+export const ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH = 0x7a6b0005; // 2053832709
+export const ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT = 0x7a6b0006; // 2053832710
+export const ZKPAY_ERROR__WRONG_DESTINATION_ATA = 0x7a6b0007; // 2053832711
+export const ZKPAY_ERROR__WRONG_TREASURY_ATA = 0x7a6b0008; // 2053832712
+export const ZKPAY_ERROR__EXTRAS_NOT_ALLOWED = 0x7a6b0009; // 2053832713
+export const ZKPAY_ERROR__BALANCE_MISMATCH = 0x7a6b000a; // 2053832714
+export const ZKPAY_ERROR__MISSING_SIGNER = 0x7a6b000b; // 2053832715
+export const ZKPAY_ERROR__NOT_WRITABLE = 0x7a6b000c; // 2053832716
+export const ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS = 0x7a6b000d; // 2053832717
+export const ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS = 0x7a6b000e; // 2053832718
+export const ZKPAY_ERROR__AMOUNT_TOO_SMALL = 0x7a6b000f; // 2053832719
+export const ZKPAY_ERROR__DESTINATION_FROZEN = 0x7a6b0010; // 2053832720
+export const ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT = 0x7a6b0011; // 2053832721
+export const ZKPAY_ERROR__INSUFFICIENT_BALANCE = 0x7a6b0012; // 2053832722
+export const ZKPAY_ERROR__ZERO_DESTINATION = 0x7a6b0013; // 2053832723
 
 export type ZkpayError =
   | typeof ZKPAY_ERROR__AMOUNT_TOO_SMALL
   | typeof ZKPAY_ERROR__BAD_INSTRUCTION_DATA
   | typeof ZKPAY_ERROR__BALANCE_MISMATCH
-  | typeof ZKPAY_ERROR__DESTINATION_BELOW_RENT
   | typeof ZKPAY_ERROR__DESTINATION_FROZEN
   | typeof ZKPAY_ERROR__EXTRAS_NOT_ALLOWED
   | typeof ZKPAY_ERROR__INSUFFICIENT_BALANCE
@@ -50,7 +48,6 @@ export type ZkpayError =
   | typeof ZKPAY_ERROR__NOT_WRITABLE
   | typeof ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH
   | typeof ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS
-  | typeof ZKPAY_ERROR__WRONG_ATA_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_DEPOSIT
   | typeof ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT
   | typeof ZKPAY_ERROR__WRONG_DESTINATION_ATA
@@ -58,32 +55,32 @@ export type ZkpayError =
   | typeof ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_TOKEN_PROGRAM
   | typeof ZKPAY_ERROR__WRONG_TREASURY
-  | typeof ZKPAY_ERROR__WRONG_TREASURY_ATA;
+  | typeof ZKPAY_ERROR__WRONG_TREASURY_ATA
+  | typeof ZKPAY_ERROR__ZERO_DESTINATION;
 
 let zkpayErrorMessages: Record<ZkpayError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   zkpayErrorMessages = {
     [ZKPAY_ERROR__AMOUNT_TOO_SMALL]: `Direct payment amount must be at least 2 base units.`,
-    [ZKPAY_ERROR__BAD_INSTRUCTION_DATA]: `Instruction data must be 33 bytes with a known discriminator.`,
-    [ZKPAY_ERROR__BALANCE_MISMATCH]: `Deposit token account balance did not decrease by the exact merchant amount.`,
-    [ZKPAY_ERROR__DESTINATION_BELOW_RENT]: `Destination account would remain below rent exemption after payment.`,
+    [ZKPAY_ERROR__BAD_INSTRUCTION_DATA]: `Instruction data must be a known discriminator and a 32-byte digest, followed by a u64 amount in payToken.`,
+    [ZKPAY_ERROR__BALANCE_MISMATCH]: `A token transfer did not debit its source account by exactly the amount sent.`,
     [ZKPAY_ERROR__DESTINATION_FROZEN]: `Destination token account is frozen.`,
     [ZKPAY_ERROR__EXTRAS_NOT_ALLOWED]: `Trailing hook extra accounts are not allowed with classic SPL Token.`,
     [ZKPAY_ERROR__INSUFFICIENT_BALANCE]: `Payer balance is less than the requested payment amount.`,
-    [ZKPAY_ERROR__MISSING_SIGNER]: `Sweeper account must sign sweep_token.`,
+    [ZKPAY_ERROR__MISSING_SIGNER]: `The payer must sign.`,
     [ZKPAY_ERROR__NOT_ENOUGH_ACCOUNTS]: `Instruction received fewer accounts than required.`,
     [ZKPAY_ERROR__NOT_WRITABLE]: `A required writable account was passed read-only.`,
-    [ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH]: `Mint account is not owned by the supplied token program.`,
+    [ZKPAY_ERROR__TOKEN_PROGRAM_MINT_MISMATCH]: `Mint is not a mint account of the supplied token program.`,
     [ZKPAY_ERROR__TOO_MANY_HOOK_EXTRAS]: `Too many trailing hook extra accounts (max 20).`,
-    [ZKPAY_ERROR__WRONG_ATA_PROGRAM]: `Associated token program account does not match ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL.`,
     [ZKPAY_ERROR__WRONG_DEPOSIT]: `Deposit account does not match canonical PDA for (destination, digest).`,
     [ZKPAY_ERROR__WRONG_DEPOSIT_TOKEN_ACCOUNT]: `Deposit token account is not an initialized account of the mint, held by the token program and owned by the deposit.`,
-    [ZKPAY_ERROR__WRONG_DESTINATION_ATA]: `Destination ATA does not match ATA(destination, mint, token_program).`,
+    [ZKPAY_ERROR__WRONG_DESTINATION_ATA]: `Destination ATA is not ATA(destination, mint, token_program), does not exist, or belongs to somebody else by now. A missing one has to be created first, with CreateIdempotent of the associated token program.`,
     [ZKPAY_ERROR__WRONG_PAYER_TOKEN_ACCOUNT]: `Payer token account is not an initialized account of the mint owned by the token program.`,
     [ZKPAY_ERROR__WRONG_SYSTEM_PROGRAM]: `System program account does not match 11111111111111111111111111111111.`,
     [ZKPAY_ERROR__WRONG_TOKEN_PROGRAM]: `Token program must be classic SPL Token or Token-2022.`,
     [ZKPAY_ERROR__WRONG_TREASURY]: `Treasury account does not match fixed TREASURY.`,
     [ZKPAY_ERROR__WRONG_TREASURY_ATA]: `Treasury ATA does not match ATA(TREASURY, mint, token_program).`,
+    [ZKPAY_ERROR__ZERO_DESTINATION]: `Destination is the zero address.`,
   };
 }
 

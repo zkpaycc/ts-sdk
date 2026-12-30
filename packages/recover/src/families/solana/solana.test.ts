@@ -12,8 +12,6 @@ import {
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
   createSolanaRpcReader,
-  deriveSolanaAta,
-  parseSolanaAddress,
   schemeConstants,
   type SolanaTokenProgramKind,
 } from '@zkpay/sdk/solana';
@@ -30,8 +28,10 @@ import {
 import {
   MERCHANT,
   SOL,
+  TOKEN_PROGRAMS,
   USDC_MINT as MINT,
   makeSolanaPayment,
+  tokenAccountOf,
   tokenAsset,
 } from '../../../../sdk/test/solana/payment.js';
 import { runCli, type Person } from '../../../test/io.js';
@@ -43,16 +43,6 @@ const STRANGER = makeSolanaWallet().address;
 const TOKEN_ACCOUNT = makeSolanaWallet().address;
 const OTHER_MINT = makeSolanaWallet().address;
 const { treasury } = schemeConstants();
-
-const PROGRAMS = { token: TOKEN_PROGRAM_ID, 'token-2022': TOKEN_2022_PROGRAM_ID };
-
-function associatedAccount(owner: string, kind: SolanaTokenProgramKind): string {
-  return deriveSolanaAta(
-    parseSolanaAddress(owner),
-    parseSolanaAddress(PROGRAMS[kind]),
-    parseSolanaAddress(MINT),
-  ).address;
-}
 
 interface SweepJson {
   readonly txHashes: readonly string[];
@@ -83,10 +73,10 @@ async function sweep(id: string, more: readonly string[] = [], person: Person = 
 }
 
 describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', (kind) => {
-  const tokenProgram = PROGRAMS[kind];
-  const depositAccount = () => associatedAccount(deposit, kind);
-  const merchantAccount = associatedAccount(MERCHANT, kind);
-  const treasuryAccount = associatedAccount(treasury, kind);
+  const tokenProgram = TOKEN_PROGRAMS[kind];
+  const depositAccount = () => tokenAccountOf(deposit, MINT, kind);
+  const merchantAccount = tokenAccountOf(MERCHANT, MINT, kind);
+  const treasuryAccount = tokenAccountOf(treasury, MINT, kind);
   const fromAccount = ['--token-account', TOKEN_ACCOUNT];
   let id: string;
   let deposit: string;
@@ -150,7 +140,7 @@ describe.each(['token', 'token-2022'] as const)('zkpay-recover with a %s mint', 
 
   it('finds the token program of a mint that --asset names', async () => {
     const forSol = await newPayment();
-    fund(associatedAccount(forSol.deposit, kind), { owner: forSol.deposit });
+    fund(tokenAccountOf(forSol.deposit, MINT, kind), { owner: forSol.deposit });
     const { exitCode, json } = await sweep(forSol.id, ['--asset', MINT]);
     expect(exitCode).toBe(0);
     expect(json).toMatchObject({ assets: [{ merchant: '995000' }] });
@@ -422,7 +412,7 @@ describe('zkpay-recover with SOL', () => {
       const usdc = { mint: MINT, owner, amount: 1_000_000n, tokenProgram: TOKEN_PROGRAM_ID };
       cluster.give(owner, 5_000_000n);
       writeClassicMint(cluster.svm, MINT);
-      writeTokenAccount(cluster.svm, associatedAccount(owner, 'token'), usdc);
+      writeTokenAccount(cluster.svm, tokenAccountOf(owner, MINT), usdc);
       cluster.intercept = ({ method }) =>
         method === 'sendTransaction'
           ? { error: { code: -32_002, message: 'Transaction simulation failed' } }
@@ -479,7 +469,7 @@ describe('zkpay-recover balances on Solana', () => {
         {
           asset: tokenAsset(MINT).caip19,
           amount: '0',
-          account: associatedAccount(deposit, 'token'),
+          account: tokenAccountOf(deposit, MINT),
         },
       ],
       recentSignatures: ['a signature'],

@@ -81,6 +81,24 @@ export class DestinationRefusedError extends ZkpayError {
   }
 }
 
+export type PaymentRefusalReason =
+  | 'insufficient_funds'
+  | 'amount_too_small'
+  | 'destination_frozen'
+  | 'unknown_token'
+  | 'other';
+
+/** Nothing was sent, and sending it would not have moved the money. */
+export class PaymentRefusedError extends ZkpayError {
+  override readonly name = 'PaymentRefusedError';
+  readonly reason: PaymentRefusalReason;
+
+  constructor(reason: PaymentRefusalReason, detail: string) {
+    super('PAYMENT_REFUSED', `The network refuses this payment: ${detail}`);
+    this.reason = reason;
+  }
+}
+
 export class TransportError extends ZkpayError {
   override readonly name = 'TransportError';
   /**

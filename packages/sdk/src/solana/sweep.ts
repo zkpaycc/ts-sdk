@@ -1,17 +1,18 @@
 import { address, createNoopSigner, type TransactionSigner } from '@solana/kit';
-import {
-  digest,
-  type AssetRef,
-  type DecodedId,
-  type SweepOptions,
-  type UnsignedSweep,
-  type VerifiedAnchor,
+import type {
+  AssetRef,
+  DecodedId,
+  SweepOptions,
+  UnsignedSweep,
+  VerifiedAnchor,
 } from '@zkpay/core';
 import { computeFee } from '../fee.js';
 import { requireDistinctAssets } from '../sweep-assets.js';
-import { formatSolanaAddress } from './address.js';
-import { deriveDeposit } from './deposit.js';
-import { toAddress, toSweepInstruction, type TokenSweepOptions } from './sweep-instructions.js';
+import {
+  deriveDepositAccounts,
+  toSweepInstructions,
+  type TokenSweepOptions,
+} from './sweep-instructions.js';
 import type { SolanaUnsignedSweepPayload } from './transaction.js';
 
 export type { SweepSimulation } from '../sweep-outcome.js';
@@ -24,7 +25,7 @@ export {
   parseZkpayInstruction,
   type ParsedZkpayInstruction,
 } from './generated/programs/index.js';
-export type { SolanaHookExtraAccount } from './sweep-instructions.js';
+export { getCreateAssociatedTokenIdempotentInstruction } from './instructions.js';
 export { readSweepOutcome } from './sweep-outcome.js';
 export { simulateSweep } from './sweep-simulation.js';
 export { toTransactionMessage, type SolanaTransactionLifetime } from './transaction.js';
@@ -57,28 +58,27 @@ export function buildSweep(
   const { assetDetails = [] } = options;
   requireDistinctAssets(assets);
   requireDistinctAssets(assetDetails.map(({ asset }) => asset), 'assetDetails entry for');
-  const { destination } = id.fields;
-  const { address: depositAddress, raw: deposit } = deriveDeposit(id, anchor);
+  const accounts = deriveDepositAccounts(id, anchor);
   const sweeper = toSigner(options);
-  const idDigest = digest(id.payload);
-  const accounts = { program: anchor.anchor, sweeper, deposit, destination, digest: idDigest };
   const rows = assets.map((asset) => ({
     amount: 0n,
     ...assetDetails.find((detail) => detail.asset.caip19 === asset.caip19),
     asset,
   }));
   const payload: SolanaUnsignedSweepPayload = {
-    programAddress: toAddress(anchor.anchor),
+    programAddress: accounts.program,
     feePayer: sweeper,
-    digest: idDigest,
-    instructions: rows.map(({ asset, ...detail }) => toSweepInstruction(accounts, asset, detail)),
+    digest: accounts.digest,
+    instructions: rows.flatMap(({ asset, ...detail }) =>
+      toSweepInstructions(accounts, sweeper.address, asset, detail),
+    ),
   };
   return {
     family: 'solana',
     payload,
     summary: {
-      deposit: depositAddress,
-      destination: formatSolanaAddress(destination),
+      deposit: accounts.deposit,
+      destination: accounts.destination,
       assets: rows.map(({ asset, amount }) => ({ asset, amount, ...computeFee(amount) })),
     },
   };

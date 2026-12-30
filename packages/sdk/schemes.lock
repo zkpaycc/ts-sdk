@@ -1,11 +1,11 @@
 {
   "eip155-1": {
-    "commit": "4d9d6ab89287f3fb984708f4983b4d5a4dd089cb"
+    "commit": "693ff1ddfbf92164e464a34074e59db4032cc25e"
   },
   "solana-1": {
-    "commit": "4d9d6ab89287f3fb984708f4983b4d5a4dd089cb"
+    "commit": "693ff1ddfbf92164e464a34074e59db4032cc25e"
   },
   "sui-1": {
-    "commit": "4d9d6ab89287f3fb984708f4983b4d5a4dd089cb"
+    "commit": "693ff1ddfbf92164e464a34074e59db4032cc25e"
   }
 }

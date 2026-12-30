@@ -109,14 +109,33 @@ export function parseSolanaLogLine(line: string): DecodedSolanaLog | null {
   return null;
 }
 
-function linesWrittenBy(programId: string, logs: readonly string[]): readonly string[] {
-  const running: string[] = [];
-  return logs.filter((line) => {
-    const [, program = '', event] = CALL_LINE.exec(line) ?? [];
-    if (event === 'invoke') running.push(program);
-    else if (event !== undefined) running.pop();
-    return running.at(-1) === programId;
-  });
+function parseRecords(lines: readonly string[]): DecodedSolanaLog[] {
+  return lines.map(parseSolanaLogLine).filter((record) => record !== null);
+}
+
+/**
+ * The records of each call of the program, in the order of the calls. Leaves out what other
+ * programs wrote. Nodes cut off a long log, so the last calls can be missing.
+ */
+export function parseSolanaLogsByCall(
+  logs: readonly string[],
+  programId: string,
+): DecodedSolanaLog[][] {
+  const running: string[][] = [];
+  const ownCalls: string[][] = [];
+  for (const line of logs) {
+    const [, program, event] = CALL_LINE.exec(line) ?? [];
+    if (event === undefined) {
+      running.at(-1)?.push(line);
+    } else if (event === 'invoke') {
+      const lines: string[] = [];
+      running.push(lines);
+      if (program === programId) ownCalls.push(lines);
+    } else {
+      running.pop();
+    }
+  }
+  return ownCalls.map(parseRecords);
 }
 
 /** Without `programId`, it also counts records that any other program may have forged. */
@@ -124,6 +143,7 @@ export function parseSolanaLogLines(
   logs: readonly string[],
   programId?: string,
 ): DecodedSolanaLog[] {
-  const lines = programId === undefined ? logs : linesWrittenBy(programId, logs);
-  return lines.map(parseSolanaLogLine).filter((record) => record !== null);
+  return programId === undefined
+    ? parseRecords(logs)
+    : parseSolanaLogsByCall(logs, programId).flat();
 }

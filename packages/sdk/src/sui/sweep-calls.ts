@@ -13,7 +13,6 @@ export interface SweepCalls {
   readonly sweepCoins: (coinType: string, coins: readonly SuiCoinObject[]) => void;
   readonly sweepBalance: (coinType: string) => void;
   readonly pay: (coinType: string, coin: TransactionArgument) => void;
-  readonly payBalance: (coinType: string, balance: TransactionArgument) => void;
 }
 
 export function createSweepCalls(
@@ -27,11 +26,11 @@ export function createSweepCalls(
     transaction.pure.vector('u8', [...digest]),
   ];
 
-  function call(name: string, coinType: string, args: TransactionArgument[]): void {
+  function call(name: string, coinType: string, funds: TransactionArgument): void {
     transaction.moveCall({
       target: `${packageId}::${registryModule}::${name}`,
       typeArguments: [coinType],
-      arguments: args,
+      arguments: [...contracts, funds, ...payment],
     });
   }
 
@@ -43,17 +42,13 @@ export function createSweepCalls(
           transaction.receivingRef({ objectId: coinObjectId, version, digest: objectDigest }),
         ),
       });
-      call('sweep_coins', coinType, [...contracts, ...payment, received]);
+      call('sweep_coins', coinType, received);
     },
     sweepBalance(coinType) {
-      const accumulatorRoot = transaction.object(accumulatorRootObjectId);
-      call('sweep_balance', coinType, [...contracts, accumulatorRoot, ...payment]);
+      call('sweep_balance', coinType, transaction.object(accumulatorRootObjectId));
     },
     pay(coinType, coin) {
-      call('pay', coinType, [...contracts, ...payment, coin]);
-    },
-    payBalance(coinType, balance) {
-      call('pay_balance', coinType, [...contracts, ...payment, balance]);
+      call('pay', coinType, coin);
     },
   };
 }

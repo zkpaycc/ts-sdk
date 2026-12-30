@@ -401,15 +401,13 @@ describe('payments', () => {
     it.each<[string, (payment: Payment) => string]>([
       ['its id', ({ id }) => id],
       ['its id in capitals, as a QR code holds it', ({ id }) => id.toUpperCase()],
-      ['its digest', ({ digest }) => digest],
-      ['its digest in capitals', ({ digest }) => digest.toUpperCase()],
     ])('finds a payment by %s', async (_label, keyOf) => {
       const { payment } = await zkpay.createPayment(USDC);
 
       await expect(zkpay.getPayment(keyOf(payment))).resolves.toEqual(payment);
     });
 
-    it.each(['', 'nonsense', '../merchants', '00'.repeat(31)])(
+    it.each(['', 'nonsense', '../merchants', 'b8'.repeat(32)])(
       'refuses "%s" before it asks the API',
       async (id) => {
         await expect(zkpay.getPayment(id)).rejects.toMatchObject({ name: 'IdError' });
@@ -417,16 +415,13 @@ describe('payments', () => {
       },
     );
 
-    it.each<[string, (payment: Payment) => string]>([
-      ['id', ({ id }) => id],
-      ['digest', ({ digest }) => digest],
-    ])('refuses another payment to the same wallet when it asks by %s', async (_label, keyOf) => {
+    it('refuses another payment to the same wallet', async () => {
       const asked = await mint();
       const other = await mint();
       api.payments.set(asked.id, asked);
       api.tamper = () => ({ ...other, amount_status: 'paid' });
 
-      await expect(zkpay.getPayment(keyOf(asked))).rejects.toMatchObject({
+      await expect(zkpay.getPayment(asked.id)).rejects.toMatchObject({
         name: 'DestinationMismatchError',
         field: 'id',
       });

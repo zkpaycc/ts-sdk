@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
+import { preProcessFile } from 'typescript';
 
 const NEEDS_CHAIN_LIBRARY = [
   './evm/pay',
@@ -14,7 +15,7 @@ const NEEDS_CHAIN_LIBRARY = [
 
 interface SdkManifest {
   readonly name?: string;
-  readonly exports: Readonly<Record<string, { readonly default: string }>>;
+  readonly exports: Readonly<Record<string, { readonly types: string; readonly default: string }>>;
   readonly dependencies: Readonly<Record<string, string>>;
 }
 
@@ -36,6 +37,21 @@ function listExternalImports(entryPoint: string): string[] {
   return [...new Set(imports.filter(({ external }) => external).map((each) => each.path))];
 }
 
+function listTypeImports(entryPoint: string): string[] {
+  const files = new Set([entryPoint]);
+  const packages = new Set<string>();
+  for (const file of files) {
+    for (const { fileName } of preProcessFile(readFileSync(file, 'utf8')).importedFiles) {
+      if (fileName.startsWith('.')) {
+        files.add(path.resolve(path.dirname(file), fileName.replace(/\.js$/, '.d.ts')));
+      } else {
+        packages.add(fileName);
+      }
+    }
+  }
+  return [...packages];
+}
+
 export function findUndeclaredImports(sdkDir: string): string[] {
   const { name: packageName = '@zkpay/sdk', exports, dependencies } = JSON.parse(
     readFileSync(path.join(sdkDir, 'package.json'), 'utf8'),
@@ -44,7 +60,8 @@ export function findUndeclaredImports(sdkDir: string): string[] {
     const file = path.join(sdkDir, target.default);
     if (!existsSync(file)) return [`${packageName}: "${name}" is not built`];
     if (packageName === '@zkpay/sdk' && NEEDS_CHAIN_LIBRARY.includes(name)) return [];
-    return listExternalImports(file)
+    const types = listTypeImports(path.resolve(sdkDir, target.types));
+    return [...new Set([...listExternalImports(file), ...types])]
       .filter((specifier) => !Object.hasOwn(dependencies, packageOf(specifier)))
       .map((specifier) => `${packageName}: "${name}" loads ${specifier}, which is not a dependency`);
   });

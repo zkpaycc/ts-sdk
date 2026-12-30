@@ -204,6 +204,7 @@ Every error extends `ZkpayError` and has a `code`.
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC serves another network, refused the request, or did not return a balance |
+| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 
@@ -228,7 +229,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it |
 
 ### Chain adapters
 
@@ -245,7 +246,7 @@ Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`
 Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds.
 
 - `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
-- `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one.
+- `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one. A token sweep also opens the merchant's token account if there is none, and whoever sends it pays the rent for that, even when nothing is there to forward. So send it only when `simulateSweep` answers with something in `outcome.swept`. If you build the instructions yourself, `getCreateAssociatedTokenIdempotentInstruction` opens the account.
 - `/sui/sweep` also has `buildImmutablePublishTx` and `buildCreateRegistryTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest.
 - `createSuiGrpcReader` from `/sui/grpc` takes a `historyUrl`, a Sui GraphQL URL. Full nodes drop old transactions, and `checkAnchor` needs the one that published the contract. The answer is checked against the full node's digest, so that URL doesn't have to be trusted.
 

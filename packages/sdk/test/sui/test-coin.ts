@@ -1,55 +1,85 @@
 import { Transaction } from '@mysten/sui/transactions';
+import { SUI_DENY_LIST_OBJECT_ID } from '@mysten/sui/utils';
 import { schemeConstants } from '../../src/sui/index.js';
-import compiled from './coin/test_coin.json' with { type: 'json' };
+import compiled from './coin/test_coins.json' with { type: 'json' };
 import type { SuiNetwork } from './local-network.js';
 
-export class TestCoin {
+interface Issued {
+  readonly packageId: string;
+  readonly find: (type: RegExp) => string;
+}
+
+async function issueCoins(network: SuiNetwork): Promise<Issued> {
+  const transaction = new Transaction();
+  transaction.transferObjects([transaction.publish(compiled)], network.bank.toSuiAddress());
+  const { packageIds, listChanged } = await network.run(transaction);
+  return { packageId: packageIds[0] ?? '', find: (type) => listChanged(type)[0] ?? '' };
+}
+
+class IssuedCoin {
   readonly type: string;
   readonly supply: string;
-  private readonly network: SuiNetwork;
+  protected readonly network: SuiNetwork;
   private readonly cap: string;
 
-  private constructor(network: SuiNetwork, type: string, supply: string, cap: string) {
+  protected constructor(
+    network: SuiNetwork,
+    { packageId, find }: Issued,
+    name: string,
+    cap: RegExp,
+  ) {
     this.network = network;
-    this.type = type;
-    this.supply = supply;
-    this.cap = cap;
+    this.type = `${packageId}::${name}`;
+    this.supply = find(new RegExp(`::coin::Coin<.*::${name}>$`));
+    this.cap = find(cap);
   }
 
-  static async issueOn(network: SuiNetwork): Promise<TestCoin> {
+  protected async regulate(target: string, list: string, address: string): Promise<void> {
     const transaction = new Transaction();
-    transaction.transferObjects([transaction.publish(compiled)], network.bank.toSuiAddress());
-    const { packageIds, listChanged } = await network.run(transaction);
-    const [supply = ''] = listChanged(/::coin::Coin<.*::TEST_COIN>$/);
-    const [cap = ''] = listChanged(/::ComplianceCap</);
-    return new TestCoin(network, `${packageIds[0] ?? ''}::test_coin::TEST_COIN`, supply, cap);
+    transaction.moveCall({
+      target,
+      typeArguments: [this.type],
+      arguments: [
+        transaction.object(list),
+        transaction.object(this.cap),
+        transaction.pure.address(address),
+      ],
+    });
+    await this.network.run(transaction);
+  }
+}
+
+/** Its issuer freezes addresses on `FreezeList`. */
+export class TestCoin extends IssuedCoin {
+  static async issueOn(network: SuiNetwork): Promise<TestCoin> {
+    const issued = await issueCoins(network);
+    return new TestCoin(network, issued, 'test_coin::TEST_COIN', /::ComplianceCap</);
   }
 
   async freeze(address: string): Promise<void> {
-    const transaction = new Transaction();
-    this.regulate(transaction, 'freeze_address', [transaction.pure.address(address)]);
-    await this.network.run(transaction);
+    const { freezeListObjectId } = schemeConstants();
+    await this.regulate('0x2::coin_regulation::freeze_address', freezeListObjectId, address);
+  }
+}
+
+/** Its issuer denies addresses on `DenyList` v2, as Circle can for USDC. */
+export class DenylistedCoin extends IssuedCoin {
+  static async issueOn(network: SuiNetwork): Promise<DenylistedCoin> {
+    const issued = await issueCoins(network);
+    return new DenylistedCoin(network, issued, 'denylisted_coin::DENYLISTED_COIN', /::DenyCapV2</);
   }
 
-  async pause(): Promise<void> {
-    const transaction = new Transaction();
-    this.regulate(transaction, 'enable_global_pause');
-    await this.network.run(transaction);
+  /** Counts for a receiver from the next epoch on. */
+  async deny(address: string): Promise<void> {
+    await this.regulate('0x2::coin::deny_list_v2_add', SUI_DENY_LIST_OBJECT_ID, address);
   }
 
-  private regulate(
-    transaction: Transaction,
-    name: string,
-    values: ReturnType<Transaction['pure']>[] = [],
-  ): void {
+  waiveFeeIfDenied(transaction: Transaction): void {
+    const { packageId, registryId } = this.network;
     transaction.moveCall({
-      target: `0x2::coin_regulation::${name}`,
+      target: `${packageId}::deposit::waive_fee_if_denied`,
       typeArguments: [this.type],
-      arguments: [
-        transaction.object(schemeConstants().freezeListObjectId),
-        transaction.object(this.cap),
-        ...values,
-      ],
+      arguments: [transaction.object(registryId), transaction.object(SUI_DENY_LIST_OBJECT_ID)],
     });
   }
 }

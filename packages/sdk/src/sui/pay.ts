@@ -16,14 +16,11 @@ import { createSweepCalls } from './sweep-calls.js';
 
 export type SuiExecutionMode = 'direct-settle' | 'plain-transfer';
 
-export type SuiFundingMode = 'coin' | 'balance';
-
 export interface BuildSuiPaymentParams {
   readonly id: DecodedId;
   readonly anchor: VerifiedAnchor;
   readonly sender: string;
   readonly amount: bigint;
-  readonly fundingMode?: SuiFundingMode;
   readonly priorReceivingCoins?: readonly SuiCoinObject[];
 }
 
@@ -78,7 +75,6 @@ export function buildSuiPaymentTransaction({
   anchor,
   sender,
   amount,
-  fundingMode = 'coin',
   priorReceivingCoins = [],
 }: BuildSuiPaymentParams): SuiPaymentPlan {
   if (amount <= 0n) throw new RangeError('Payment amount must be positive');
@@ -92,22 +88,14 @@ export function buildSuiPaymentTransaction({
 
   const transaction = new Transaction();
   transaction.setSender(formatSuiAddress(parseSuiAddress(sender)));
+  const plan = { packageId, registryId, deposit, destination, coinType, amount, transaction };
 
   if (amount <= 1n) {
     const coin = isSui
       ? transaction.splitCoins(transaction.gas, [transaction.pure.u64(amount)])
       : transaction.add(coinWithBalance({ balance: amount, type: coinType }));
     transaction.transferObjects([coin], transaction.pure.address(deposit));
-    return {
-      executionMode: 'plain-transfer',
-      packageId,
-      registryId,
-      deposit,
-      destination,
-      coinType,
-      amount,
-      transaction,
-    };
+    return { ...plan, executionMode: 'plain-transfer' };
   }
 
   const calls = createSweepCalls(transaction, {
@@ -121,24 +109,9 @@ export function buildSuiPaymentTransaction({
     calls.sweepCoins(coinType, priorReceivingCoins);
   }
 
-  if (fundingMode === 'balance') {
-    const balance = transaction.balance({ balance: amount, type: coinType });
-    calls.payBalance(coinType, balance);
-  } else {
-    const coin = transaction.add(coinWithBalance({ balance: amount, type: coinType }));
-    calls.pay(coinType, coin);
-  }
+  calls.pay(coinType, transaction.add(coinWithBalance({ balance: amount, type: coinType })));
 
-  return {
-    executionMode: 'direct-settle',
-    packageId,
-    registryId,
-    deposit,
-    destination,
-    coinType,
-    amount,
-    transaction,
-  };
+  return { ...plan, executionMode: 'direct-settle' };
 }
 
 export async function sendSuiPayment({

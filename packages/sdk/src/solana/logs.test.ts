@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PROGRAM_ID } from '../../test/solana/cluster.js';
 import { MERCHANT, USDC_MINT } from '../../test/solana/payment.js';
 import { parseSolanaAddress } from './address.js';
-import { parseSolanaLogLine, parseSolanaLogLines } from './logs.js';
+import { parseSolanaLogLine, parseSolanaLogLines, parseSolanaLogsByCall } from './logs.js';
 import { SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 
 const DIGEST = new Uint8Array(32).fill(0xd1);
@@ -28,6 +28,11 @@ function record(name: string, mint: Uint8Array, ...fields: readonly Uint8Array[]
 }
 
 const SWEPT = record('zkpay.swept', NATIVE, u64(995n), u64(5n), Uint8Array.of(0));
+const DEFERRED = record('zkpay.deferred', NATIVE, u64(77n), Uint8Array.of(1));
+
+function call(program: string, depth: number, ...inner: readonly string[]): readonly string[] {
+  return [`Program ${program} invoke [${String(depth)}]`, ...inner, `Program ${program} success`];
+}
 
 describe('parseSolanaLogLine', () => {
   it('reads what the merchant and the treasury got', () => {
@@ -85,12 +90,6 @@ describe('parseSolanaLogLine', () => {
 });
 
 describe('parseSolanaLogLines', () => {
-  const call = (program: string, depth: number, ...inner: readonly string[]): readonly string[] => [
-    `Program ${program} invoke [${String(depth)}]`,
-    ...inner,
-    `Program ${program} success`,
-  ];
-
   it('reads every record when no program is named', () => {
     expect(parseSolanaLogLines(call(TOKEN_PROGRAM_ID, 1, SWEPT))).toHaveLength(1);
   });
@@ -117,5 +116,26 @@ describe('parseSolanaLogLines', () => {
     ],
   ])('leaves out what %s wrote', (_name, logs) => {
     expect(parseSolanaLogLines(logs, PROGRAM_ID)).toEqual([]);
+  });
+});
+
+describe('parseSolanaLogsByCall', () => {
+  it('lists what each call of the named program wrote, even when it wrote nothing', () => {
+    const logs = [
+      ...call(PROGRAM_ID, 1),
+      ...call(TOKEN_PROGRAM_ID, 1, SWEPT, ...call(PROGRAM_ID, 2, DEFERRED), SWEPT),
+      ...call(PROGRAM_ID, 1, ...call(TOKEN_PROGRAM_ID, 2, DEFERRED), SWEPT),
+    ];
+
+    expect(parseSolanaLogsByCall(logs, PROGRAM_ID)).toMatchObject([
+      [],
+      [{ kind: 'deferred' }],
+      [{ kind: 'swept' }],
+    ]);
+  });
+
+  it('lists only the calls before the place where the log was cut off', () => {
+    const logs = [...call(PROGRAM_ID, 1, SWEPT), 'Log truncated'];
+    expect(parseSolanaLogsByCall(logs, PROGRAM_ID)).toHaveLength(1);
   });
 });

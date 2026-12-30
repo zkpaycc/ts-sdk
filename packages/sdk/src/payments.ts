@@ -109,8 +109,6 @@ export interface PaymentsContext {
 
 type OrUndefined<T> = { readonly [K in keyof T]: T[K] | undefined };
 
-const DIGEST_RE = /^[0-9a-f]{64}$/i;
-
 function toRequestBody(
   { id, deposit }: MintedId,
   {
@@ -333,7 +331,7 @@ export async function getOrCreateChannel(
 }
 
 export async function getPayment(id: string, context: PaymentsContext): Promise<Payment> {
-  const digest = DIGEST_RE.test(id) ? id.toLowerCase() : digestHex(decodeId(id).payload);
+  const digest = digestHex(decodeId(id).payload);
   const answer = await context.api.request({ method: 'GET', path: `/v2/payments/${id}` });
   const payment = await verifyPayment(answer, context);
   if (payment.digest.toLowerCase() !== digest) {

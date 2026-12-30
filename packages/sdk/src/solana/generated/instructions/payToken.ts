@@ -31,9 +31,9 @@ import {
   type InstructionWithAccounts,
   type InstructionWithData,
   type ReadonlyAccount,
+  type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
-  type WritableSignerAccount,
 } from "@solana/kit";
 import {
   getAccountMetaFactory,
@@ -46,7 +46,7 @@ import {
 } from "@solana/kit/program-client-core";
 import { ZKPAY_PROGRAM_ADDRESS } from "../programs/index.js";
 
-export const PAY_TOKEN_DISCRIMINATOR = 3;
+export const PAY_TOKEN_DISCRIMINATOR = 2;
 
 export function getPayTokenDiscriminatorBytes(): ReadonlyUint8Array {
   return getU8Encoder().encode(PAY_TOKEN_DISCRIMINATOR);
@@ -62,17 +62,13 @@ export type PayTokenInstruction<
   TAccountDestinationAta extends string | AccountMeta<string> = string,
   TAccountTreasuryAta extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> = string,
-  TAccountAssociatedTokenProgram extends string | AccountMeta<string> =
-    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
       TAccountPayer extends string
-        ? WritableSignerAccount<TAccountPayer> &
+        ? ReadonlySignerAccount<TAccountPayer> &
             AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountDeposit extends string
@@ -96,12 +92,6 @@ export type PayTokenInstruction<
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
-      TAccountAssociatedTokenProgram extends string
-        ? ReadonlyAccount<TAccountAssociatedTokenProgram>
-        : TAccountAssociatedTokenProgram,
-      TAccountSystemProgram extends string
-        ? ReadonlyAccount<TAccountSystemProgram>
-        : TAccountSystemProgram,
       ...TRemainingAccounts,
     ]
   >;
@@ -158,10 +148,6 @@ export type PayTokenInput<
   TAccountTreasuryAta extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
-  TAccountAssociatedTokenProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   deposit: TAccountDeposit;
@@ -171,8 +157,6 @@ export type PayTokenInput<
   destinationAta: TAccountDestinationAta;
   treasuryAta: TAccountTreasuryAta;
   tokenProgram: TAccountTokenProgram;
-  associatedTokenProgram?: TAccountAssociatedTokenProgram;
-  systemProgram?: TAccountSystemProgram;
   digest: PayTokenInstructionDataArgs["digest"];
   amount: PayTokenInstructionDataArgs["amount"];
   hookExtras?: Array<InstructionAccountInput>;
@@ -187,8 +171,6 @@ export function getPayTokenInstruction<
   TAccountDestinationAta extends InstructionAccountInput,
   TAccountTreasuryAta extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TAccountAssociatedTokenProgram extends InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof ZKPAY_PROGRAM_ADDRESS,
 >(
   input: PayTokenInput<
@@ -199,9 +181,7 @@ export function getPayTokenInstruction<
     TAccountDestination,
     TAccountDestinationAta,
     TAccountTreasuryAta,
-    TAccountTokenProgram,
-    TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountTokenProgram
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -239,14 +219,6 @@ export function getPayTokenInstruction<
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountAssociatedTokenProgram,
-    InstructionAccountInputAddress<TAccountAssociatedTokenProgram>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountSystemProgram,
-    InstructionAccountInputAddress<TAccountSystemProgram>
   >
 > {
   // Program address.
@@ -261,7 +233,7 @@ export function getPayTokenInstruction<
 
   // Original accounts.
   const originalAccounts = {
-    payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
+    payer: { value: input.payer ?? null, isSigner: true, isWritable: false },
     deposit: {
       value: input.deposit ?? null,
       isSigner: false,
@@ -293,16 +265,6 @@ export function getPayTokenInstruction<
       isSigner: false,
       isWritable: false,
     },
-    associatedTokenProgram: {
-      value: input.associatedTokenProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -312,16 +274,6 @@ export function getPayTokenInstruction<
   // Original args.
   const args = { ...input };
 
-  // Resolve default values.
-  if (!accounts.associatedTokenProgram.value) {
-    accounts.associatedTokenProgram.value =
-      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">;
-  }
-  if (!accounts.systemProgram.value) {
-    accounts.systemProgram.value =
-      "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
-  }
-
   // Remaining accounts.
   const remainingAccounts: AccountMeta[] = (args.hookExtras ?? []).map(
     (value) =>
@@ -330,7 +282,7 @@ export function getPayTokenInstruction<
         getAccountMeta("hookExtras", {
           value,
           isSigner: false,
-          isWritable: true,
+          isWritable: false,
         }),
       ),
   );
@@ -345,8 +297,6 @@ export function getPayTokenInstruction<
       getAccountMeta("destinationAta", accounts.destinationAta),
       getAccountMeta("treasuryAta", accounts.treasuryAta),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
-      getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
-      getAccountMeta("systemProgram", accounts.systemProgram),
       ...remainingAccounts,
     ],
     data: getPayTokenInstructionDataEncoder().encode(
@@ -386,14 +336,6 @@ export function getPayTokenInstruction<
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountAssociatedTokenProgram,
-      InstructionAccountInputAddress<TAccountAssociatedTokenProgram>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountSystemProgram,
-      InstructionAccountInputAddress<TAccountSystemProgram>
     >
   >);
 }
@@ -412,8 +354,6 @@ export type ParsedPayTokenInstruction<
     destinationAta: TAccountMetas[5];
     treasuryAta: TAccountMetas[6];
     tokenProgram: TAccountMetas[7];
-    associatedTokenProgram: TAccountMetas[8];
-    systemProgram: TAccountMetas[9];
   };
   data: PayTokenInstructionData;
 };
@@ -426,12 +366,12 @@ export function parsePayTokenInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedPayTokenInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 10) {
+  if (instruction.accounts.length < 8) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 10,
+        expectedAccountMetas: 8,
       },
     );
   }
@@ -452,8 +392,6 @@ export function parsePayTokenInstruction<
       destinationAta: getNextAccount(),
       treasuryAta: getNextAccount(),
       tokenProgram: getNextAccount(),
-      associatedTokenProgram: getNextAccount(),
-      systemProgram: getNextAccount(),
     },
     data: getPayTokenInstructionDataDecoder().decode(instruction.data),
   };

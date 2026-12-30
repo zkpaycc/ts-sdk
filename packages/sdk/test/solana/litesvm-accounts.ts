@@ -1,6 +1,7 @@
 import { address, getAddressEncoder, lamports } from '@solana/kit';
 import type { LiteSVM } from 'litesvm';
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '../../src/solana/index.js';
+import { COMPUTE_BUDGET_PROGRAM } from '../../src/solana/instructions.js';
 
 const ACCOUNT_TYPE_MINT = 1;
 const ACCOUNT_TYPE_ACCOUNT = 2;
@@ -8,6 +9,12 @@ const MINT_LENGTH = 82;
 const TOKEN_ACCOUNT_LENGTH = 165;
 const ACCOUNT_TYPE_OFFSET = 165;
 const EXTENSIONS_OFFSET = 166;
+const CPI_GUARD = 11;
+const TRANSFER_HOOK = 14;
+const TRANSFER_HOOK_ACCOUNT = 15;
+
+/** It takes any call, so it can stand in for the program of a transfer hook. */
+export const HOOK_PROGRAM = COMPUTE_BUDGET_PROGRAM;
 
 export interface TokenAccountFields {
   readonly mint: string;
@@ -21,6 +28,27 @@ export interface TokenAccountFields {
 function encodeAddress(text: string): Uint8Array {
   return Uint8Array.from(getAddressEncoder().encode(address(text)));
 }
+
+export function encodeExtension(type: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(4 + body.length);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, type, true);
+  view.setUint16(2, body.length, true);
+  out.set(body, 4);
+  return out;
+}
+
+/** On a token account whose owner lets no program move the tokens. */
+export const CPI_GUARD_EXTENSION = encodeExtension(CPI_GUARD, Uint8Array.of(1));
+
+/** What a mint with a transfer hook and its token accounts hold behind their fields. */
+export const HOOK_EXTENSIONS = {
+  mint: encodeExtension(
+    TRANSFER_HOOK,
+    Uint8Array.of(...new Uint8Array(32), ...encodeAddress(HOOK_PROGRAM)),
+  ),
+  account: encodeExtension(TRANSFER_HOOK_ACCOUNT, new Uint8Array(1)),
+};
 
 export function writeAccount(
   svm: LiteSVM,

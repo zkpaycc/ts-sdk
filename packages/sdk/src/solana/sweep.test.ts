@@ -7,13 +7,18 @@ import {
   PYUSD_MINT,
   SOL,
   USDC_MINT,
+  hookAccounts,
   makeSolanaPayment,
+  tokenAccountOf,
   tokenAsset,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
 import { formatSolanaAddress, parseSolanaAddress } from './address.js';
-import { deriveSolanaAta } from './pda.js';
-import { TOKEN_PROGRAM_ID } from './programs.js';
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  SYSTEM_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from './programs.js';
 import { createSolanaRpcReader } from './reader.js';
 import {
   ZkpayInstruction,
@@ -25,7 +30,7 @@ import {
 
 const SENDER = formatSolanaAddress(new Uint8Array(32).fill(0x51));
 const OTHER = formatSolanaAddress(new Uint8Array(32).fill(0x55));
-const DEPOSIT_TOKEN_ACCOUNT = 2;
+const DEPOSIT_TOKEN_ACCOUNT = 1;
 const USDC = tokenAsset(USDC_MINT);
 const PYUSD = tokenAsset(PYUSD_MINT, 'token-2022');
 
@@ -47,16 +52,16 @@ describe('buildSweep on Solana', () => {
   }
 
   function accountsOf(options?: Partial<SolanaSweepOptions>, asset = USDC) {
-    return (build([asset], options).payload.instructions[0]?.accounts ?? []).map(
-      ({ address: account, role }) => ({ address: account, role }),
-    );
+    return build([asset], options).payload.instructions.at(-1)?.accounts ?? [];
   }
 
   it('has one instruction of the zkpay program for each asset', () => {
     const { payload } = build([SOL, USDC]);
-    const instructions = payload.instructions.map((instruction) =>
-      parseZkpayInstruction(instruction as Parameters<typeof parseZkpayInstruction>[0]),
-    );
+    const instructions = payload.instructions
+      .filter(({ programAddress }) => programAddress === PROGRAM_ID)
+      .map((instruction) =>
+        parseZkpayInstruction(instruction as Parameters<typeof parseZkpayInstruction>[0]),
+      );
 
     expect(instructions).toMatchObject([
       {
@@ -70,10 +75,32 @@ describe('buildSweep on Solana', () => {
       {
         instructionType: ZkpayInstruction.SweepToken,
         programAddress: PROGRAM_ID,
-        accounts: { sweeper: { address: SENDER }, mint: { address: USDC_MINT } },
+        accounts: { destination: { address: MERCHANT }, mint: { address: USDC_MINT } },
       },
     ]);
     for (const { data } of instructions) expect(data.digest).toEqual(digest(payment.id.payload));
+  });
+
+  it('opens the token account of the merchant in front of a token sweep', () => {
+    const { instructions } = build([SOL, USDC]).payload;
+
+    expect(instructions.map(({ programAddress }) => programAddress)).toEqual([
+      PROGRAM_ID,
+      ASSOCIATED_TOKEN_PROGRAM_ID,
+      PROGRAM_ID,
+    ]);
+    expect(instructions[1]).toEqual({
+      programAddress: ASSOCIATED_TOKEN_PROGRAM_ID,
+      accounts: [
+        { address: SENDER, role: AccountRole.WRITABLE_SIGNER },
+        { address: tokenAccountOf(MERCHANT, USDC_MINT), role: AccountRole.WRITABLE },
+        { address: MERCHANT, role: AccountRole.READONLY },
+        { address: USDC_MINT, role: AccountRole.READONLY },
+        { address: SYSTEM_PROGRAM_ID, role: AccountRole.READONLY },
+        { address: TOKEN_PROGRAM_ID, role: AccountRole.READONLY },
+      ],
+      data: Uint8Array.of(1),
+    });
   });
 
   it('says what the balances promise', () => {
@@ -92,13 +119,8 @@ describe('buildSweep on Solana', () => {
   });
 
   it('sweeps the associated token account', () => {
-    const { address: account } = deriveSolanaAta(
-      payment.deposit.raw,
-      parseSolanaAddress(TOKEN_PROGRAM_ID),
-      parseSolanaAddress(USDC_MINT),
-    );
     expect(accountsOf()[DEPOSIT_TOKEN_ACCOUNT]).toEqual({
-      address: account,
+      address: tokenAccountOf(payment.deposit.address, USDC_MINT),
       role: AccountRole.WRITABLE,
     });
   });
@@ -112,35 +134,18 @@ describe('buildSweep on Solana', () => {
     expect(accountsOf({ assetDetails })).toEqual(expected);
   });
 
-  it.each([
-    ['merchant', true, false],
-    ['treasury', false, true],
-  ])(
-    'names a hook account once, writable when only the transfer to the %s writes to it',
-    (_payee, merchantWrites, treasuryWrites) => {
-      const hookExtras = [
-        { address: OTHER, isWritable: merchantWrites },
-        { address: MERCHANT, isWritable: false },
-        { address: OTHER, isWritable: treasuryWrites },
-      ];
-      const assetDetails = [{ asset: PYUSD, amount: 1n, hookExtras }];
-      expect(accountsOf({ assetDetails }, PYUSD).slice(accountsOf({}, PYUSD).length)).toEqual([
-        { address: OTHER, role: AccountRole.WRITABLE },
-        { address: MERCHANT, role: AccountRole.READONLY },
-      ]);
-    },
-  );
+  it('names each hook account once and read-only', () => {
+    const assetDetails = [{ asset: PYUSD, amount: 1n, hookExtras: [OTHER, MERCHANT, OTHER] }];
+    expect(accountsOf({ assetDetails }, PYUSD).slice(accountsOf({}, PYUSD).length)).toEqual([
+      { address: OTHER, role: AccountRole.READONLY },
+      { address: MERCHANT, role: AccountRole.READONLY },
+    ]);
+  });
 
   it('takes the signer of the sender', () => {
     const sweeperSigner = createNoopSigner(address(SENDER));
     expect(build([USDC], { sweeperSigner }).payload.feePayer).toBe(sweeperSigner);
   });
-
-  const hookAccounts = (count: number) =>
-    Array.from({ length: count }, (_, index) => ({
-      address: formatSolanaAddress(new Uint8Array(32).fill(index + 1)),
-      isWritable: false,
-    }));
 
   it.each([
     ['an asset twice', [USDC, USDC], {}, `Duplicate asset ${USDC.caip19}`],

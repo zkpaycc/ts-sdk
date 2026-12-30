@@ -27,6 +27,7 @@ export {
 } from './asset-term.js';
 export {
   parseSolanaLogLines,
+  parseSolanaLogsByCall,
   type DecodedPayoutDeferredLog,
   type DecodedSolanaLog,
   type DecodedSweptLog,

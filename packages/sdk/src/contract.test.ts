@@ -21,7 +21,7 @@ describe.skipIf(baseUrl === '')('a running zkpay API', () => {
   const connect = (apiKey: string): ZkpayClient =>
     createZkpay({ apiKey, baseUrl, snapshot });
 
-  it('derives the same payment as the SDK, and returns it by id, by digest and in the list', async () => {
+  it('derives the same payment as the SDK, and returns it by id and in the list', async () => {
     const zkpay = connect(testKey);
 
     const { payment } = await zkpay.createPayment({ ...USDC, referenceId: 'contract-test' });
@@ -29,7 +29,6 @@ describe.skipIf(baseUrl === '')('a running zkpay API', () => {
     expect(payment).toMatchObject({ amount: USDC.amount, livemode: false, kind: 'single' });
     expect(payment.owner?.reference_id).toBe('contract-test');
     await expect(zkpay.getPayment(payment.id)).resolves.toMatchObject({ id: payment.id });
-    await expect(zkpay.getPayment(payment.digest)).resolves.toMatchObject({ id: payment.id });
     const { data, unverified } = await zkpay.listPayments({ limit: 10 });
     expect(data.map(({ id }) => id)).toContain(payment.id);
     expect(unverified).toEqual([]);

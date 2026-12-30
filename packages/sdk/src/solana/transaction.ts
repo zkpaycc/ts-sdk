@@ -10,6 +10,7 @@ import {
   type TransactionSigner,
 } from '@solana/kit';
 import type { UnsignedSweep } from '@zkpay/core';
+import { SYSTEM_PROGRAM_ID } from './programs.js';
 
 export interface SolanaUnsignedSweepPayload {
   readonly programAddress: Address;
@@ -23,15 +24,27 @@ export interface SolanaTransactionLifetime {
   readonly lastValidBlockHeight: bigint;
 }
 
-export function toTransactionMessage(
-  { payload }: UnsignedSweep,
+/** For measuring and simulating. The node puts a recent blockhash in its place. */
+export const ANY_LIFETIME: SolanaTransactionLifetime = {
+  blockhash: SYSTEM_PROGRAM_ID as string as Blockhash,
+  lastValidBlockHeight: 0n,
+};
+
+export function composeTransactionMessage(
+  { feePayer, instructions }: Pick<SolanaUnsignedSweepPayload, 'feePayer' | 'instructions'>,
   lifetime: SolanaTransactionLifetime,
 ) {
-  const { feePayer, instructions } = payload as SolanaUnsignedSweepPayload;
   return pipe(
     createTransactionMessage({ version: 0 }),
     (message) => setTransactionMessageFeePayerSigner(feePayer, message),
     (message) => setTransactionMessageLifetimeUsingBlockhash(lifetime, message),
     (message) => appendTransactionMessageInstructions(instructions, message),
   );
+}
+
+export function toTransactionMessage(
+  { payload }: UnsignedSweep,
+  lifetime: SolanaTransactionLifetime,
+) {
+  return composeTransactionMessage(payload as SolanaUnsignedSweepPayload, lifetime);
 }

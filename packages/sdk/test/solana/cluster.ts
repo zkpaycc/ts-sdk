@@ -8,6 +8,7 @@ import {
   type Signature,
   type Transaction,
 } from '@solana/kit';
+import { NETWORKS, getSchemeDeployment } from '@zkpay/registry';
 import { FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from 'litesvm';
 import {
   BPF_LOADER_UPGRADEABLE_ID,
@@ -23,7 +24,7 @@ import {
 import { writeAccount } from './litesvm-accounts.js';
 
 export const GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
-export const PROGRAM_ID = '4ArHunTVsxCx2EQuw4nZXJrefKqyB78kASWTiLikNT41';
+export const PROGRAM_ID = readProgramId();
 export const PROGRAM_DATA_ID = formatSolanaAddress(new Uint8Array(32).fill(0x98));
 export const DEPLOY_SLOT = 300_000_000n;
 
@@ -34,6 +35,12 @@ const PREFLIGHT_FAILED = -32_002;
 const BLOCKHASH_LIFETIME = 150;
 
 type RpcMethod = (...params: readonly never[]) => unknown;
+
+function readProgramId(): string {
+  const deployment = getSchemeDeployment(NETWORKS.SOLANA_DEVNET, 'solana/1');
+  if (deployment === undefined) throw new Error('The registry has no program on Solana devnet');
+  return deployment.anchor;
+}
 
 export function encodeProgram(programData: string): Uint8Array {
   const data = new Uint8Array(36);
@@ -66,8 +73,11 @@ function metaOf(result: TransactionMetadata | FailedTransactionMetadata): Transa
 /** LiteSVM prints an error like `InstructionError(0, Custom(7))`, and a node answers with JSON. */
 function errorOf(result: unknown): unknown {
   if (!(result instanceof FailedTransactionMetadata)) return null;
+  const printed = result.toString();
+  const [, account] = /err: InsufficientFundsForRent \{ account_index: (\d+)/.exec(printed) ?? [];
+  if (account !== undefined) return { InsufficientFundsForRent: { account_index: Number(account) } };
   const [, name, index, inner, code] =
-    /err: (\w+)(?:\((\d+), (\w+)(?:\((\d+)\))?\))?/.exec(result.toString()) ?? [];
+    /err: (\w+)(?:\((\d+), (\w+)(?:\((\d+)\))?\))?/.exec(printed) ?? [];
   if (index === undefined) return name;
   const reason = code === undefined ? inner : { [inner ?? '']: Number(code) };
   return { InstructionError: [Number(index), reason] };
@@ -143,6 +153,11 @@ export class SolanaCluster {
     getBlockHeight: () => this.blockHeight,
     getBalance: (account: string) => ({ value: Number(this.coinBalance(account)) }),
     getAccountInfo: (account: string) => ({ value: this.readAccount(account) }),
+    getMultipleAccounts: (accounts: readonly string[]) => ({
+      value: accounts.map((account) => this.readAccount(account)),
+    }),
+    getMinimumBalanceForRentExemption: (length: number) =>
+      Number(this.svm.minimumBalanceForRentExemption(BigInt(length))),
     getLatestBlockhash: () => ({
       value: {
         blockhash: this.svm.latestBlockhash(),
@@ -153,7 +168,9 @@ export class SolanaCluster {
       this.svm.withSigverify(false).withBlockhashCheck(false);
       const result = this.svm.simulateTransaction(decodeTransaction(wire));
       this.svm.withSigverify(true).withBlockhashCheck(true);
-      return { value: { err: errorOf(result), logs: result.meta().logs() } };
+      const meta = result.meta();
+      const unitsConsumed = Number(meta.computeUnitsConsumed());
+      return { value: { err: errorOf(result), logs: meta.logs(), unitsConsumed } };
     },
     sendTransaction: (wire: string) => this.send(decodeTransaction(wire)),
     getSignatureStatuses: (signatures: readonly Signature[]) => ({
@@ -177,8 +194,13 @@ export class SolanaCluster {
           message: `Transaction version (${String(this.transactionVersion)}) is not supported by the requesting client.`,
         };
       }
+      const meta = metaOf(result);
       return {
-        meta: { err: errorOf(result), logMessages: this.keepLogs(metaOf(result).logs()) },
+        meta: {
+          err: errorOf(result),
+          logMessages: this.keepLogs(meta.logs()),
+          computeUnitsConsumed: Number(meta.computeUnitsConsumed()),
+        },
       };
     },
   };
