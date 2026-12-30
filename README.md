@@ -14,7 +14,7 @@ It needs Node.js 26 or newer.
 
 ## Create a payment
 
-With a zkpay account (`apiKey`), payments use your active dashboard destination automatically. Without an account, leave out `apiKey` and pass `destination` on each payment:
+With a zkpay account (`apiKey`), payments go to your active destination from the dashboard. Without an account, leave out `apiKey` and pass `destination` on each payment:
 
 ```ts
 import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
