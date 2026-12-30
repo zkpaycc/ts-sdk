@@ -942,7 +942,7 @@ export type components = {
             readonly param?: string;
             /**
              * @description The id of this request, also in the `X-Request-Id` header. Send it along when you write to support.
-             * @example req_01MAYGA11XDPDPND84JG3C0TGB
+             * @example req_01MB3RHANXDPDPND84JG3C0TGB
              */
             readonly request_id: string;
         };
@@ -962,7 +962,7 @@ export type components = {
             readonly id: string;
             /**
              * @description When the key was last used, in UTC. It is updated at most once a minute, and `null` if the key was never used.
-             * @example 2026-12-28T14:20:00Z
+             * @example 2026-12-30T15:20:00Z
              */
             readonly last_used_at: string | null;
             /**
@@ -1031,7 +1031,7 @@ export type components = {
         readonly ChannelPaymentDto: {
             /**
              * @description When the payment was created, in UTC.
-             * @example 2026-12-28T15:00:00Z
+             * @example 2026-12-30T16:00:00Z
              */
             readonly created_at: string;
             /**
@@ -1226,7 +1226,7 @@ export type components = {
         readonly DeliveryAttemptDto: {
             /**
              * @description When the attempt was made, in UTC.
-             * @example 2026-12-28T14:24:59Z
+             * @example 2026-12-30T15:24:59Z
              */
             readonly at: string;
             /**
@@ -1443,7 +1443,7 @@ export type components = {
             readonly envelope_version: number;
             /**
              * @description The id of the delivery: the event id, a colon and the endpoint id.
-             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             * @example evt_01MB3RVWJDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
              */
             readonly id: string;
             /**
@@ -1480,7 +1480,7 @@ export type components = {
             readonly envelope_version: number;
             /**
              * @description The id of the delivery: the event id, a colon and the endpoint id.
-             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
+             * @example evt_01MB3RVWJDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01
              */
             readonly id: string;
             /**
@@ -1503,7 +1503,7 @@ export type components = {
             /**
              * @description The exact body that zkpay signs and sends, by envelope version.
              * @example {
-             *       "2": "{\"object\":\"event\",\"id\":\"evt_01MAYGMJYDD65SPFN87PB3KPRC\",\"type\":\"payment.forwarded\",\"version\":2,\"created_at\":\"2026-12-28T14:24:58Z\",\"data\":{\"payment\":{\"id\":\"zkpay1qgqszqcpfg6pfnsqyu0sgwy7dgsty28mws8wn4w8730tq9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqfgn0wj\",\"digest\":\"b8d6c3bb180f42e1772477b47138a70d129d118b8bd04759ffce22bf494dd85e\",\"ref\":\"Q3BC7-ERR1X\",\"scheme\":\"eip155/1\",\"network\":\"eip155:84532\",\"anchor\":\"eip155:84532:0xcE00271F04389E6A20b228Fb740EE9d5c7f45EB0\",\"destination\":\"eip155:84532:0x1111111111111111111111111111111111111111\",\"deposit_address\":\"0x3D48e63483705D78F8D5bbe44bEb35757bc19aBB\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"quote_expiry\":null,\"kind\":\"single\",\"livemode\":false,\"status\":\"paid\",\"amount_status\":\"paid\",\"settlement_status\":\"forwarded\",\"destination_retired_at\":null,\"tolerance_bps\":100,\"received\":{\"confirmed\":\"10000000\",\"pending\":\"0\"},\"transfers\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c\",\"source\":\"log:12\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"from\":\"eip155:84532:0x2222222222222222222222222222222222222222\",\"status\":\"confirmed\",\"block_number\":\"78601347\",\"block_time\":\"2026-12-28T14:21:34Z\",\"match\":\"expected\"}],\"settlements\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-28T14:23:30Z\"}],\"exceptions\":[],\"metadata\":{\"order\":\"4411\"},\"redirect_url\":\"https://shop.example/thanks\",\"created_at\":\"2026-12-28T14:20:00Z\",\"sequence\":4},\"settlement\":{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-28T14:23:30Z\"}}}"
+             *       "2": "{\"object\":\"event\",\"id\":\"evt_01MB3RVWJDD65SPFN87PB3KPRC\",\"type\":\"payment.forwarded\",\"version\":2,\"created_at\":\"2026-12-30T15:24:58Z\",\"data\":{\"payment\":{\"id\":\"zkpay1qgqszqcpfg6pfnsqyu0sgwy7dgsty28mws8wn4w8730tq9q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyd3627ehlpggldhwt28aa04udl8qy2qxm9a2wzzc4pxvd88j225rmprrreaealqyqucj6qqfgn0wj\",\"digest\":\"b8d6c3bb180f42e1772477b47138a70d129d118b8bd04759ffce22bf494dd85e\",\"ref\":\"Q3BC7-ERR1X\",\"scheme\":\"eip155/1\",\"network\":\"eip155:84532\",\"anchor\":\"eip155:84532:0xcE00271F04389E6A20b228Fb740EE9d5c7f45EB0\",\"destination\":\"eip155:84532:0x1111111111111111111111111111111111111111\",\"deposit_address\":\"0x3D48e63483705D78F8D5bbe44bEb35757bc19aBB\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"quote_expiry\":null,\"kind\":\"single\",\"livemode\":false,\"status\":\"paid\",\"amount_status\":\"paid\",\"settlement_status\":\"forwarded\",\"destination_retired_at\":null,\"tolerance_bps\":100,\"received\":{\"confirmed\":\"10000000\",\"pending\":\"0\"},\"transfers\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425e2ac88d8e1ab5e6e2c\",\"source\":\"log:12\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"amount\":\"10000000\",\"from\":\"eip155:84532:0x2222222222222222222222222222222222222222\",\"status\":\"confirmed\",\"block_number\":\"78611127\",\"block_time\":\"2026-12-30T15:21:34Z\",\"match\":\"expected\"}],\"settlements\":[{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-30T15:23:30Z\"}],\"exceptions\":[],\"metadata\":{\"order\":\"4411\"},\"redirect_url\":\"https://shop.example/thanks\",\"created_at\":\"2026-12-30T15:20:00Z\",\"sequence\":4},\"settlement\":{\"network\":\"eip155:84532\",\"tx_hash\":\"0x91c7d2f04b8e6a35c1d9e07f2a4b6c8d0e1f3a5b7c9d1e2f4a6b8c0d2e4f6a81\",\"asset\":\"eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"merchant_amount\":\"9950000\",\"fee_amount\":\"50000\",\"kind\":\"swept\",\"swept_by\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"block_time\":\"2026-12-30T15:23:30Z\"}}}"
              *     }
              */
             readonly bodies: {
@@ -1511,14 +1511,14 @@ export type components = {
             };
             /**
              * @description When the event was created, in UTC.
-             * @example 2026-12-28T14:24:58Z
+             * @example 2026-12-30T15:24:58Z
              */
             readonly created_at: string;
             /** @description One entry for each endpoint that the event goes to, with its attempts. */
             readonly deliveries: readonly components["schemas"]["DetailedDeliveryDto"][];
             /**
              * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
-             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             * @example evt_01MB3RVWJDD65SPFN87PB3KPRC
              */
             readonly id: string;
             /**
@@ -1535,14 +1535,14 @@ export type components = {
         readonly EventDto: {
             /**
              * @description When the event was created, in UTC.
-             * @example 2026-12-28T14:24:58Z
+             * @example 2026-12-30T15:24:58Z
              */
             readonly created_at: string;
             /** @description One entry for each endpoint that the event goes to. */
             readonly deliveries: readonly components["schemas"]["EventDeliveryDto"][];
             /**
              * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
-             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             * @example evt_01MB3RVWJDD65SPFN87PB3KPRC
              */
             readonly id: string;
             /**
@@ -1613,7 +1613,7 @@ export type components = {
             readonly checkout_url: string;
             /**
              * @description When the payment was created, in UTC.
-             * @example 2026-12-28T14:20:00Z
+             * @example 2026-12-30T15:20:00Z
              */
             readonly created_at: string;
             /**
@@ -1648,7 +1648,7 @@ export type components = {
             readonly fee_amount: string;
             /**
              * @description When money was last forwarded, in UTC. `null` if none was forwarded yet.
-             * @example 2026-12-28T14:23:30Z
+             * @example 2026-12-30T15:23:30Z
              */
             readonly forwarded_at: string | null;
             /**
@@ -1688,7 +1688,7 @@ export type components = {
             readonly owner?: components["schemas"]["PaymentOwnerBlockDto"];
             /**
              * @description When the transfer that completed the payment was made, in UTC. `null` until the payment is paid, and always for a payment channel.
-             * @example 2026-12-28T14:21:34Z
+             * @example 2026-12-30T15:21:34Z
              */
             readonly paid_at: string | null;
             /**
@@ -2045,7 +2045,7 @@ export type components = {
             readonly asset: string;
             /**
              * @description When the payment was created, in UTC.
-             * @example 2026-12-28T14:20:00Z
+             * @example 2026-12-30T15:20:00Z
              */
             readonly created_at: string;
             /**
@@ -2156,7 +2156,7 @@ export type components = {
             readonly asset: string;
             /**
              * @description The time of the block that holds the transaction, in UTC.
-             * @example 2026-12-28T14:23:30Z
+             * @example 2026-12-30T15:23:30Z
              */
             readonly block_time: string;
             /**
@@ -2203,12 +2203,12 @@ export type components = {
             readonly asset: string;
             /**
              * @description The block that holds the transaction. On Solana it is the slot, on Sui the checkpoint.
-             * @example 78601347
+             * @example 78611127
              */
             readonly block_number: string;
             /**
              * @description The time of that block, in UTC.
-             * @example 2026-12-28T14:21:34Z
+             * @example 2026-12-30T15:21:34Z
              */
             readonly block_time: string;
             /**
@@ -2316,7 +2316,7 @@ export type components = {
             readonly checkout_url: string;
             /**
              * @description When the payment was created, in UTC.
-             * @example 2026-12-28T14:20:00Z
+             * @example 2026-12-30T15:20:00Z
              */
             readonly created_at: string;
             /**
@@ -2446,13 +2446,13 @@ export type components = {
         readonly PaymentWebhookEnvelopeDto: {
             /**
              * @description When the event was created, in UTC.
-             * @example 2026-12-28T14:24:58Z
+             * @example 2026-12-30T15:24:58Z
              */
             readonly created_at: string;
             readonly data: components["schemas"]["PaymentEventDataDto"];
             /**
              * @description The id of the event, also in the `webhook-id` header. It stays the same when the event is sent again, so use it to skip duplicates.
-             * @example evt_01MAYGMJYDD65SPFN87PB3KPRC
+             * @example evt_01MB3RVWJDD65SPFN87PB3KPRC
              */
             readonly id: string;
             /**
@@ -2708,7 +2708,7 @@ export type components = {
             /**
              * @description The ids of the deliveries that started over.
              * @example [
-             *       "evt_01MAYGMJYDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01"
+             *       "evt_01MB3RVWJDD65SPFN87PB3KPRC:9e7d4a52-1c3b-4f0e-8d2a-5b6c7d8e9f01"
              *     ]
              */
             readonly deliveries: readonly string[];
@@ -2756,7 +2756,7 @@ export type components = {
             readonly network: string;
             /**
              * @description When you retired the destination, in UTC.
-             * @example 2026-12-29T16:00:00Z
+             * @example 2026-12-31T16:00:00Z
              */
             readonly retired_at: string;
             /**
