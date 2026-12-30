@@ -76,6 +76,7 @@ function errorOf(result: unknown): unknown {
 export class SolanaCluster {
   readonly svm = new LiteSVM();
   blockHeight = 1_000;
+  transactionVersion = 0;
   beforeLanding: (() => void) | undefined;
   intercept: ((call: JsonRpcCall) => JsonRpcReply | undefined) | undefined;
   keepLogs: (logs: readonly string[]) => readonly string[] | null = (logs) => logs;
@@ -162,13 +163,23 @@ export class SolanaCluster {
       }),
     }),
     getSignaturesForAddress: () => [],
-    getTransaction: (signature: Signature) => {
+    getTransaction: (
+      signature: Signature,
+      config?: { readonly maxSupportedTransactionVersion?: number },
+    ) => {
       const result = this.svm.getTransaction(signature);
-      return (
-        result && {
-          meta: { err: errorOf(result), logMessages: this.keepLogs(metaOf(result).logs()) },
-        }
-      );
+      if (result === null) return null;
+      const maxVersion = config?.maxSupportedTransactionVersion;
+      if (maxVersion === undefined || maxVersion < this.transactionVersion) {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the JSON-RPC error itself
+        throw {
+          code: -32_015,
+          message: `Transaction version (${String(this.transactionVersion)}) is not supported by the requesting client.`,
+        };
+      }
+      return {
+        meta: { err: errorOf(result), logMessages: this.keepLogs(metaOf(result).logs()) },
+      };
     },
   };
 

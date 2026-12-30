@@ -3,6 +3,9 @@ import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
 import { createJsonRpcClient, type JsonRpcClient, type RpcClientOptions } from '../rpc-client.js';
 import { decodeSolanaTokenAccount } from './token-account.js';
 
+/** Highest Solana transaction format supported on RPC reads (legacy, v0 ALTs, and SIMD-0385 v1). */
+export const SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION = 1 as const;
+
 export interface SolanaRpcReaderOptions extends RpcClientOptions {
   /** The network can still drop a `confirmed` block. */
   readonly commitment?: 'confirmed' | 'finalized';
