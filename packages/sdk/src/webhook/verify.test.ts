@@ -228,7 +228,7 @@ describe('verifyDelivery', () => {
       expect(decodedId).toBeUndefined();
     });
 
-    it.each([{ expectedMerchantId: 'mer_2' }, { expectedMerchantId: '' }, {}])(
+    it.each([{ expectedMerchantId: 'mer_2' }, {}])(
       'is refused with %j',
       async (checks) => {
         await expect(verify(await signPing(), checks)).rejects.toMatchObject({
@@ -236,6 +236,13 @@ describe('verifyDelivery', () => {
         });
       },
     );
+
+    it('throws SdkConfigError when expectedMerchantId is empty', async () => {
+      await expect(verify(await signPing(), { expectedMerchantId: '' })).rejects.toMatchObject({
+        name: 'SdkConfigError',
+        message: 'expectedMerchantId cannot be empty',
+      });
+    });
 
     it('is refused when it names no account', async () => {
       const delivery = await signPing({ data: {} });

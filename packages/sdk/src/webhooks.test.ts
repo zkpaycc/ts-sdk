@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { FAMILY_CODES, decodeId, encodeId } from '@zkpay/core';
-import { hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
+import { utf8ToBytes } from '@zkpay/core/bytes';
 import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET } from '../test/merchant.js';
 import { GOLDEN, GOLDEN_ID, signDelivery, type Delivery } from '../test/webhook-delivery.js';
@@ -10,7 +10,6 @@ import { verifyWebhook, type VerifiedWebhook, type VerifyWebhookOptions } from '
 const PAYMENTS = JSON.parse(
   readFileSync(new URL('../test/api/payments.json', import.meta.url), 'utf8'),
 ) as readonly Payment[];
-const WALLET = hexToBytes('11'.repeat(20));
 
 function verify(
   { rawBody, headers }: Delivery = GOLDEN,
@@ -18,7 +17,6 @@ function verify(
 ): Promise<VerifiedWebhook> {
   return verifyWebhook(rawBody, headers, {
     isMyPayment: () => true,
-    pinnedDestinations: { eip155: WALLET },
     signers: GOLDEN.signers,
     nowSeconds: GOLDEN.nowSeconds,
     ...options,
@@ -40,26 +38,10 @@ describe('verifyWebhook', () => {
   });
 
   it.each(PAYMENTS)('verifies a payment in $asset without a chain adapter', async (payment) => {
-    const { familyName = '', fields } = decodeId(payment.id);
-    const pinnedDestinations = { [familyName]: [new Uint8Array(32), fields.destination] };
+    const { familyName = '' } = decodeId(payment.id);
 
-    await expect(
-      verify(await signPayment(payment), { pinnedDestinations }),
-    ).resolves.toMatchObject({ decodedId: { familyName } });
-  });
-
-  it('refuses a payment to a wallet that is not pinned', async () => {
-    await expect(
-      verify(GOLDEN, { pinnedDestinations: { eip155: hexToBytes(FOREIGN_WALLET) } }),
-    ).rejects.toMatchObject({
-      code: 'destination_not_pinned',
-      message: 'The payment does not pay a wallet in pinnedDestinations.eip155',
-    });
-  });
-
-  it('refuses a payment on chains without a pinned wallet', async () => {
-    await expect(verify(GOLDEN, { pinnedDestinations: { sui: WALLET } })).rejects.toMatchObject({
-      code: 'destination_not_pinned',
+    await expect(verify(await signPayment(payment))).resolves.toMatchObject({
+      decodedId: { familyName },
     });
   });
 
@@ -106,9 +88,7 @@ describe('verifyWebhook', () => {
     });
     const delivery = await signPayment({ ...data.payment, id });
 
-    await expect(
-      verify(delivery, { pinnedDestinations: { near: destination } }),
-    ).rejects.toMatchObject({
+    await expect(verify(delivery)).rejects.toMatchObject({
       code: 'body_mismatch',
       message: expect.stringContaining('cannot check payments on near') as string,
     });
@@ -116,10 +96,9 @@ describe('verifyWebhook', () => {
 
   it('accepts only the keys of zkpay when no others are given', async () => {
     const { rawBody, headers } = GOLDEN;
-    const options = { isMyPayment: () => true, pinnedDestinations: { eip155: WALLET } };
 
     await expect(
-      verifyWebhook(rawBody, headers, { ...options, nowSeconds: GOLDEN.nowSeconds }),
+      verifyWebhook(rawBody, headers, { isMyPayment: () => true, nowSeconds: GOLDEN.nowSeconds }),
     ).rejects.toMatchObject({ code: 'bad_signature' });
   });
 
@@ -130,6 +109,11 @@ describe('verifyWebhook', () => {
     [
       'expectedMerchantId is undefined',
       { expectedMerchantId: undefined } as unknown as Partial<VerifyWebhookOptions>,
+    ],
+    ['expectedMerchantId cannot be empty', { expectedMerchantId: '' }],
+    [
+      'verifyWebhook has no option "pinnedDestinations"',
+      { pinnedDestinations: {} } as Partial<VerifyWebhookOptions>,
     ],
   ])('reports a mistake in the options: %s', async (message, options) => {
     await expect(verify(GOLDEN, options)).rejects.toMatchObject({

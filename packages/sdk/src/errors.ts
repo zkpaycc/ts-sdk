@@ -16,6 +16,7 @@ export const API_ERROR_CODES = Object.freeze({
   unknownTerm: 'unknown_term',
   destinationInvalid: 'destination_invalid',
   destinationRejectsNative: 'destination_rejects_native',
+  destinationManagedByAccount: 'destination_managed_by_account',
   destinationNotPinned: 'destination_not_pinned',
   kindNotSupported: 'kind_not_supported',
   webhookUrlNotAllowed: 'webhook_url_not_allowed',
@@ -42,7 +43,6 @@ export type WebhookVerificationErrorCode =
   | 'id_mismatch'
   | 'payment_id_mismatch'
   | 'merchant_mismatch'
-  | 'destination_not_pinned'
   | 'body_mismatch'
   | 'terms_mismatch';
 

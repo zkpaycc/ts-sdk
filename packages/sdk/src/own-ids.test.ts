@@ -9,12 +9,10 @@ import { hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 import { NETWORKS } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
-import { DestinationMismatchError, createZkpay, type ZkpayConfig } from './index.js';
+import { DestinationMismatchError, SdkConfigError, createZkpay, type ZkpayConfig } from './index.js';
 import { anchorFromRegistry, mintId } from './mint.js';
 
 type Fields = DecodedId['fields'];
-
-const DESTINATIONS = { destinations: WALLETS };
 
 async function mintOwn(): Promise<string> {
   const { id } = await mintId(
@@ -28,21 +26,17 @@ async function changeOwn(change: Partial<Fields>): Promise<string> {
   return encodeId({ ...decodeId(await mintOwn()).fields, ...change });
 }
 
-function assertOwnId(id: string, config: ZkpayConfig = DESTINATIONS): DecodedId {
-  return createZkpay(config).assertOwnId(id);
+function assertOwnId(
+  id: string,
+  expectedDestination: string = WALLETS.evm,
+  config: ZkpayConfig = {},
+): DecodedId {
+  return createZkpay(config).assertOwnId(id, expectedDestination);
 }
 
 describe('assertOwnId', () => {
-  it('returns the terms of a payment to the merchant', async () => {
+  it('returns the terms of a payment to the expected destination', async () => {
     expect(assertOwnId(await mintOwn()).terms.amount).toBe(25_000_000n);
-  });
-
-  it('knows a payment to any wallet of a list', async () => {
-    const config = { destinations: { evm: [FOREIGN_WALLET, WALLETS.evm] } };
-
-    expect(assertOwnId(await mintOwn(), config).fields.destination).toEqual(
-      hexToBytes(WALLETS.evm),
-    );
   });
 
   it.each<[string, Partial<Fields>]>([
@@ -67,22 +61,20 @@ describe('assertOwnId', () => {
     });
 
     expect(() => assertOwnId(id)).toThrow(
-      new DestinationMismatchError('family', 'You take no payments on near'),
+      new DestinationMismatchError('family', 'This version of @zkpay/sdk does not support near'),
     );
   });
 
   it('names a family that nobody registered', async () => {
     const id = await changeOwn({ family: 200 });
 
-    expect(() => assertOwnId(id)).toThrow('You take no payments on the unknown family 200');
+    expect(() => assertOwnId(id)).toThrow('This version of @zkpay/sdk does not support the unknown family 200');
   });
 
-  it('refuses a payment on chains without a destination', async () => {
+  it('refuses an empty expectedDestination', async () => {
     const id = await mintOwn();
 
-    expect(() => assertOwnId(id, { destinations: { sui: WALLETS.sui } })).toThrow(
-      'The payment does not pay destinations.evm',
-    );
+    expect(() => assertOwnId(id, '   ')).toThrow(SdkConfigError);
   });
 
   it.each(['nonsense', '', 'zkpay1qqqq'])('refuses "%s", which is no payment id', (id) => {
@@ -103,7 +95,7 @@ describe('assertOwnId', () => {
       const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, status);
       const id = await mintOwn();
 
-      expect(assertOwnId(id, { ...DESTINATIONS, snapshot }).fields.scheme).toBe(1);
+      expect(assertOwnId(id, WALLETS.evm, { snapshot }).fields.scheme).toBe(1);
     },
   );
 
@@ -111,7 +103,7 @@ describe('assertOwnId', () => {
     const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');
     const id = await mintOwn();
 
-    expect(() => assertOwnId(id, { ...DESTINATIONS, snapshot })).toThrow(
+    expect(() => assertOwnId(id, WALLETS.evm, { snapshot })).toThrow(
       'The payment does not go through the zkpay contract on Base Sepolia',
     );
   });
@@ -124,16 +116,16 @@ describe('assertOwnId', () => {
       NETWORKS.BASE_SEPOLIA,
     );
     const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');
-    const config = { ...DESTINATIONS, snapshot, anchorOverrides: { 'base-sepolia': anchor } };
+    const config = { snapshot, anchorOverrides: { 'base-sepolia': anchor } };
 
     it('goes by the override and not by the registry', async () => {
-      expect(assertOwnId(await mintOwn(), config).fields.anchor).toEqual(anchor.anchor);
+      expect(assertOwnId(await mintOwn(), WALLETS.evm, config).fields.anchor).toEqual(anchor.anchor);
     });
 
     it('refuses a payment that names another scheme at the same contract', async () => {
       const id = await changeOwn({ scheme: 2 });
 
-      expect(() => assertOwnId(id, config)).toThrow(
+      expect(() => assertOwnId(id, WALLETS.evm, config)).toThrow(
         'The payment does not go through the zkpay contract on Base Sepolia',
       );
     });

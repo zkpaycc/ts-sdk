@@ -4,7 +4,6 @@ import { DEFAULT_ENDPOINTS, type Network, type Snapshot } from '@zkpay/registry'
 import type { ApiClientOptions, SdkLogger } from './api/client.js';
 import { parseByNetwork, type ByNetwork } from './by-network.js';
 import { DEFAULT_LAUNCH_ADAPTERS, createChains } from './chains.js';
-import { parseDestinations, type Destination, type Destinations } from './destinations.js';
 import { SdkConfigError } from './errors.js';
 import type { Merchant } from './merchant.js';
 import { assertOptions, type OptionNames } from './options.js';
@@ -13,8 +12,8 @@ import { createChainReaders, type RpcSource } from './readers.js';
 import { parseBaseUrl } from './urls.js';
 import { parseSigners, pinnedSigners, type WebhookSigners } from './webhook/signers.js';
 
-export interface ZkpayOptions {
-  /** Without one, payments work but show in no account. */
+export interface ZkpayConfig {
+  /** Without one, payments work but show in no account and require `destination` per payment. */
   readonly apiKey?: string;
   readonly rpcs?: ByNetwork<RpcSource>;
   readonly baseUrl?: string;
@@ -27,23 +26,8 @@ export interface ZkpayOptions {
   /** Replaces the built-in signers. For tests, or a zkpay you host yourself. */
   readonly webhookSigners?: readonly string[];
   readonly webhookEnvironment?: string;
+  readonly adapters?: readonly AnyFamilyAdapter[];
 }
-
-interface DestinationsConfig {
-  /**
-   * Use a cold wallet or a multisig, not the wallet you sign in to the dashboard with. An exchange
-   * deposit address works only if the exchange needs no memo or tag.
-   */
-  readonly destinations: Destinations;
-  readonly adapters?: never;
-}
-
-interface CustomChainsConfig {
-  readonly destinations: Destinations & Readonly<Record<string, Destination | undefined>>;
-  readonly adapters: readonly AnyFamilyAdapter[];
-}
-
-export type ZkpayConfig = ZkpayOptions & (DestinationsConfig | CustomChainsConfig);
 
 export interface ClientSettings {
   readonly merchant: Merchant;
@@ -56,7 +40,6 @@ const DEFAULT_API_URL = DEFAULT_ENDPOINTS.api;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 const CONFIG_OPTIONS: OptionNames<ZkpayConfig> = {
-  destinations: true,
   apiKey: true,
   rpcs: true,
   timeoutMs: true,
@@ -85,13 +68,11 @@ function assertFits(anchor: VerifiedAnchor, network: Network): VerifiedAnchor {
   );
 }
 
-function toMerchant({ destinations, adapters = [], ...config }: ZkpayConfig): Merchant {
+function toMerchant({ adapters = [], ...config }: ZkpayConfig): Merchant {
   const chains = createChains(config.snapshot, mergeAdapters(adapters));
-  const families = new Set(adapters.map(({ family }) => family));
   const { registry } = chains;
   return {
     chains,
-    wallets: parseDestinations(destinations, chains.adapters, families),
     anchorOverrides: parseByNetwork('anchorOverrides', config.anchorOverrides, registry, assertFits),
     readers: createChainReaders(config.rpcs, registry),
   };
@@ -109,7 +90,12 @@ function toApiOptions(config: ZkpayConfig): ApiClientOptions {
   return { apiKey, baseUrl: parseBaseUrl('baseUrl', baseUrl), timeoutMs, fetch, logger };
 }
 
-export function parseConfig(config: ZkpayConfig): ClientSettings {
+export function parseConfig(config: ZkpayConfig = {}): ClientSettings {
+  if ('destinations' in config && (config as Record<string, unknown>)['destinations'] !== undefined) {
+    throw new SdkConfigError(
+      'createZkpay no longer takes destinations. With an apiKey your account uses its active destination from the dashboard; without an apiKey pass destination on createPayment.',
+    );
+  }
   assertOptions('createZkpay', config, CONFIG_OPTIONS);
   const { checkoutOrigin = DEFAULT_CHECKOUT_ORIGIN, webhookSigners, webhookEnvironment } = config;
   return {

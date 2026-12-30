@@ -10,12 +10,11 @@ import {
 import { bytesEqual } from '@zkpay/core/bytes';
 import type { Network } from '@zkpay/registry';
 import { anchorOfPayment } from './anchors.js';
-import { destinationKey } from './destinations.js';
-import { DestinationMismatchError } from './errors.js';
+import { DestinationMismatchError, SdkConfigError } from './errors.js';
 import type { Merchant } from './merchant.js';
 import { findMismatch, type CheckedPayment } from './payment-check.js';
 
-export interface OwnId {
+export interface VerifiedPaymentId {
   readonly decoded: DecodedId;
   readonly adapter: AnyFamilyAdapter;
   readonly network: Network;
@@ -43,21 +42,14 @@ function findAnchor(
   return anchorOfPayment(chains, network, adapter, scheme);
 }
 
-export function resolveOwnId(id: string, merchant: Merchant): OwnId {
+export function verifyPaymentId(id: string, merchant: Merchant): VerifiedPaymentId {
   const decoded = decode(id);
-  const { family, scheme, networkRef, destination } = decoded.fields;
+  const { family, scheme, networkRef } = decoded.fields;
   const { registry, adapters } = merchant.chains;
   const adapter = adapters.getByCode(family);
   if (adapter === undefined) {
     const name = familyNameByCode(family) ?? `the unknown family ${String(family)}`;
-    throw new DestinationMismatchError('family', `You take no payments on ${name}`);
-  }
-  const wallets = merchant.wallets.get(adapter.family) ?? [];
-  if (!wallets.some((wallet) => bytesEqual(wallet, destination))) {
-    throw new DestinationMismatchError(
-      'destination',
-      `The payment does not pay destinations.${destinationKey(adapter.family)}`,
-    );
+    throw new DestinationMismatchError('family', `This version of @zkpay/sdk does not support ${name}`);
   }
   const network = registry.getNetworkByRef(adapter.family, networkRef);
   if (network === undefined) {
@@ -73,12 +65,31 @@ export function resolveOwnId(id: string, merchant: Merchant): OwnId {
   return { decoded, adapter, network, anchor };
 }
 
+export function assertOwnId(
+  id: string,
+  expectedDestination: string,
+  merchant: Merchant,
+): DecodedId {
+  const { decoded, adapter } = verifyPaymentId(id, merchant);
+  if (typeof expectedDestination !== 'string' || expectedDestination.trim() === '') {
+    throw new SdkConfigError('assertOwnId requires a non-empty expectedDestination');
+  }
+  const expected = adapter.parseAddress(expectedDestination);
+  if (!bytesEqual(expected, decoded.fields.destination)) {
+    throw new DestinationMismatchError(
+      'destination',
+      'The payment does not pay the expected destination',
+    );
+  }
+  return decoded;
+}
+
 /** The deposit address is derived here, so nobody can swap it for another one. */
-export async function assertOwnPayment(
+export async function assertValidPayment(
   payment: CheckedPayment & { readonly id: string },
   merchant: Merchant,
 ): Promise<DecodedId> {
-  const { decoded, adapter, anchor } = resolveOwnId(payment.id, merchant);
+  const { decoded, adapter, anchor } = verifyPaymentId(payment.id, merchant);
   const { address } = await adapter.deriveDeposit(decoded, anchor);
   const field = findMismatch(payment, decoded, {
     family: adapter.family,

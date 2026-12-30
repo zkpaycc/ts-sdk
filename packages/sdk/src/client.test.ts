@@ -5,7 +5,7 @@ import { DEFAULT_LAUNCH_ADAPTERS } from './chains.js';
 import { createZkpay, type VerifiedWebhook } from './index.js';
 import { TEST_WEBHOOK_SIGNER, createWebhookFixtures, signTestEvent } from './testing.js';
 
-const zkpay = createZkpay({ destinations: WALLETS, webhookSigners: [TEST_WEBHOOK_SIGNER] });
+const zkpay = createZkpay({ webhookSigners: [TEST_WEBHOOK_SIGNER] });
 
 describe('createPaymentId', () => {
   it.each([
@@ -13,37 +13,45 @@ describe('createPaymentId', () => {
     ['solana-devnet', WALLETS.solana],
     ['sui-testnet', WALLETS.sui],
   ])('pays the destination for %s', async (network, wallet) => {
-    const { id } = await zkpay.createPaymentId({ network, asset: 'USDC' });
+    const { id } = await zkpay.createPaymentId({ network, asset: 'USDC', destination: wallet });
 
-    const { family, destination, networkRef } = zkpay.assertOwnId(id).fields;
+    const { family, destination, networkRef } = zkpay.assertOwnId(id, wallet).fields;
     const adapter = DEFAULT_LAUNCH_ADAPTERS.find(({ code }) => code === family);
     expect(adapter?.formatAddress(destination, networkRef)).toBe(wallet);
   });
 
   it('refuses a network that is not open yet', async () => {
-    await expect(zkpay.createPaymentId({ network: 'base', asset: 'USDC' })).rejects.toBeInstanceOf(
-      UnsupportedAnchorError,
-    );
+    await expect(
+      zkpay.createPaymentId({ network: 'base', asset: 'USDC', destination: WALLETS.evm }),
+    ).rejects.toBeInstanceOf(UnsupportedAnchorError);
   });
 
-  it('needs a destination for the network', async () => {
-    const onSui = createZkpay({ destinations: { sui: WALLETS.sui } });
-
-    await expect(onSui.createPaymentId({ network: 'base-sepolia', asset: 'USDC' })).rejects.toThrow(
-      'No destination for Base Sepolia. Set destinations.evm in createZkpay',
-    );
+  it('requires a non-empty destination', async () => {
+    await expect(
+      zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC', destination: '' }),
+    ).rejects.toThrow('createPaymentId requires a non-empty destination');
   });
 
   it('refuses a price that is over', async () => {
     const quoteExpiry = new Date(Date.now() - 1_000);
 
     await expect(
-      zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC', quoteExpiry }),
+      zkpay.createPaymentId({
+        network: 'base-sepolia',
+        asset: 'USDC',
+        destination: WALLETS.evm,
+        quoteExpiry,
+      }),
     ).rejects.toThrow('quoteExpiry is in the past');
   });
 
   it('refuses an option that only createPayment has', async () => {
-    const params = { network: 'base-sepolia', asset: 'USDC', referenceId: 'ORD-4411' };
+    const params = {
+      network: 'base-sepolia',
+      asset: 'USDC',
+      destination: WALLETS.evm,
+      referenceId: 'ORD-4411',
+    };
 
     await expect(zkpay.createPaymentId(params)).rejects.toThrow(
       'createPaymentId has no option "referenceId"',
@@ -67,10 +75,14 @@ describe('getAsset', () => {
 describe('verifyWebhook of the client', () => {
   async function verify(
     name: 'underpaid' | 'foreignDestination' | 'foreignAnchor',
+    expected?: { readonly destination?: string },
   ): Promise<VerifiedWebhook> {
     const fixtures = await createWebhookFixtures({ destination: WALLETS.evm });
     const { rawBody, headers } = fixtures[name];
-    return zkpay.verifyWebhook(rawBody, headers, { isMyPayment: () => true });
+    return zkpay.verifyWebhook(rawBody, headers, {
+      isMyPayment: () => true,
+      ...(expected === undefined ? {} : { expected }),
+    });
   }
 
   it('returns the event of an own payment', async () => {
@@ -80,10 +92,16 @@ describe('verifyWebhook of the client', () => {
     });
   });
 
-  it('refuses a payment to another wallet', async () => {
-    await expect(verify('foreignDestination')).rejects.toMatchObject({
+  it('accepts a payment to another wallet when expected.destination is not set', async () => {
+    await expect(verify('foreignDestination')).resolves.toMatchObject({
+      signer: TEST_WEBHOOK_SIGNER,
+    });
+  });
+
+  it('refuses a payment to another wallet when expected.destination is set', async () => {
+    await expect(verify('foreignDestination', { destination: WALLETS.evm })).rejects.toMatchObject({
       name: 'WebhookVerificationError',
-      code: 'destination_not_pinned',
+      code: 'terms_mismatch',
     });
   });
 

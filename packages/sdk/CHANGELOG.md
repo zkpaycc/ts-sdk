@@ -1,5 +1,20 @@
 # @zkpay/sdk
 
+## 2.8.0
+
+### Minor Changes
+
+- **Breaking**: Remove `destinations` from `createZkpay(config?)`. Passing `destinations` throws a clear migration `SdkConfigError`. `createZkpay()` now works with zero arguments.
+- With `apiKey`, `createPayment` uses the account's active dashboard destination automatically via terms-mode `POST /v2/payments` (with client-side validation, idempotency key retries, and response term verification) and rejects `destination` with `SdkConfigError` (API returns `409 destination_managed_by_account`).
+- Without `apiKey`, `createPayment` requires per-payment `destination` and mints locally.
+- Support `webhookUrl` override on both `createPayment` and `getOrCreateChannel`, with or without `apiKey`.
+- Remove `destination` from `getOrCreateChannel`; require explicit `destination` on `createPaymentId`, `address` on `checkDestination(network, address)`, and `expectedDestination` on `assertOwnId(id, expectedDestination)`.
+- **Breaking**: Remove `pinnedDestinations` and webhook error code `destination_not_pinned` from `@zkpay/sdk/webhooks` and `verifyWebhook` (and `pinnedDestination` from `createWebhookFixtures`). Payment IDs already commit to their destination; `getPayment`, `listPayments`, and `verifyWebhook` verify full cryptographic integrity so historical orders and channels keep working after destination changes.
+- Add optional `expected.destination` to `VerifyWebhookExpectedTerms` (pure-JS address checks across EVM, Solana, and Sui, throwing `terms_mismatch` on mismatch).
+- Reject empty `expectedMerchantId: ''` with `SdkConfigError` in `verifyDelivery`.
+- Sync OpenAPI types (adding `destination_managed_by_account`) and spec webhook conformance vectors (`e25453114470e8ea6e9cc1d4256fb5b1a9198e39`).
+- Fix `autoRedirectSeconds` max documented in README (`30` -> `60`).
+
 ## 2.4.1
 
 ### Patch Changes

@@ -1,6 +1,5 @@
 import type { Snapshot } from '@zkpay/registry';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { WALLETS } from '../test/merchant.js';
 import { createZkpay, type CreatePaymentParams, type ZkpayClient } from './index.js';
 
 const {
@@ -20,7 +19,7 @@ describe.skipIf(baseUrl === '')('a running zkpay API', () => {
   });
 
   const connect = (apiKey: string): ZkpayClient =>
-    createZkpay({ apiKey, baseUrl, destinations: WALLETS, snapshot });
+    createZkpay({ apiKey, baseUrl, snapshot });
 
   it('derives the same payment as the SDK, and returns it by id, by digest and in the list', async () => {
     const zkpay = connect(testKey);

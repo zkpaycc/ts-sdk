@@ -437,13 +437,23 @@ describe('custom elements', () => {
 
   it('verifies EVM, Solana, and Sui channels locally and refuses destination mismatches', async () => {
     const { ZkpayChannelElement } = await loadElements();
-    const evmSdk = createZkpay({ destinations: { evm: EVM_DEST } });
-    const solSdk = createZkpay({ destinations: { solana: SOL_DEST } });
-    const suiSdk = createZkpay({ destinations: { sui: SUI_DEST } });
+    const sdk = createZkpay();
 
-    const evmMinted = await evmSdk.createPaymentId({ network: 'base-sepolia', asset: 'USDC' });
-    const solMinted = await solSdk.createPaymentId({ network: 'solana-devnet', asset: 'USDC' });
-    const suiMinted = await suiSdk.createPaymentId({ network: 'sui-testnet', asset: 'USDC' });
+    const evmMinted = await sdk.createPaymentId({
+      network: 'base-sepolia',
+      asset: 'USDC',
+      destination: EVM_DEST,
+    });
+    const solMinted = await sdk.createPaymentId({
+      network: 'solana-devnet',
+      asset: 'USDC',
+      destination: SOL_DEST,
+    });
+    const suiMinted = await sdk.createPaymentId({
+      network: 'sui-testnet',
+      asset: 'USDC',
+      destination: SUI_DEST,
+    });
 
     const el = new ZkpayChannelElement() as unknown as FakeHTMLElement & {
       connectedCallback(): void;

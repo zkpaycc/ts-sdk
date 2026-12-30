@@ -1,6 +1,10 @@
 import { ZkpayError, decodeId, digestHex } from '@zkpay/core';
+import { toAtomicAmount } from './amounts.js';
+import { anchorForNewPayment } from './anchors.js';
 import { isTemporary, type ApiClient, type SdkLogger } from './api/client.js';
 import type { ListPaymentsResponse, Payment, RegisterPaymentRequest } from './api/types.js';
+import { resolveAsset } from './assets.js';
+import { adapterOn } from './chains.js';
 import { checkDestination } from './destination-check.js';
 import {
   DestinationMismatchError,
@@ -10,9 +14,11 @@ import {
 } from './errors.js';
 import type { Merchant } from './merchant.js';
 import { resolveNetwork } from './networks.js';
-import { assertOwnPayment } from './own-ids.js';
+import { assertValidPayment } from './own-ids.js';
+import { isSameId } from './payment-check.js';
 import { toCheckoutUrl, type MintParams, type MintedId } from './payment-ids.js';
 import { asPayment } from './payment-shape.js';
+import { assertNotPast, toUnixSeconds } from './quote-expiry.js';
 
 export interface PaymentDetails {
   readonly metadata?: Readonly<Record<string, string>>;
@@ -27,7 +33,11 @@ export interface PaymentDetails {
   readonly returnOn?: 'detected' | 'confirmed';
   /** `0` turns the automatic redirect off. */
   readonly autoRedirectSeconds?: number;
-  /** Only without an `apiKey`. With one, add the endpoint in the dashboard. */
+  /**
+   * Where zkpay delivers events for this payment. Works with or without an `apiKey`: when `apiKey`
+   * is set, this overrides your dashboard webhook endpoints for this payment only (account events
+   * still go to dashboard endpoints).
+   */
   readonly webhookUrl?: string;
 }
 
@@ -35,21 +45,34 @@ export interface GetOrCreateChannelParams {
   readonly network: MintParams['network'];
   readonly asset: string;
   readonly referenceId: string;
-  readonly destination?: string;
   readonly redirectUrl?: string;
   readonly cancelUrl?: string;
   readonly metadata?: Readonly<Record<string, string>>;
+  /**
+   * Overrides your dashboard webhook endpoints for this channel only when the channel is created.
+   */
   readonly webhookUrl?: string;
+}
+
+export interface CreatePaymentParams extends MintParams, PaymentDetails {
+  /**
+   * Required when `apiKey` is not set. When `apiKey` is set, leave it out: your account always
+   * uses its active destination from the dashboard, and passing `destination` throws
+   * `SdkConfigError`.
+   */
+  readonly destination?: string;
+  readonly kind?: 'single' | 'per_customer' | (string & {});
+}
+
+export interface CreatePaymentIdParams extends MintParams {
+  /** The wallet address that receives the payment. */
+  readonly destination: string;
 }
 
 export interface ChannelResult {
   readonly payment: Payment;
   readonly checkoutUrl: string;
   readonly depositAddress: string;
-}
-
-export interface CreatePaymentParams extends MintParams, PaymentDetails {
-  readonly kind?: 'single' | 'per_customer' | (string & {});
 }
 
 export interface CreatedPayment {
@@ -65,8 +88,8 @@ export interface UnverifiedPayment {
 export interface PaymentPage {
   readonly data: readonly Payment[];
   /**
-   * Payments that don't fit your config, such as one to a wallet that is no longer in
-   * `destinations`. Find out why before you act on them.
+   * Payments that failed integrity verification against their own ID, contract anchor, or derived
+   * deposit address. Find out why before you act on them.
    */
   readonly unverified: readonly UnverifiedPayment[];
   readonly nextCursor: string | null;
@@ -120,12 +143,16 @@ function readId(answer: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined;
 }
 
+function toRfc3339UtcSeconds(seconds: number): string {
+  return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
+}
+
 async function verifyPayment(
   answer: unknown,
   { merchant, checkoutOrigin }: PaymentsContext,
 ): Promise<Payment> {
   const payment = asPayment(answer);
-  await assertOwnPayment(payment, merchant);
+  await assertValidPayment(payment, merchant);
   const raw = answer as Partial<Payment>;
   return {
     ...payment,
@@ -140,12 +167,13 @@ async function verifyPayment(
 
 /** The API runs the same check, so this one runs only on the merchant's own RPC. */
 async function refuseBadDestination(
-  { network }: CreatePaymentParams,
+  network: CreatePaymentParams['network'],
+  address: string,
   { merchant, logger }: PaymentsContext,
 ): Promise<void> {
   const { chains, readers } = merchant;
   if (!readers.isConfigured(resolveNetwork(chains.registry, network))) return;
-  const check = await checkDestination(merchant, network);
+  const check = await checkDestination(merchant, network, address);
   if (check.status === 'refused') throw new DestinationRefusedError(network, check.code);
   if (check.status === 'unchecked') {
     const reason = check.cause instanceof Error ? check.cause.message : check.reason;
@@ -153,14 +181,85 @@ async function refuseBadDestination(
   }
 }
 
-export async function registerPayment(
+export async function createPaymentWithTerms(
   params: CreatePaymentParams,
-  mint: () => Promise<MintedId>,
   context: PaymentsContext,
 ): Promise<CreatedPayment> {
+  if (params.destination !== undefined) {
+    throw new SdkConfigError(
+      'destination cannot be passed when apiKey is set. Your account uses its active destination from the dashboard - remove destination from this call, or leave apiKey out for anonymous payments',
+    );
+  }
+  const { chains, anchorOverrides } = context.merchant;
+  assertNotPast(params.quoteExpiry);
+  const network = resolveNetwork(chains.registry, params.network);
+  const adapter = adapterOn(chains, network);
+  if (anchorOverrides.get(network.caip2) === undefined) {
+    anchorForNewPayment(chains, network, adapter);
+  }
+  const asset = resolveAsset(params.asset, network, chains.registry, adapter);
+  const expectedAmount =
+    params.amount === undefined ? null : toAtomicAmount(params.amount).toString();
+  const expirySeconds =
+    params.quoteExpiry === undefined ? undefined : toUnixSeconds(params.quoteExpiry);
+
+  const answer = await context.api.request({
+    method: 'POST',
+    path: '/v2/payments',
+    body: {
+      network: network.caip2,
+      asset: asset.caip19,
+      ...(expectedAmount === null ? {} : { amount: expectedAmount }),
+      ...(expirySeconds === undefined ? {} : { quote_expiry: toRfc3339UtcSeconds(expirySeconds) }),
+      ...(params.kind === undefined ? {} : { kind: params.kind }),
+      ...(params.metadata === undefined ? {} : { metadata: params.metadata }),
+      ...(params.referenceId === undefined ? {} : { reference_id: params.referenceId }),
+      ...(params.redirectUrl === undefined ? {} : { redirect_url: params.redirectUrl }),
+      ...(params.cancelUrl === undefined ? {} : { cancel_url: params.cancelUrl }),
+      ...(params.returnOn === undefined ? {} : { return_on: params.returnOn }),
+      ...(params.autoRedirectSeconds === undefined
+        ? {}
+        : { auto_redirect_seconds: params.autoRedirectSeconds }),
+      ...(params.webhookUrl === undefined ? {} : { webhook_url: params.webhookUrl }),
+    },
+    idempotencyKey: globalThis.crypto.randomUUID(),
+  });
+  const payment = await verifyPayment(answer, context);
+  if (payment.network !== network.caip2) {
+    throw new DestinationMismatchError('network', 'The API returned a payment on another network');
+  }
+  if (!isSameId(payment.asset, asset.caip19)) {
+    throw new DestinationMismatchError('asset', 'The API returned a payment for another asset');
+  }
+  if (payment.amount !== expectedAmount) {
+    throw new DestinationMismatchError('amount', 'The API returned a payment with another amount');
+  }
+  if (expirySeconds !== undefined) {
+    const actualExpiry =
+      payment.quote_expiry === null ? Number.NaN : Math.floor(Date.parse(payment.quote_expiry) / 1000);
+    if (actualExpiry !== expirySeconds) {
+      throw new DestinationMismatchError(
+        'quote_expiry',
+        'The API returned a payment with another quote_expiry',
+      );
+    }
+  }
+  for (const { code, message } of payment.warnings ?? []) context.logger?.warn(message, { code });
+  return { payment, checkoutUrl: payment.checkout_url };
+}
+
+export async function registerPayment(
+  params: CreatePaymentParams,
+  mint: (destination: string) => Promise<MintedId>,
+  context: PaymentsContext,
+): Promise<CreatedPayment> {
+  const { destination } = params;
+  if (typeof destination !== 'string' || destination.trim() === '') {
+    throw new SdkConfigError('destination is required when apiKey is not set');
+  }
   const { api, logger } = context;
-  const minted = await mint();
-  await refuseBadDestination(params, context);
+  const minted = await mint(destination);
+  await refuseBadDestination(params.network, destination, context);
   let answer: unknown;
   try {
     answer = await api.request({
@@ -191,17 +290,19 @@ export async function getOrCreateChannel(
   if (typeof params.referenceId !== 'string' || params.referenceId.trim() === '') {
     throw new SdkConfigError('getOrCreateChannel requires a non-empty referenceId');
   }
-  const network = resolveNetwork(context.merchant.chains.registry, params.network);
+  const { chains } = context.merchant;
+  const network = resolveNetwork(chains.registry, params.network);
+  const adapter = adapterOn(chains, network);
+  const asset = resolveAsset(params.asset, network, chains.registry, adapter);
   const answer = await context.api.request({
     method: 'POST',
     path: '/v2/payments',
     body: {
       network: network.caip2,
-      asset: params.asset,
+      asset: asset.caip19,
       kind: 'per_customer',
       reuse_channel: true,
       reference_id: params.referenceId,
-      ...(params.destination === undefined ? {} : { destination: params.destination }),
       ...(params.redirectUrl === undefined ? {} : { redirect_url: params.redirectUrl }),
       ...(params.cancelUrl === undefined ? {} : { cancel_url: params.cancelUrl }),
       ...(params.metadata === undefined ? {} : { metadata: params.metadata }),
@@ -211,6 +312,9 @@ export async function getOrCreateChannel(
   const payment = await verifyPayment(answer, context);
   if (payment.network !== network.caip2) {
     throw new DestinationMismatchError('network', 'The API returned a channel on another network');
+  }
+  if (!isSameId(payment.asset, asset.caip19)) {
+    throw new DestinationMismatchError('asset', 'The API returned a channel for another asset');
   }
   if (payment.kind !== 'per_customer') {
     throw new DestinationMismatchError('kind', 'The API returned a non-channel payment');
@@ -265,7 +369,7 @@ export async function listPayments(
     }
   }
   if (unverified.length > 0) {
-    context.logger?.warn('Some payments on this page did not pass the check against your config', {
+    context.logger?.warn('Some payments on this page did not pass verification', {
       count: unverified.length,
     });
   }

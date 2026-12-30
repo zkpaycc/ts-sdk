@@ -123,6 +123,9 @@ export async function verifyDelivery(
   checks: WebhookChecks,
   { signers, registry, checkPayment }: WebhookVerifier,
 ): Promise<VerifiedWebhook> {
+  if (checks.expectedMerchantId === '') {
+    throw new SdkConfigError('expectedMerchantId cannot be empty');
+  }
   const body = toBytes(rawBody);
   const { id: webhookId, timestamp, signature } = readDeliveryHeaders(headers);
   assertFresh(timestamp, checks);

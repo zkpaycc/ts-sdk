@@ -28,7 +28,6 @@ describe('signTestEvent', () => {
     verifyWebhook(rawBody, headers, {
       signers,
       expectedMerchantId: 'mer_1',
-      pinnedDestinations: {},
     });
 
   it('signs an event so that verifyWebhook accepts it', async () => {
@@ -60,7 +59,6 @@ describe('signTestEvent', () => {
 
 describe('createWebhookFixtures', () => {
   const zkpay = createZkpay({
-    destinations: { evm: WALLETS.evm },
     webhookSigners: [TEST_WEBHOOK_SIGNER],
   });
   let fixtures: WebhookFixtureSuite;
@@ -110,26 +108,36 @@ describe('createWebhookFixtures', () => {
     expect(transfers.reduce((sum, { amount }) => sum + BigInt(amount), 0n)).toBe(100_000_000n);
   });
 
-  it.each([
-    ['foreignDestination', 'destination_not_pinned'],
-    ['foreignAnchor', 'body_mismatch'],
-  ] as const)('has a %s that the client refuses', async (name, code) => {
-    const { rawBody, headers } = fixtures[name];
+  it('has a foreignDestination refused by isMyPayment and by expected.destination', async () => {
+    const { rawBody, headers } = fixtures.foreignDestination;
+
+    await expect(verify(fixtures.foreignDestination)).rejects.toMatchObject({
+      code: 'payment_id_mismatch',
+    });
+    await expect(
+      zkpay.verifyWebhook(rawBody, headers, {
+        isMyPayment: () => true,
+        expected: { destination: WALLETS.evm },
+      }),
+    ).rejects.toMatchObject({ code: 'terms_mismatch' });
+  });
+
+  it('has a foreignAnchor that the client refuses', async () => {
+    const { rawBody, headers } = fixtures.foreignAnchor;
 
     await expect(
       zkpay.verifyWebhook(rawBody, headers, { isMyPayment: () => true }),
-    ).rejects.toMatchObject({ code });
+    ).rejects.toMatchObject({ code: 'body_mismatch' });
   });
 
   it('works with the standalone verifier and its defaults', async () => {
-    const { paymentId, pinnedDestination, replay } = await createWebhookFixtures();
+    const { paymentId, replay } = await createWebhookFixtures();
     const [{ rawBody, headers }] = replay;
 
     await expect(
       verifyWebhook(rawBody, headers, {
         signers: [TEST_WEBHOOK_SIGNER],
         isMyPayment: (id) => id === paymentId,
-        pinnedDestinations: { eip155: pinnedDestination },
         expected: { network: 'base-sepolia', asset: 'USDC', amount: '100000000' },
       }),
     ).resolves.toMatchObject({ signer: TEST_WEBHOOK_SIGNER });
