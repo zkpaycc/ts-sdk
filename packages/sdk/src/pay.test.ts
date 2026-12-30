@@ -49,7 +49,8 @@ describe('unified lazy @zkpay/sdk/pay', () => {
       cluster.give(solanaConstants().treasury, 1_000_000n);
       const { id, anchor } = await makeSolanaPayment(rpc);
       const amount = 2_000_000n;
-      const plan = await planPayment({ id, anchor, amount, sender: signer.address });
+      const sender = signer.address;
+      const plan = await planPayment({ id, anchor, amount, sender, solanaRpc: rpc });
 
       const { executionMode } = await pay(plan, { signer, rpc });
 

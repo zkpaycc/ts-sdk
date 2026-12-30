@@ -18,11 +18,15 @@
   
   - **Breaking**: `hookExtras` in `@zkpay/sdk/solana/sweep` and `@zkpay/sdk/solana/pay` is a list of addresses. The program passes them to a transfer hook read-only, so there is no `isWritable`, and `SolanaHookExtraAccount` is gone.
   - **Breaking**: `prepareSolanaPayment` has no `payerSigner`, `blockhash` and `lastValidBlockHeight`. A plan names accounts only, `sendSolanaPayment` or your wallet signs it, and the other two had no effect.
+  - **Breaking**: `prepareSolanaPayment` needs an `rpc`, and `planPayment` a `solanaRpc` for a payment on Solana. They try the payment there and take everything else from the chain, so `mintDecimals`, `destinationExists`, `destinationAtaExists`, `rentMinimumEmpty`, `priorDepositBalance` and `simulate` are gone, and a plan has no `fallbackWireSpecs`.
+  - **Breaking**: `prepareSolanaPayment` throws the new `PaymentRefusedError` with the reason when the network would not take the payment. It used to return a plan that could not go through.
   - A payment in SOL is a transfer to the deposit address and a sweep in one transaction, so it takes along SOL that already waits there.
   - **Breaking**: `getSweepTokenInstruction` doesn't open the merchant's token account any more, and takes no `sweeper`, `associatedTokenProgram` and `systemProgram`. Put the new `getCreateAssociatedTokenIdempotentInstruction` from `@zkpay/sdk/solana/sweep` in front of it. `buildSweep` does that for you, also when there is nothing to sweep, so look at the simulation before you send.
   - **Breaking**: `ZkpayInstruction` has no `PayNative`, and `PayToken` is `2`.
   - Fix: `planPayment` followed by `pay` with a `signer` failed for every payment on Solana with "Multiple distinct signers were identified".
-  - Fix: `prepareSolanaPayment` with an `rpc` failed when the payment was too large for one transaction. It plans a transfer to the deposit address now, as it does without an `rpc`.
+  - Fix: `prepareSolanaPayment` with an `rpc` failed when the payment was too large for one transaction. It plans a transfer to the deposit address now.
+  - Fix: a payer whose token account has CPI Guard on gets a transfer to the deposit address. The plan was a payment through the program, which Token-2022 refuses for such an account.
+  - Fix: a transfer to the deposit address carries `computeUnitLimit` and `computeUnitPriceMicroLamports` too. It went out without the priority fee.
   - Fix: with `priorDepositTokenAccount`, `prepareSolanaPayment` reads the balance of that account and takes it along. It looked at the deposit's own token account.
   
   On Sui:

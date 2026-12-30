@@ -81,6 +81,14 @@ export class DestinationRefusedError extends ZkpayError {
   }
 }
 
+/** Nothing was sent, and sending it would not have moved the money. */
+export class PaymentRefusedError extends ZkpayError {
+  override readonly name = 'PaymentRefusedError';
+  constructor(reason: string) {
+    super('PAYMENT_REFUSED', `The network refuses this payment: ${reason}`);
+  }
+}
+
 export class TransportError extends ZkpayError {
   override readonly name = 'TransportError';
   /**

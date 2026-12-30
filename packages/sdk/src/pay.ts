@@ -1,4 +1,5 @@
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
+import type { SolanaRpcLike } from './solana/simulation.js';
 
 export type PaymentExecutionMode = 'direct-settle' | 'plain-transfer';
 
@@ -17,7 +18,8 @@ export interface UnifiedPlanPaymentParams {
   readonly amount: bigint;
   readonly sender?: string;
   readonly evmAtomicSupport?: 'supported' | 'ready' | 'unsupported';
-  readonly solanaRpc?: unknown;
+  /** Every payment on Solana needs it. */
+  readonly solanaRpc?: SolanaRpcLike;
 }
 
 export interface UnifiedPayReceipt {
@@ -79,7 +81,7 @@ interface SolanaPayModule {
     readonly anchor: VerifiedAnchor;
     readonly payer: string;
     readonly amount: bigint;
-    readonly rpc?: unknown;
+    readonly rpc: SolanaRpcLike;
   }) => Promise<{
     readonly executionMode: PaymentExecutionMode;
     readonly deposit: string;
@@ -147,17 +149,12 @@ export async function planPayment(params: UnifiedPlanPaymentParams): Promise<Uni
     };
   }
   if (anchor.family === 'solana') {
-    if (params.sender === undefined) {
-      throw new RangeError('Solana payment planning requires sender');
+    const { sender, solanaRpc } = params;
+    if (sender === undefined || solanaRpc === undefined) {
+      throw new RangeError('Solana payment planning requires sender and solanaRpc');
     }
     const { prepareSolanaPayment } = await loadFamilyModule<SolanaPayModule>('solana');
-    const plan = await prepareSolanaPayment({
-      id,
-      anchor,
-      payer: params.sender,
-      amount,
-      ...(params.solanaRpc === undefined ? {} : { rpc: params.solanaRpc }),
-    });
+    const plan = await prepareSolanaPayment({ id, anchor, payer: sender, amount, rpc: solanaRpc });
     return {
       family: 'solana',
       executionMode: plan.executionMode,

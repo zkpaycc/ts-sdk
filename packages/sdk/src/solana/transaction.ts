@@ -1,8 +1,6 @@
 import {
   appendTransactionMessageInstructions,
-  compileTransaction,
   createTransactionMessage,
-  getBase64EncodedWireTransaction,
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
@@ -49,19 +47,4 @@ export function toTransactionMessage(
   lifetime: SolanaTransactionLifetime,
 ) {
   return composeTransactionMessage(payload as SolanaUnsignedSweepPayload, lifetime);
-}
-
-export function toSimulationRequest(message: ReturnType<typeof composeTransactionMessage>) {
-  return {
-    method: 'simulateTransaction',
-    params: [
-      getBase64EncodedWireTransaction(compileTransaction(message)),
-      {
-        commitment: 'confirmed',
-        encoding: 'base64',
-        sigVerify: false,
-        replaceRecentBlockhash: true,
-      },
-    ],
-  };
 }

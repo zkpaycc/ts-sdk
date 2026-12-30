@@ -9,6 +9,7 @@ const MINT_LENGTH = 82;
 const TOKEN_ACCOUNT_LENGTH = 165;
 const ACCOUNT_TYPE_OFFSET = 165;
 const EXTENSIONS_OFFSET = 166;
+const CPI_GUARD = 11;
 const TRANSFER_HOOK = 14;
 const TRANSFER_HOOK_ACCOUNT = 15;
 
@@ -36,6 +37,9 @@ export function encodeExtension(type: number, body: Uint8Array): Uint8Array<Arra
   out.set(body, 4);
   return out;
 }
+
+/** On a token account whose owner lets no program move the tokens. */
+export const CPI_GUARD_EXTENSION = encodeExtension(CPI_GUARD, Uint8Array.of(1));
 
 /** What a mint with a transfer hook and its token accounts hold behind their fields. */
 export const HOOK_EXTENSIONS = {

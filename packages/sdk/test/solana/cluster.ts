@@ -73,8 +73,11 @@ function metaOf(result: TransactionMetadata | FailedTransactionMetadata): Transa
 /** LiteSVM prints an error like `InstructionError(0, Custom(7))`, and a node answers with JSON. */
 function errorOf(result: unknown): unknown {
   if (!(result instanceof FailedTransactionMetadata)) return null;
+  const printed = result.toString();
+  const [, account] = /err: InsufficientFundsForRent \{ account_index: (\d+)/.exec(printed) ?? [];
+  if (account !== undefined) return { InsufficientFundsForRent: { account_index: Number(account) } };
   const [, name, index, inner, code] =
-    /err: (\w+)(?:\((\d+), (\w+)(?:\((\d+)\))?\))?/.exec(result.toString()) ?? [];
+    /err: (\w+)(?:\((\d+), (\w+)(?:\((\d+)\))?\))?/.exec(printed) ?? [];
   if (index === undefined) return name;
   const reason = code === undefined ? inner : { [inner ?? '']: Number(code) };
   return { InstructionError: [Number(index), reason] };
@@ -191,8 +194,13 @@ export class SolanaCluster {
           message: `Transaction version (${String(this.transactionVersion)}) is not supported by the requesting client.`,
         };
       }
+      const meta = metaOf(result);
       return {
-        meta: { err: errorOf(result), logMessages: this.keepLogs(metaOf(result).logs()) },
+        meta: {
+          err: errorOf(result),
+          logMessages: this.keepLogs(meta.logs()),
+          computeUnitsConsumed: Number(meta.computeUnitsConsumed()),
+        },
       };
     },
   };

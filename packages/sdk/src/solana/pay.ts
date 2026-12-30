@@ -1,9 +1,12 @@
 import {
   LEGACY_TRANSACTION_SIZE_LIMIT,
+  SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
   createNoopSigner,
   getBase64EncodedWireTransaction,
+  getSolanaErrorFromTransactionError,
   getTransactionMessageSize,
+  isSolanaError,
   signTransactionMessageWithSigners,
   type Address,
   type Blockhash,
@@ -12,6 +15,7 @@ import {
 } from '@solana/kit';
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
+import { PaymentRefusedError } from '../errors.js';
 import { decodeSolanaPubkeyRaw } from './address.js';
 import { getPayTokenInstruction } from './generated/instructions/index.js';
 import {
@@ -24,7 +28,12 @@ import {
 import { parseSolanaLogLines } from './logs.js';
 import { deriveSolanaDepositPda } from './pda.js';
 import { toAccountInfo, type RpcAccount } from './reader.js';
-import { computeFreshDestinationMinimum } from './rent.js';
+import {
+  describeFailure,
+  simulate,
+  type SimulationResult,
+  type SolanaRpcLike,
+} from './simulation.js';
 import {
   deriveDepositAccounts,
   deriveTokenAccounts,
@@ -38,9 +47,10 @@ import { decodeSolanaTokenAccount } from './token-account.js';
 import {
   ANY_LIFETIME,
   composeTransactionMessage,
-  toSimulationRequest,
   type SolanaTransactionLifetime,
 } from './transaction.js';
+
+export type { SolanaRpcLike } from './simulation.js';
 
 export type SolanaExecutionMode = 'direct-settle' | 'plain-transfer';
 
@@ -66,16 +76,11 @@ export interface SolanaPaymentPlan {
   readonly mint: string | null;
   readonly tokenProgramId: string | null;
   readonly amount: bigint;
-  readonly computeUnitLimit: number | null;
+  readonly computeUnitLimit: number;
   readonly wireSpecs: readonly SolanaInstructionSpec[];
   readonly instructions: readonly Instruction[];
-  readonly fallbackWireSpecs: readonly SolanaInstructionSpec[];
   readonly wireBytesLength: number;
   readonly createsDestinationAta: boolean;
-}
-
-export interface SolanaRpcLike {
-  request(args: { readonly method: string; readonly params?: readonly unknown[] }): Promise<unknown>;
 }
 
 export interface PrepareSolanaPaymentParams {
@@ -83,23 +88,13 @@ export interface PrepareSolanaPaymentParams {
   readonly anchor: VerifiedAnchor;
   readonly payer: string;
   readonly amount: bigint;
-  readonly rpc?: SolanaRpcLike;
+  readonly rpc: SolanaRpcLike;
   readonly payerTokenAccount?: string;
-  readonly mintDecimals?: number;
   /** What the transfer hook of a Token-2022 mint needs: its program, its account list and what is in it. */
   readonly hookExtras?: readonly string[];
   readonly computeUnitLimit?: number;
   readonly computeUnitPriceMicroLamports?: bigint;
-  readonly priorDepositBalance?: bigint;
   readonly priorDepositTokenAccount?: string;
-  /**
-   * Without an `rpc`, set this and `rentMinimumEmpty` for a payment in SOL. Otherwise the plan counts
-   * on the merchant's wallet being there, and a tiny payment to a new one stays in the deposit.
-   */
-  readonly destinationExists?: boolean;
-  readonly destinationAtaExists?: boolean;
-  readonly rentMinimumEmpty?: bigint;
-  readonly simulate?: boolean;
 }
 
 export interface DecodedSolanaReceiptCredit {
@@ -124,18 +119,19 @@ export interface DecodedSolanaPaymentReceipt {
   readonly settlements: readonly DecodedSolanaReceiptSettlement[];
 }
 
-const DEFAULT_NATIVE_CU = 40_000;
-const DEFAULT_TOKEN_CU = 120_000;
-const DEFAULT_HOOK_CU = 350_000;
-const MAX_SIMULATION_CU = 1_400_000;
+const MAX_COMPUTE_UNITS = 1_400_000;
 const CU_HEADROOM_NUMERATOR = 120;
 const CU_HEADROOM_DENOMINATOR = 100;
-const DEFAULT_MINT_DECIMALS = 6;
 const MINT_DECIMALS_OFFSET = 44;
+/** The error of Token-2022 when a program moves tokens out of an account whose owner has CPI Guard on. */
+const CPI_GUARD_BLOCKS_TRANSFER = 42;
 
 interface PaymentToken extends TokenAccounts {
+  readonly decimals: number;
   readonly payerAccount: Address;
   readonly flushedAccount: Address;
+  readonly flushedAmount: bigint;
+  readonly destinationAtaExists: boolean;
 }
 
 interface Payment {
@@ -144,14 +140,6 @@ interface Payment {
   readonly amount: bigint;
   /** `null` for SOL. */
   readonly token: PaymentToken | null;
-}
-
-interface ChainFacts {
-  readonly destinationExists: boolean | undefined;
-  readonly destinationAtaExists: boolean | undefined;
-  readonly priorDepositBalance: bigint;
-  readonly mintDecimals: number | undefined;
-  readonly rentMinimumEmpty: bigint | undefined;
 }
 
 function toWireSpec({ programAddress, accounts = [], data }: Instruction): SolanaInstructionSpec {
@@ -167,81 +155,51 @@ function withoutSigners(instruction: Instruction): Instruction {
   };
 }
 
-function describePayment(params: PrepareSolanaPaymentParams): Payment {
-  const { id, anchor, amount } = params;
-  const accounts = deriveDepositAccounts(id, anchor);
-  const payment = { accounts, payer: address(params.payer), amount };
-  const { asset } = id.terms;
-  if (asset === undefined) return { ...payment, token: null };
-
-  const token = deriveTokenAccounts(accounts, asset, params.hookExtras);
-  return {
-    ...payment,
-    token: {
-      ...token,
-      payerAccount: address(params.payerTokenAccount ?? token.ataOf(payment.payer)),
-      flushedAccount: address(params.priorDepositTokenAccount ?? token.depositAta),
-    },
-  };
-}
-
-async function readChainFacts(
+async function readToken(
   params: PrepareSolanaPaymentParams,
-  { accounts, token }: Payment,
-): Promise<ChainFacts> {
-  const { rpc, destinationExists, destinationAtaExists, priorDepositBalance } = params;
-  const { mintDecimals, rentMinimumEmpty } = params;
-  if (rpc === undefined) {
-    return {
-      destinationExists,
-      destinationAtaExists,
-      priorDepositBalance: priorDepositBalance ?? 0n,
-      mintDecimals,
-      rentMinimumEmpty,
-    };
-  }
-  const addresses = [
-    accounts.destination,
-    accounts.deposit,
-    ...(token === null ? [] : [token.mint, token.destinationAta, token.flushedAccount]),
-  ];
-  const [{ value }, rent] = await Promise.all([
-    rpc.request({
-      method: 'getMultipleAccounts',
-      params: [addresses, { encoding: 'base64', commitment: 'confirmed' }],
-    }) as Promise<{ readonly value: readonly (RpcAccount | null)[] }>,
-    token === null && rentMinimumEmpty === undefined
-      ? (rpc.request({
-          method: 'getMinimumBalanceForRentExemption',
-          params: [0],
-        }) as Promise<number>)
-      : undefined,
-  ]);
-  const [destination, deposit, mint, destinationAta, flushedAccount] = value.map(
-    (account) => account && toAccountInfo(account),
-  );
-  const held =
-    token === null
-      ? deposit?.lamports
-      : flushedAccount && decodeSolanaTokenAccount(flushedAccount)?.amount;
+  accounts: DepositAccounts,
+  asset: Uint8Array,
+): Promise<PaymentToken> {
+  const token = deriveTokenAccounts(accounts, asset, params.hookExtras);
+  const flushedAccount = address(params.priorDepositTokenAccount ?? token.depositAta);
+  const { value } = (await params.rpc.request({
+    method: 'getMultipleAccounts',
+    params: [
+      [token.mint, token.destinationAta, flushedAccount],
+      { encoding: 'base64', commitment: 'confirmed' },
+    ],
+  })) as { readonly value: readonly (RpcAccount | null)[] };
+  const [mint, destinationAta, flushed] = value.map((account) => account && toAccountInfo(account));
+  const decimals = mint?.data[MINT_DECIMALS_OFFSET];
+  if (decimals === undefined) throw new RangeError(`${token.mint} is not a token on this network`);
   return {
-    destinationExists: destinationExists ?? Boolean(destination),
-    destinationAtaExists: destinationAtaExists ?? Boolean(destinationAta),
-    priorDepositBalance: priorDepositBalance ?? held ?? 0n,
-    mintDecimals: mintDecimals ?? mint?.data[MINT_DECIMALS_OFFSET],
-    rentMinimumEmpty: rent === undefined ? rentMinimumEmpty : BigInt(rent),
+    ...token,
+    decimals,
+    payerAccount: address(params.payerTokenAccount ?? token.ataOf(address(params.payer))),
+    flushedAccount,
+    flushedAmount: (flushed && decodeSolanaTokenAccount(flushed)?.amount) ?? 0n,
+    destinationAtaExists: Boolean(destinationAta),
   };
 }
 
-function transferToDeposit(
-  { accounts, payer, amount, token }: Payment,
-  { mintDecimals = DEFAULT_MINT_DECIMALS }: ChainFacts,
-): Instruction[] {
+async function describePayment(params: PrepareSolanaPaymentParams): Promise<Payment> {
+  const { id, anchor, amount } = params;
+  const { asset } = id.terms;
+  const accounts = deriveDepositAccounts(id, anchor);
+  return {
+    accounts,
+    payer: address(params.payer),
+    amount,
+    token: asset === undefined ? null : await readToken(params, accounts, asset),
+  };
+}
+
+function transferToDeposit({ accounts, payer, amount, token }: Payment): Instruction[] {
   const { deposit } = accounts;
   if (token === null) {
     return [getTransferSolInstruction({ source: payer, destination: deposit, lamports: amount })];
   }
-  const { mint, tokenProgram, depositAta, payerAccount, hookExtras } = token;
+  const { mint, decimals, tokenProgram, depositAta, payerAccount, hookExtras } = token;
   return [
     getCreateAssociatedTokenIdempotentInstruction({
       payer,
@@ -256,21 +214,11 @@ function transferToDeposit(
       destination: depositAta,
       authority: payer,
       amount,
-      decimals: mintDecimals,
+      decimals,
       tokenProgram,
       hookExtras,
     }),
   ];
-}
-
-/** Below these amounts the program pays nothing out. */
-function canSettle({ amount, token }: Payment, facts: ChainFacts): boolean {
-  if (token !== null) return amount > 1n;
-  const { destinationExists, rentMinimumEmpty, priorDepositBalance } = facts;
-  const swept = amount + priorDepositBalance;
-  return destinationExists === false && rentMinimumEmpty !== undefined
-    ? swept >= computeFreshDestinationMinimum(rentMinimumEmpty)
-    : swept > 1n;
 }
 
 function payToken(
@@ -294,15 +242,27 @@ function payToken(
   return withoutSigners(instruction);
 }
 
-function settle(payment: Payment, facts: ChainFacts): Instruction[] {
+function settle(payment: Payment): Instruction[] {
   const { accounts, payer, token } = payment;
-  if (token === null) return [...transferToDeposit(payment, facts), sweepNative(accounts)];
+  if (token === null) return [...transferToDeposit(payment), sweepNative(accounts)];
 
   const flush = sweepToken(accounts, token, token.flushedAccount);
   return [
     openDestinationAta(accounts, token, payer),
-    ...(facts.priorDepositBalance > 1n ? [flush] : []),
+    ...(token.flushedAmount > 0n ? [flush] : []),
     payToken(payment, token),
+  ];
+}
+
+function withComputeBudget(
+  units: number,
+  price: bigint | undefined,
+  instructions: readonly Instruction[],
+): Instruction[] {
+  return [
+    getSetComputeUnitLimitInstruction(units),
+    ...(price === undefined ? [] : [getSetComputeUnitPriceInstruction(price)]),
+    ...instructions,
   ];
 }
 
@@ -313,95 +273,109 @@ function measureWireBytes(payer: Address, instructions: readonly Instruction[]):
   );
 }
 
-async function simulateUnits(
-  { rpc }: PrepareSolanaPaymentParams,
-  payer: Address,
-  instructions: readonly Instruction[],
-): Promise<number | null> {
-  if (rpc === undefined) return null;
-  const message = composeTransactionMessage(
-    {
-      feePayer: createNoopSigner(payer),
-      instructions: [getSetComputeUnitLimitInstruction(MAX_SIMULATION_CU), ...instructions],
-    },
-    ANY_LIFETIME,
+/** At a price of nothing, because a payer may not have the priority fee for the highest limit. */
+function tryOut(
+  {
+    rpc,
+    computeUnitLimit = MAX_COMPUTE_UNITS,
+    computeUnitPriceMicroLamports,
+  }: PrepareSolanaPaymentParams,
+  { payer }: Payment,
+  payout: readonly Instruction[],
+): Promise<SimulationResult> {
+  const price = computeUnitPriceMicroLamports === undefined ? undefined : 0n;
+  const instructions = withComputeBudget(computeUnitLimit, price, payout);
+  const feePayer = createNoopSigner(payer);
+  return simulate(composeTransactionMessage({ feePayer, instructions }, ANY_LIFETIME), rpc);
+}
+
+function isStoppedByCpiGuard({ err }: SimulationResult): boolean {
+  if (err === null) return false;
+  const error = getSolanaErrorFromTransactionError(err);
+  return (
+    isSolanaError(error, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) &&
+    error.context.code === CPI_GUARD_BLOCKS_TRANSFER
   );
-  const { value } = (await rpc.request(toSimulationRequest(message))) as {
-    readonly value?: { readonly err?: unknown; readonly unitsConsumed?: number };
-  };
-  if (value?.err != null || typeof value?.unitsConsumed !== 'number') return null;
-  return Math.ceil((value.unitsConsumed * CU_HEADROOM_NUMERATOR) / CU_HEADROOM_DENOMINATOR);
 }
 
-function defaultUnits({ token }: Payment): number {
-  if (token === null) return DEFAULT_NATIVE_CU;
-  return token.hookExtras.length > 0 ? DEFAULT_HOOK_CU : DEFAULT_TOKEN_CU;
+function requireSuccess(trial: SimulationResult): void {
+  if (trial.err !== null) throw new PaymentRefusedError(describeFailure(trial));
 }
 
-async function chooseUnitLimit(
+/** The sweep of a payment in SOL succeeds too when the program leaves the money in the deposit. */
+function paysOut({ accounts }: Payment, { logs }: SimulationResult): boolean {
+  return parseSolanaLogLines(logs ?? [], accounts.program).some(({ kind }) => kind === 'swept');
+}
+
+function limitWithHeadroom({ unitsConsumed }: SimulationResult): number {
+  if (unitsConsumed === undefined) return MAX_COMPUTE_UNITS;
+  return Math.ceil((unitsConsumed * CU_HEADROOM_NUMERATOR) / CU_HEADROOM_DENOMINATOR);
+}
+
+function toPlan(
   params: PrepareSolanaPaymentParams,
-  payment: Payment,
-  settlement: readonly Instruction[],
-): Promise<number> {
-  if (params.computeUnitLimit !== undefined) return params.computeUnitLimit;
-  const simulated =
-    params.simulate === false ? null : await simulateUnits(params, payment.payer, settlement);
-  return simulated ?? defaultUnits(payment);
-}
-
-export async function prepareSolanaPayment(
-  params: PrepareSolanaPaymentParams,
-): Promise<SolanaPaymentPlan> {
-  if (params.amount <= 0n) throw new RangeError('Payment amount must be positive');
-  const payment = describePayment(params);
-  const facts = await readChainFacts(params, payment);
-  const { accounts, payer, amount, token } = payment;
-
-  const transfer = transferToDeposit(payment, facts);
-  const common = {
+  { accounts, payer, amount, token }: Payment,
+  kind: SolanaPaymentKind,
+  payout: readonly Instruction[],
+  trial: SimulationResult,
+): SolanaPaymentPlan {
+  const { computeUnitLimit = limitWithHeadroom(trial), computeUnitPriceMicroLamports } = params;
+  const instructions = withComputeBudget(computeUnitLimit, computeUnitPriceMicroLamports, payout);
+  return {
+    executionMode: kind === 'plain-transfer' ? 'plain-transfer' : 'direct-settle',
+    kind,
     programAddress: accounts.program,
     deposit: accounts.deposit,
     destination: accounts.destination,
     mint: token?.mint ?? null,
     tokenProgramId: token?.tokenProgram ?? null,
     amount,
-    fallbackWireSpecs: transfer.map(toWireSpec),
-  };
-  const planTransfer = (): SolanaPaymentPlan => ({
-    ...common,
-    executionMode: 'plain-transfer',
-    kind: 'plain-transfer',
-    computeUnitLimit: null,
-    wireSpecs: common.fallbackWireSpecs,
-    instructions: transfer,
-    wireBytesLength: measureWireBytes(payer, transfer),
-    createsDestinationAta: false,
-  });
-  if (!canSettle(payment, facts)) return planTransfer();
-
-  const settlement = settle(payment, facts);
-  const { computeUnitPriceMicroLamports: price } = params;
-  const withUnitLimit = (units: number): Instruction[] => [
-    getSetComputeUnitLimitInstruction(units),
-    ...(price === undefined ? [] : [getSetComputeUnitPriceInstruction(price)]),
-    ...settlement,
-  ];
-  const wireBytesLength = measureWireBytes(payer, withUnitLimit(MAX_SIMULATION_CU));
-  if (wireBytesLength > LEGACY_TRANSACTION_SIZE_LIMIT) return planTransfer();
-
-  const computeUnitLimit = await chooseUnitLimit(params, payment, settlement);
-  const instructions = withUnitLimit(computeUnitLimit);
-
-  return {
-    ...common,
-    executionMode: 'direct-settle',
-    kind: token === null ? 'pay-native' : 'pay-token',
     computeUnitLimit,
     wireSpecs: instructions.map(toWireSpec),
     instructions,
-    wireBytesLength,
-    createsDestinationAta: token !== null && facts.destinationAtaExists === false,
+    wireBytesLength: measureWireBytes(payer, instructions),
+    createsDestinationAta: kind === 'pay-token' && token?.destinationAtaExists === false,
   };
+}
+
+/** `null` when the money has to wait in the deposit for a sweep. */
+async function planSettlement(
+  params: PrepareSolanaPaymentParams,
+  payment: Payment,
+): Promise<SolanaPaymentPlan | null> {
+  const { amount, payer, token } = payment;
+  const isTooSmallToSplit = token !== null && amount <= 1n;
+  if (isTooSmallToSplit) return null;
+
+  const instructions = settle(payment);
+  const { computeUnitPriceMicroLamports } = params;
+  const whole = withComputeBudget(MAX_COMPUTE_UNITS, computeUnitPriceMicroLamports, instructions);
+  if (measureWireBytes(payer, whole) > LEGACY_TRANSACTION_SIZE_LIMIT) return null;
+
+  const trial = await tryOut(params, payment, instructions);
+  if (isStoppedByCpiGuard(trial)) return null;
+  requireSuccess(trial);
+  if (!paysOut(payment, trial)) return null;
+  return toPlan(params, payment, token === null ? 'pay-native' : 'pay-token', instructions, trial);
+}
+
+async function planTransfer(
+  params: PrepareSolanaPaymentParams,
+  payment: Payment,
+): Promise<SolanaPaymentPlan> {
+  const instructions = transferToDeposit(payment);
+  const trial = await tryOut(params, payment, instructions);
+  requireSuccess(trial);
+  return toPlan(params, payment, 'plain-transfer', instructions, trial);
+}
+
+/** Tries the payment on a node, and throws a `PaymentRefusedError` when the network would not take it. */
+export async function prepareSolanaPayment(
+  params: PrepareSolanaPaymentParams,
+): Promise<SolanaPaymentPlan> {
+  if (params.amount <= 0n) throw new RangeError('Payment amount must be positive');
+  const payment = await describePayment(params);
+  return (await planSettlement(params, payment)) ?? planTransfer(params, payment);
 }
 
 async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactionLifetime> {
