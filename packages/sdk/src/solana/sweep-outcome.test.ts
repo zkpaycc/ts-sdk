@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import {
-  address,
   generateKeyPairSigner,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
@@ -12,6 +10,9 @@ import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SolanaCluster } from '../../test/solana/cluster.js';
 import {
+  HOOK_EXTENSIONS,
+  HOOK_PROGRAM,
+  encodeExtension,
   readTokenAmount,
   writeAccount,
   writeClassicMint,
@@ -22,20 +23,16 @@ import {
 import {
   MERCHANT,
   SOL,
+  TOKEN_PROGRAMS,
   USDC_MINT,
   makeSolanaPayment,
+  tokenAccountOf,
   tokenAsset,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
-import { formatSolanaAddress, parseSolanaAddress } from './address.js';
+import { formatSolanaAddress } from './address.js';
 import type { SolanaTokenProgramKind } from './asset-term.js';
-import { deriveSolanaAta, findProgramAddressSync } from './pda.js';
-import {
-  BPF_LOADER_UPGRADEABLE_ID,
-  SYSTEM_PROGRAM_ID,
-  TOKEN_2022_PROGRAM_ID,
-  TOKEN_PROGRAM_ID,
-} from './programs.js';
+import { BPF_LOADER_UPGRADEABLE_ID, SYSTEM_PROGRAM_ID } from './programs.js';
 import {
   SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
   createSolanaRpcReader,
@@ -55,7 +52,6 @@ const MINT = USDC_MINT;
 const { treasury: TREASURY } = schemeConstants();
 const STRANGER = formatSolanaAddress(new Uint8Array(32).fill(0x56));
 const TOKEN_ACCOUNT = formatSolanaAddress(new Uint8Array(32).fill(0x57));
-const TOKEN_PROGRAMS = { token: TOKEN_PROGRAM_ID, 'token-2022': TOKEN_2022_PROGRAM_ID };
 const AMOUNT = 1_000_000n;
 
 describe('a sweep on a cluster', () => {
@@ -75,15 +71,6 @@ describe('a sweep on a cluster', () => {
     cluster.close();
   });
 
-  function ataOf(owner: string, tokenProgram: string): string {
-    const [ownerBytes, program, mint] = [owner, tokenProgram, MINT].map(parseSolanaAddress) as [
-      Uint8Array,
-      Uint8Array,
-      Uint8Array,
-    ];
-    return deriveSolanaAta(ownerBytes, program, mint).address;
-  }
-
   function useToken(
     kind: SolanaTokenProgramKind,
     mintTlv?: Uint8Array<ArrayBuffer>,
@@ -91,19 +78,18 @@ describe('a sweep on a cluster', () => {
   ) {
     if (kind === 'token') writeClassicMint(cluster.svm, MINT);
     else writeToken2022Mint(cluster.svm, MINT, mintTlv);
-    const tokenProgram = TOKEN_PROGRAMS[kind];
     const write = (account: string, fields: Pick<TokenAccountFields, 'owner' | 'amount' | 'frozen'>) => {
       writeTokenAccount(cluster.svm, account, {
         mint: MINT,
-        tokenProgram,
+        tokenProgram: TOKEN_PROGRAMS[kind],
         ...fields,
         ...(accountTlv === undefined ? {} : { tlv: accountTlv }),
       });
     };
     const accounts = {
-      deposit: ataOf(payment.deposit.address, tokenProgram),
-      merchant: ataOf(MERCHANT, tokenProgram),
-      treasury: ataOf(TREASURY, tokenProgram),
+      deposit: tokenAccountOf(payment.deposit.address, MINT, kind),
+      merchant: tokenAccountOf(MERCHANT, MINT, kind),
+      treasury: tokenAccountOf(TREASURY, MINT, kind),
     };
     write(accounts.treasury, { owner: TREASURY, amount: 0n });
     return {
@@ -276,7 +262,9 @@ describe('a sweep on a cluster', () => {
 
       await expect(simulateSweep(unsigned, reader)).resolves.toEqual({
         ok: false,
-        error: expect.stringMatching(/Custom program error: #7 .*custom program error: 0x7/) as string,
+        error: expect.stringMatching(
+          /Custom program error: #2053832710 .*custom program error: 0x7a6b0006/,
+        ) as string,
       });
       await expect(send(unsigned)).rejects.toMatchObject({ code: 'RPC', rpcCode: -32_002 });
     });
@@ -325,17 +313,6 @@ describe('a sweep on a cluster', () => {
   describe('of a Token-2022 mint with extensions', () => {
     const TRANSFER_FEE_CONFIG = 1;
     const TRANSFER_FEE_AMOUNT = 2;
-    const TRANSFER_HOOK = 14;
-    const TRANSFER_HOOK_ACCOUNT = 15;
-
-    function tlv(type: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
-      const out = new Uint8Array(4 + body.length);
-      const view = new DataView(out.buffer);
-      view.setUint16(0, type, true);
-      view.setUint16(2, body.length, true);
-      out.set(body, 4);
-      return out;
-    }
 
     it('records what the token program was asked to move, before its own fee', async () => {
       const onePercent = new Uint8Array(108);
@@ -346,8 +323,8 @@ describe('a sweep on a cluster', () => {
       }
       const { asset, accounts, amountIn, fundDeposit } = useToken(
         'token-2022',
-        tlv(TRANSFER_FEE_CONFIG, onePercent),
-        tlv(TRANSFER_FEE_AMOUNT, new Uint8Array(8)),
+        encodeExtension(TRANSFER_FEE_CONFIG, onePercent),
+        encodeExtension(TRANSFER_FEE_AMOUNT, new Uint8Array(8)),
       );
       fundDeposit();
 
@@ -359,80 +336,20 @@ describe('a sweep on a cluster', () => {
     });
 
     it('gives the transfer hook its accounts for both transfers', async () => {
-      const hook = formatSolanaAddress(new Uint8Array(32).fill(0x48));
-      const hookBytes = parseSolanaAddress(hook);
-      cluster.svm.addProgram(
-        address(hook),
-        readFileSync(new URL('../../test/solana/fixtures/zkpay_test_hook.so', import.meta.url)),
-      );
-      const hookConfig = new Uint8Array(64);
-      hookConfig.set(hookBytes, 32);
-      const { asset, accounts, amountIn, fundDeposit } = useToken(
-        'token-2022',
-        tlv(TRANSFER_HOOK, hookConfig),
-        tlv(TRANSFER_HOOK_ACCOUNT, new Uint8Array(1)),
-      );
+      const { mint, account } = HOOK_EXTENSIONS;
+      const { asset, accounts, amountIn, fundDeposit } = useToken('token-2022', mint, account);
       fundDeposit();
-      const hookAccountOf = (...seeds: readonly (string | Uint8Array)[]): string =>
-        formatSolanaAddress(
-          findProgramAddressSync(
-            seeds.map((seed) => (typeof seed === 'string' ? new TextEncoder().encode(seed) : seed)),
-            hookBytes,
-          )[0],
-        );
-      const accountList = hookAccountOf('extra-account-metas', parseSolanaAddress(MINT));
-      const counters = [accounts.merchant, accounts.treasury].map((account) =>
-        hookAccountOf('hook-dest', parseSolanaAddress(account)),
-      );
-      writeAccount(cluster.svm, accountList, hook, encodeHookAccountList('hook-dest'));
-      for (const counter of counters) writeAccount(cluster.svm, counter, hook, new Uint8Array(9));
+      const withoutHook = await simulateSweep(build({ asset, amount: AMOUNT }), reader);
 
-      const outcome = await simulateAndSend(
-        build({
-          asset,
-          amount: AMOUNT,
-          hookExtras: [
-            { address: hook, isWritable: false },
-            { address: accountList, isWritable: false },
-            ...counters.map((counter) => ({ address: counter, isWritable: true })),
-          ],
-        }),
+      const { swept } = await simulateAndSend(
+        build({ asset, amount: AMOUNT, hookExtras: [HOOK_PROGRAM] }),
       );
 
-      expect(outcome.swept).toMatchObject([{ merchant: 995_000n, fee: 5_000n }]);
+      expect(withoutHook.ok).toBe(false);
+      expect(swept).toMatchObject([{ merchant: 995_000n, fee: 5_000n }]);
       expect(amountIn(accounts.merchant)).toBe(995_000n);
-      expect(counters.map((counter) => readHookCounter(counter))).toEqual([
-        { calls: 1, amount: 995_000n },
-        { calls: 1, amount: 5_000n },
-      ]);
+      expect(amountIn(accounts.treasury)).toBe(5_000n);
     });
-
-    function encodeHookAccountList(seed: string): Uint8Array {
-      const EXECUTE = [0x69, 0x25, 0x65, 0xc5, 0x4b, 0xfb, 0x66, 0x1a];
-      const PDA_OF_THE_HOOK = 1;
-      const LITERAL_SEED = 1;
-      const ACCOUNT_SEED = 3;
-      const RECEIVING_ACCOUNT = 2;
-      const data = new Uint8Array(51);
-      const view = new DataView(data.buffer);
-      data.set(EXECUTE);
-      view.setUint32(8, 39, true);
-      view.setUint32(12, 1, true);
-      data.set([PDA_OF_THE_HOOK, LITERAL_SEED, seed.length, ...new TextEncoder().encode(seed)], 16);
-      data.set([ACCOUNT_SEED, RECEIVING_ACCOUNT], 19 + seed.length);
-      data[50] = 1;
-      return data;
-    }
-
-    function readHookCounter(counter: string) {
-      const account = cluster.svm.getAccount(address(counter));
-      if (!account.exists) return undefined;
-      const { data } = account;
-      return {
-        calls: data[0],
-        amount: new DataView(data.buffer, data.byteOffset).getBigUint64(1, true),
-      };
-    }
   });
 });
 

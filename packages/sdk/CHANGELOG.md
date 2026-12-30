@@ -1,5 +1,42 @@
 # @zkpay/sdk
 
+## 2.9.0
+
+### Minor Changes
+
+- The packages use the new zkpay contracts on the testnets:
+  
+  | Network | Contract |
+  | --- | --- |
+  | Sepolia, Base Sepolia, BNB testnet | `0xcE00271F04389E6A20b228Fb740EE9d5c7f45EB0` |
+  | Solana devnet | `5aWmXKYqdefpqHNAjMrg4pSJVrMP85ikTDQvE4xE4PNq` |
+  | Sui testnet | `0x4f25506780b22ca4b606a11bd32e787de3f49a99403f71af7f6c86e6400c0f51` |
+  
+  - This version refuses payments that were made for the earlier test contracts. `zkpay-recover@2.8.0` still sweeps them.
+  - Older versions still use the earlier contracts, so on these networks their `createPayment` fails with `unsupported_anchor`, or with a `DestinationMismatchError` if you set an `apiKey`. Update if you use one of them.
+- The new Solana program has fewer instructions, and that changes the Solana helpers:
+  
+  - **Breaking**: `hookExtras` in `@zkpay/sdk/solana/sweep` and `@zkpay/sdk/solana/pay` is a list of addresses. The program passes them to a transfer hook read-only, so there is no `isWritable`, and `SolanaHookExtraAccount` is gone.
+  - **Breaking**: `prepareSolanaPayment` has no `payerSigner`, `blockhash` and `lastValidBlockHeight`. A plan names accounts only, `sendSolanaPayment` or your wallet signs it, and the other two had no effect.
+  - A payment in SOL is a transfer to the deposit address and a sweep in one transaction, so it takes along SOL that already waits there.
+  - **Breaking**: `getSweepTokenInstruction` doesn't open the merchant's token account any more, and takes no `sweeper`, `associatedTokenProgram` and `systemProgram`. Put the new `getCreateAssociatedTokenIdempotentInstruction` from `@zkpay/sdk/solana/sweep` in front of it. `buildSweep` does that for you, also when there is nothing to sweep, so look at the simulation before you send.
+  - **Breaking**: `ZkpayInstruction` has no `PayNative`, and `PayToken` is `2`.
+  - Fix: `planPayment` followed by `pay` with a `signer` failed for every payment on Solana with "Multiple distinct signers were identified".
+  - Fix: `prepareSolanaPayment` with an `rpc` failed when the payment was too large for one transaction. It plans a transfer to the deposit address now, as it does without an `rpc`.
+  - Fix: with `priorDepositTokenAccount`, `prepareSolanaPayment` reads the balance of that account and takes it along. It looked at the deposit's own token account.
+  
+  On Sui:
+  
+  - **Breaking**: `suiFundingMode` in `planPayment`, `fundingMode` in `buildSuiPaymentTransaction` and the type `SuiFundingMode` are gone. A payment takes coins and the address balance of the sender alike.
+- **Breaking**: `API_ERROR_CODES` has no `webhookUrlRequiresEndpoint`, because the API doesn't send that error any more.
+
+### Patch Changes
+
+- 38b622c: Export `SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION` (`1`) from `@zkpay/sdk/solana`, pass it from `zkpay-recover` on Solana `getTransaction` reads, and retry when `getTransaction` returns `meta: null`.
+- Updated dependencies
+  - @zkpay/core@2.9.0
+  - @zkpay/registry@2.9.0
+
 ## 2.8.0
 
 ### Minor Changes

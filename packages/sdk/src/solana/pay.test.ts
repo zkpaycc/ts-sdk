@@ -1,275 +1,348 @@
-import {
-  address,
-  compileTransaction,
-  generateKeyPairSigner,
-  getBase64EncodedWireTransaction,
-  signTransactionMessageWithSigners,
-} from '@solana/kit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AccountRole, address, generateKeyPairSigner, type KeyPairSigner } from '@solana/kit';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
+  HOOK_EXTENSIONS,
+  HOOK_PROGRAM,
+  readTokenAmount,
   writeClassicMint,
+  writeToken2022Mint,
   writeTokenAccount,
 } from '../../test/solana/litesvm-accounts.js';
-import { MERCHANT, PYUSD_MINT, USDC_MINT, makeSolanaPayment, tokenAsset } from '../../test/solana/payment.js';
-import { decodeSolanaPubkeyRaw, formatSolanaAddress } from './address.js';
-import { decodeSolanaPaymentReceipt, prepareSolanaPayment, type SolanaRpcLike } from './pay.js';
-import { deriveSolanaAta } from './pda.js';
-import { TOKEN_PROGRAM_ID } from './programs.js';
-import { createSolanaRpcReader } from './reader.js';
-import { SOLANA_1_SCHEME } from './schemes/solana-1.gen.js';
-import { toTransactionMessage } from './transaction.js';
+import {
+  MERCHANT,
+  PYUSD_MINT,
+  TOKEN_PROGRAMS,
+  USDC_MINT,
+  hookAccounts,
+  makeSolanaPayment,
+  tokenAccountOf,
+  type SolanaPayment,
+} from '../../test/solana/payment.js';
+import { formatSolanaAddress } from './address.js';
+import { encodeSolanaAssetTerm, type SolanaTokenProgramKind } from './asset-term.js';
+import { COMPUTE_BUDGET_PROGRAM } from './instructions.js';
+import {
+  decodeSolanaPaymentReceipt,
+  prepareSolanaPayment,
+  sendSolanaPayment,
+  type PrepareSolanaPaymentParams,
+  type SolanaPaymentPlan,
+} from './pay.js';
+import { ASSOCIATED_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID } from './programs.js';
+import { createSolanaRpcReader, type FetchSolanaReader } from './reader.js';
+import { schemeConstants } from './scheme.js';
 
-const TREASURY = SOLANA_1_SCHEME.treasury;
+const { treasury: TREASURY } = schemeConstants();
+const USDC = encodeSolanaAssetTerm('token', USDC_MINT);
+const PYUSD = encodeSolanaAssetTerm('token-2022', PYUSD_MINT);
+const NEW_WALLET = formatSolanaAddress(new Uint8Array(32).fill(0x58));
+const OTHER_TOKEN_ACCOUNT = formatSolanaAddress(new Uint8Array(32).fill(0x59));
 
-function makeRpc(cluster: SolanaCluster): SolanaRpcLike {
-  return {
-    request: async ({ method, params = [] }) => {
-      if (method === 'getMultipleAccounts') {
-        const [keys] = params as [readonly string[]];
-        const value = keys.map((key) => {
-          const info = cluster.svm.getAccount(address(key));
-          if (!info.exists) return null;
-          return {
-            lamports: Number(info.lamports),
-            owner: info.programAddress,
-            data: [Buffer.from(info.data).toString('base64'), 'base64'] as const,
-          };
-        });
-        return { value };
-      }
-      if (method === 'getMinimumBalanceForRentExemption') {
-        const [len] = params as [number];
-        return Number(cluster.svm.minimumBalanceForRentExemption(BigInt(len)));
-      }
-      const res = await fetch(cluster.url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      });
-      const body = (await res.json()) as { result?: unknown; error?: { message: string } };
-      if (body.error !== undefined) throw new Error(body.error.message);
-      return body.result;
-    },
-  };
-}
-
-describe('Solana atomic pay on LiteSVM', () => {
+describe('a Solana payment', () => {
   let cluster: SolanaCluster;
-  let rpc: SolanaRpcLike;
+  let rpc: FetchSolanaReader;
+  let payer: KeyPairSigner;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     cluster = await SolanaCluster.start();
-    rpc = makeRpc(cluster);
+    rpc = createSolanaRpcReader(cluster.url);
+    payer = await generateKeyPairSigner();
+    cluster.give(payer.address, 50_000_000n);
   });
-  afterAll(() => {
+  afterEach(() => {
     cluster.close();
   });
 
-  it('settles native SOL via pay_native and decodes receipt without double counting', async () => {
-    const payment = await makeSolanaPayment(createSolanaRpcReader(cluster.url));
-    const payer = await generateKeyPairSigner();
-    cluster.give(payer.address, 50_000_000n);
-    const rentMin = cluster.svm.minimumBalanceForRentExemption(0n);
-    cluster.give(MERCHANT, rentMin);
-    cluster.give(TREASURY, rentMin);
+  function prepare(
+    { id, anchor }: SolanaPayment,
+    amount: bigint,
+    options: Partial<PrepareSolanaPaymentParams> = { rpc },
+  ): Promise<SolanaPaymentPlan> {
+    return prepareSolanaPayment({ id, anchor, payer: payer.address, amount, ...options });
+  }
 
-    const amount = 2_000_000n;
-    const plan = await prepareSolanaPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      payer: payer.address,
-      payerSigner: payer,
-      amount,
-      rpc,
+  const send = (plan: SolanaPaymentPlan) => sendSolanaPayment({ plan, signer: payer, rpc });
+
+  const programsOf = ({ instructions }: SolanaPaymentPlan) =>
+    instructions.map(({ programAddress }) => programAddress);
+
+  function tokenAccounts(mint: string, kind: SolanaTokenProgramKind, tlv?: Uint8Array) {
+    const accountOf = (owner: string): string => tokenAccountOf(owner, mint, kind);
+    return {
+      give: (owner: string, amount: bigint, account = accountOf(owner)): void => {
+        const fields = { mint, owner, amount, tokenProgram: TOKEN_PROGRAMS[kind] };
+        writeTokenAccount(cluster.svm, account, { ...fields, ...(tlv === undefined ? {} : { tlv }) });
+      },
+      balanceOf: (owner: string): bigint => readTokenAmount(cluster.svm, accountOf(owner)),
+    };
+  }
+
+  describe('in SOL', () => {
+    let payment: SolanaPayment;
+    let rent: bigint;
+
+    beforeEach(async () => {
+      payment = await makeSolanaPayment(rpc);
+      rent = cluster.svm.minimumBalanceForRentExemption(0n);
+      cluster.give(MERCHANT, rent);
+      cluster.give(TREASURY, rent);
     });
-    expect(plan.executionMode).toBe('direct-settle');
-    expect(plan.kind).toBe('pay-native');
-    expect(plan.wireBytesLength).not.toBeNull();
-    expect(plan.wireBytesLength ?? 9999).toBeLessThanOrEqual(1232);
 
-    const msg = toTransactionMessage(
-      {
-        family: 'solana',
-        payload: {
-          programAddress: address(PROGRAM_ID),
-          feePayer: payer,
-          digest: new Uint8Array(32),
-          instructions: plan.instructions,
-        },
-        summary: { deposit: payment.deposit.address, destination: MERCHANT, assets: [] },
-      },
-      { blockhash: cluster.svm.latestBlockhash(), lastValidBlockHeight: 1000n },
-    );
-    const signed = await signTransactionMessageWithSigners(msg);
-    const meta = cluster.svm.sendTransaction(signed);
-    const logs = 'meta' in meta ? meta.meta().logs() : meta.logs();
-    expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
-    expect(cluster.coinBalance(MERCHANT)).toBe(rentMin + 1_990_000n);
-    expect(cluster.coinBalance(TREASURY)).toBe(rentMin + 10_000n);
+    it('reaches the merchant in the transaction that pays the deposit', async () => {
+      const plan = await prepare(payment, 2_000_000n);
+      await send(plan);
 
-    const decoded = decodeSolanaPaymentReceipt({ logs }, { programId: PROGRAM_ID });
-    expect(decoded.settlements).toEqual([
-      {
-        kind: 'swept',
-        deposit: payment.deposit.address,
-        destination: MERCHANT,
-        mint: null,
-        merchantAmount: 1_990_000n,
-        feeAmount: 10_000n,
-        feeTo: 'treasury',
-      },
-    ]);
-    expect(decoded.credits).toEqual([
-      { to: payment.deposit.address, mint: null, amount: 2_000_000n },
-    ]);
+      expect(plan).toMatchObject({ executionMode: 'direct-settle', kind: 'pay-native' });
+      expect(programsOf(plan)).toEqual([COMPUTE_BUDGET_PROGRAM, SYSTEM_PROGRAM_ID, PROGRAM_ID]);
+      expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
+      expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      expect(cluster.coinBalance(TREASURY)).toBe(rent + 10_000n);
+    });
 
-    const decodedFiltered = decodeSolanaPaymentReceipt(
-      { logs },
-      { programId: PROGRAM_ID, deposit: payment.deposit.address },
-    );
-    expect(decodedFiltered.credits).toEqual([
-      { to: payment.deposit.address, mint: null, amount: 2_000_000n },
-    ]);
+    it('takes along what already waits in the deposit', async () => {
+      cluster.give(payment.deposit.address, 1_000_000n);
 
-    const otherDecoded = decodeSolanaPaymentReceipt(
-      { logs },
-      { programId: PROGRAM_ID, deposit: payer.address },
-    );
-    expect(otherDecoded.settlements).toEqual([]);
-    expect(otherDecoded.credits).toEqual([]);
+      await send(await prepare(payment, 2_000_000n));
+
+      expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
+      expect(cluster.coinBalance(MERCHANT)).toBe(rent + 2_985_000n);
+      expect(cluster.coinBalance(TREASURY)).toBe(rent + 15_000n);
+    });
+
+    describe('to a wallet that is not there yet', () => {
+      beforeEach(async () => {
+        payment = await makeSolanaPayment(rpc, { destination: NEW_WALLET });
+      });
+
+      it('stays in the deposit while it is too small to open the wallet', async () => {
+        const plan = await prepare(payment, rent);
+        await send(plan);
+
+        expect(plan).toMatchObject({ executionMode: 'plain-transfer', kind: 'plain-transfer' });
+        expect(cluster.coinBalance(payment.deposit.address)).toBe(rent);
+        expect(cluster.coinBalance(NEW_WALLET)).toBe(0n);
+      });
+
+      it('opens the wallet once the deposit holds enough', async () => {
+        const fee = 3_296n;
+        cluster.give(payment.deposit.address, rent);
+
+        const plan = await prepare(payment, rent);
+        await send(plan);
+
+        expect(plan).toMatchObject({ executionMode: 'direct-settle', kind: 'pay-native' });
+        expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
+        expect(cluster.coinBalance(NEW_WALLET)).toBe(2n * rent - fee);
+        expect(cluster.coinBalance(TREASURY)).toBe(rent + fee);
+      });
+
+      it('can be planned without a node from what the caller knows', async () => {
+        const known = { destinationExists: false, rentMinimumEmpty: rent };
+        const alone = await prepare(payment, rent, known);
+        const onTop = await prepare(payment, rent, { ...known, priorDepositBalance: rent });
+
+        expect(alone.executionMode).toBe('plain-transfer');
+        expect(onTop.executionMode).toBe('direct-settle');
+      });
+    });
+
+    describe('in a receipt', () => {
+      let logs: readonly string[];
+
+      beforeEach(async () => {
+        const { signature } = await send(await prepare(payment, 2_000_000n));
+        const landed = (await rpc.request({
+          method: 'getTransaction',
+          params: [signature, { maxSupportedTransactionVersion: 0 }],
+        })) as { readonly meta: { readonly logMessages: readonly string[] } };
+        logs = landed.meta.logMessages;
+      });
+
+      it('counts once', () => {
+        const deposit = payment.deposit.address;
+        const receipt = {
+          settlements: [
+            {
+              kind: 'swept',
+              deposit,
+              destination: MERCHANT,
+              mint: null,
+              merchantAmount: 1_990_000n,
+              feeAmount: 10_000n,
+              feeTo: 'treasury',
+            },
+          ],
+          credits: [{ to: deposit, mint: null, amount: 2_000_000n }],
+        };
+        const programId = PROGRAM_ID;
+        expect(decodeSolanaPaymentReceipt({ logs }, { programId })).toEqual(receipt);
+        expect(decodeSolanaPaymentReceipt({ logs }, { programId, deposit })).toEqual(receipt);
+      });
+
+      it('does not count for another deposit', () => {
+        const other = { programId: PROGRAM_ID, deposit: payer.address };
+        expect(decodeSolanaPaymentReceipt({ logs }, other)).toEqual({
+          settlements: [],
+          credits: [],
+        });
+      });
+    });
   });
 
-  it('settles SPL token via pay_token with zero deposit ATA and flushes prior deposit balance', async () => {
-    const tokenProgBytes = decodeSolanaPubkeyRaw(TOKEN_PROGRAM_ID);
-    const mintBytes = decodeSolanaPubkeyRaw(USDC_MINT);
-    const asset = tokenAsset(USDC_MINT);
-    const payment = await makeSolanaPayment(createSolanaRpcReader(cluster.url), {
-      ...(asset.raw === null ? {} : { asset: asset.raw }),
-    });
-    const payer = await generateKeyPairSigner();
-    cluster.give(payer.address, 50_000_000n);
-    writeClassicMint(cluster.svm, USDC_MINT, 6);
+  describe('in USDC', () => {
+    const { give, balanceOf } = tokenAccounts(USDC_MINT, 'token');
+    let payment: SolanaPayment;
 
-    const payerAta = deriveSolanaAta(decodeSolanaPubkeyRaw(payer.address), tokenProgBytes, mintBytes).address;
-    const depositAta = deriveSolanaAta(payment.deposit.raw, tokenProgBytes, mintBytes).address;
-    const destAta = deriveSolanaAta(decodeSolanaPubkeyRaw(MERCHANT), tokenProgBytes, mintBytes).address;
-    const treasuryAta = deriveSolanaAta(decodeSolanaPubkeyRaw(TREASURY), tokenProgBytes, mintBytes).address;
-
-    writeTokenAccount(cluster.svm, payerAta, {
-      mint: USDC_MINT,
-      owner: payer.address,
-      amount: 5_000_000n,
-      tokenProgram: TOKEN_PROGRAM_ID,
-    });
-    writeTokenAccount(cluster.svm, treasuryAta, {
-      mint: USDC_MINT,
-      owner: TREASURY,
-      amount: 0n,
-      tokenProgram: TOKEN_PROGRAM_ID,
+    beforeEach(async () => {
+      payment = await makeSolanaPayment(rpc, { asset: USDC });
+      writeClassicMint(cluster.svm, USDC_MINT);
+      give(payer.address, 5_000_000n);
+      give(TREASURY, 0n);
     });
 
-    const plan = await prepareSolanaPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      payer: payer.address,
-      payerSigner: payer,
-      amount: 1_000_000n,
-      rpc,
-    });
-    expect(plan.kind).toBe('pay-token');
-    expect(plan.createsDestinationAta).toBe(true);
-    const msg = toTransactionMessage(
-      {
-        family: 'solana',
-        payload: {
-          programAddress: address(PROGRAM_ID),
-          feePayer: payer,
-          digest: new Uint8Array(32),
-          instructions: plan.instructions,
-        },
-        summary: { deposit: payment.deposit.address, destination: MERCHANT, assets: [] },
-      },
-      { blockhash: cluster.svm.latestBlockhash(), lastValidBlockHeight: 1000n },
-    );
-    const signed = await signTransactionMessageWithSigners(msg);
-    cluster.svm.sendTransaction(signed);
-    expect(cluster.svm.getAccount(address(depositAta)).exists).toBe(false);
-    expect(cluster.svm.getAccount(address(destAta)).exists).toBe(true);
+    it('opens the account of the merchant and none for the deposit', async () => {
+      const plan = await prepare(payment, 1_000_000n);
+      await send(plan);
 
-    writeTokenAccount(cluster.svm, depositAta, {
-      mint: USDC_MINT,
-      owner: payment.deposit.address,
-      amount: 200_000n,
-      tokenProgram: TOKEN_PROGRAM_ID,
+      const depositAccount = address(tokenAccountOf(payment.deposit.address, USDC_MINT));
+      expect(plan).toMatchObject({ kind: 'pay-token', createsDestinationAta: true });
+      expect(programsOf(plan)).toEqual([
+        COMPUTE_BUDGET_PROGRAM,
+        ASSOCIATED_TOKEN_PROGRAM_ID,
+        PROGRAM_ID,
+      ]);
+      expect(cluster.svm.getAccount(depositAccount).exists).toBe(false);
+      expect(balanceOf(payer.address)).toBe(4_000_000n);
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
+      expect(balanceOf(TREASURY)).toBe(5_000n);
     });
-    const flushPlan = await prepareSolanaPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      payer: payer.address,
-      payerSigner: payer,
-      amount: 1_000_000n,
-      rpc,
+
+    it('takes along what already waits in the deposit', async () => {
+      give(payment.deposit.address, 200_000n);
+
+      await send(await prepare(payment, 1_000_000n));
+
+      expect(balanceOf(payment.deposit.address)).toBe(0n);
+      expect(balanceOf(MERCHANT)).toBe(1_194_000n);
+      expect(balanceOf(TREASURY)).toBe(6_000n);
     });
-    expect(flushPlan.executionMode).toBe('direct-settle');
-    expect(flushPlan.wireSpecs.some((ix) => ix.data[0] === 1)).toBe(true);
-    expect(flushPlan.wireSpecs.some((ix) => ix.data[0] === 3)).toBe(true);
-    const compiled = compileTransaction(
-      toTransactionMessage(
-        {
-          family: 'solana',
-          payload: {
-            programAddress: address(PROGRAM_ID),
-            feePayer: payer,
-            digest: new Uint8Array(32),
-            instructions: flushPlan.instructions,
-          },
-          summary: { deposit: payment.deposit.address, destination: MERCHANT, assets: [] },
-        },
-        { blockhash: cluster.svm.latestBlockhash(), lastValidBlockHeight: 1000n },
-      ),
-    );
-    expect(getBase64EncodedWireTransaction(compiled).length).toBeGreaterThan(0);
+
+    it('takes along what waits in another token account of the deposit', async () => {
+      give(payment.deposit.address, 200_000n, OTHER_TOKEN_ACCOUNT);
+
+      const options = { rpc, priorDepositTokenAccount: OTHER_TOKEN_ACCOUNT };
+      await send(await prepare(payment, 1_000_000n, options));
+
+      expect(readTokenAmount(cluster.svm, OTHER_TOKEN_ACCOUNT)).toBe(0n);
+      expect(balanceOf(MERCHANT)).toBe(1_194_000n);
+      expect(balanceOf(TREASURY)).toBe(6_000n);
+    });
+
+    it('can come from another token account of the payer', async () => {
+      give(payer.address, 1_000_000n, OTHER_TOKEN_ACCOUNT);
+
+      const options = { rpc, payerTokenAccount: OTHER_TOKEN_ACCOUNT };
+      await send(await prepare(payment, 1_000_000n, options));
+
+      expect(readTokenAmount(cluster.svm, OTHER_TOKEN_ACCOUNT)).toBe(0n);
+      expect(balanceOf(payer.address)).toBe(5_000_000n);
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
+    });
+
+    it.each([
+      ['only the fee of the network', {}, 5_000n],
+      [
+        'the priority fee that the caller sets as well',
+        { computeUnitLimit: 50_000, computeUnitPriceMicroLamports: 2_000_000n },
+        105_000n,
+      ],
+    ])('costs %s when the merchant has an account', async (_name, options, cost) => {
+      give(MERCHANT, 0n);
+      const before = cluster.coinBalance(payer.address);
+
+      const plan = await prepare(payment, 1_000_000n, { rpc, ...options });
+      await send(plan);
+
+      expect(plan.createsDestinationAta).toBe(false);
+      expect(before - cluster.coinBalance(payer.address)).toBe(cost);
+    });
+
+    it('reads the decimals of the mint for a plain transfer to the deposit', async () => {
+      writeClassicMint(cluster.svm, USDC_MINT, 9);
+
+      const plan = await prepare(payment, 1n);
+      await send(plan);
+
+      expect(plan.executionMode).toBe('plain-transfer');
+      expect(balanceOf(payment.deposit.address)).toBe(1n);
+    });
+
+    it('asks for a fifth more compute units than the simulation used', async () => {
+      cluster.intercept = ({ method }) =>
+        method === 'simulateTransaction'
+          ? { result: { value: { err: null, unitsConsumed: 30_000 } } }
+          : undefined;
+      const { computeUnitLimit } = await prepare(payment, 1_000_000n);
+      expect(computeUnitLimit).toBe(36_000);
+    });
+
+    it('is not simulated when the caller does not want it', async () => {
+      await prepare(payment, 1_000_000n, { rpc, simulate: false });
+      expect(cluster.calls.map(({ method }) => method)).not.toContain('simulateTransaction');
+    });
   });
 
-  it('falls back to plain-transfer for amount <= 1, under-rent fresh destination, and oversized tx', async () => {
-    const payment = await makeSolanaPayment(createSolanaRpcReader(cluster.url));
-    const payer = await generateKeyPairSigner();
+  describe('in a token with a transfer hook', () => {
+    const { give, balanceOf } = tokenAccounts(PYUSD_MINT, 'token-2022', HOOK_EXTENSIONS.account);
+    const hookExtras = [HOOK_PROGRAM];
+    let payment: SolanaPayment;
 
-    const tiny = await prepareSolanaPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      payer: payer.address,
-      amount: 1n,
+    beforeEach(async () => {
+      payment = await makeSolanaPayment(rpc, { asset: PYUSD });
+      writeToken2022Mint(cluster.svm, PYUSD_MINT, HOOK_EXTENSIONS.mint);
+      give(payer.address, 5_000_000n);
+      give(TREASURY, 0n);
     });
-    expect(tiny.executionMode).toBe('plain-transfer');
 
-    const underRent = await prepareSolanaPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      payer: payer.address,
-      amount: 100_000n,
-      destinationExists: false,
-      rentMinimumEmpty: 890_880n,
-    });
-    expect(underRent.executionMode).toBe('plain-transfer');
+    it('gives the hook its accounts on the way to the merchant', async () => {
+      await send(await prepare(payment, 1_000_000n, { rpc, hookExtras }));
 
-    const pyusd = tokenAsset(PYUSD_MINT, 'token-2022');
-    const tokenPayment = await makeSolanaPayment(createSolanaRpcReader(cluster.url), {
-      ...(pyusd.raw === null ? {} : { asset: pyusd.raw }),
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
+      expect(balanceOf(TREASURY)).toBe(5_000n);
     });
-    const hookExtras = Array.from({ length: 20 }, (_, i) => ({
-      address: formatSolanaAddress(new Uint8Array(32).fill(i + 10)),
-      isWritable: i % 2 === 0,
-    }));
-    const large = await prepareSolanaPayment({
-      id: tokenPayment.id,
-      anchor: tokenPayment.anchor,
-      payer: payer.address,
-      amount: 1_000_000n,
-      priorDepositBalance: 50_000n,
-      hookExtras,
+
+    it('gives the hook its accounts, read-only, on the way to the deposit', async () => {
+      const plan = await prepare(payment, 1n, { rpc, hookExtras });
+      await send(plan);
+
+      const hookAccount = { address: HOOK_PROGRAM, role: AccountRole.READONLY };
+      expect(plan.executionMode).toBe('plain-transfer');
+      expect(plan.wireSpecs.at(-1)?.accounts.at(-1)).toEqual(hookAccount);
+      expect(balanceOf(payment.deposit.address)).toBe(1n);
     });
-    expect(large.executionMode).toBe('plain-transfer');
+
+    it('goes to the deposit when its accounts do not fit into one transaction', async () => {
+      cluster.intercept = ({ method }) =>
+        method === 'simulateTransaction'
+          ? { error: { code: -32_602, message: 'base64 encoded data too large: 1736 bytes' } }
+          : undefined;
+      const plan = await prepare(payment, 1_000_000n, {
+        rpc,
+        priorDepositBalance: 50_000n,
+        hookExtras: hookAccounts(20),
+      });
+      expect(plan.executionMode).toBe('plain-transfer');
+    });
+  });
+
+  it.each([
+    ['SOL', undefined, [], 40_000],
+    ['a token', USDC, [], 120_000],
+    ['a token with a transfer hook', PYUSD, [HOOK_PROGRAM], 350_000],
+  ])('in %s asks for enough compute units without a node', async (_name, asset, hookExtras, units) => {
+    const payment = await makeSolanaPayment(rpc, asset === undefined ? {} : { asset });
+    const { computeUnitLimit } = await prepare(payment, 1_000_000n, { hookExtras });
+    expect(computeUnitLimit).toBe(units);
   });
 });

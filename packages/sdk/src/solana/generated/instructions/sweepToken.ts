@@ -20,7 +20,6 @@ import {
   SolanaError,
   transformEncoder,
   type AccountMeta,
-  type AccountSignerMeta,
   type Address,
   type FixedSizeCodec,
   type FixedSizeDecoder,
@@ -31,14 +30,12 @@ import {
   type ReadonlyAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
-  type WritableSignerAccount,
 } from "@solana/kit";
 import {
   getAccountMetaFactory,
   getNonNullResolvedInstructionInput,
   type InstructionAccountInput,
   type InstructionAccountInputAddress,
-  type InstructionSignerInput,
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/kit/program-client-core";
@@ -52,7 +49,6 @@ export function getSweepTokenDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type SweepTokenInstruction<
   TProgram extends string = typeof ZKPAY_PROGRAM_ADDRESS,
-  TAccountSweeper extends string | AccountMeta<string> = string,
   TAccountDeposit extends string | AccountMeta<string> = string,
   TAccountDepositTokenAccount extends string | AccountMeta<string> = string,
   TAccountMint extends string | AccountMeta<string> = string,
@@ -60,19 +56,11 @@ export type SweepTokenInstruction<
   TAccountDestinationAta extends string | AccountMeta<string> = string,
   TAccountTreasuryAta extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> = string,
-  TAccountAssociatedTokenProgram extends string | AccountMeta<string> =
-    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
-      TAccountSweeper extends string
-        ? WritableSignerAccount<TAccountSweeper> &
-            AccountSignerMeta<TAccountSweeper>
-        : TAccountSweeper,
       TAccountDeposit extends string
         ? ReadonlyAccount<TAccountDeposit>
         : TAccountDeposit,
@@ -94,12 +82,6 @@ export type SweepTokenInstruction<
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
-      TAccountAssociatedTokenProgram extends string
-        ? ReadonlyAccount<TAccountAssociatedTokenProgram>
-        : TAccountAssociatedTokenProgram,
-      TAccountSystemProgram extends string
-        ? ReadonlyAccount<TAccountSystemProgram>
-        : TAccountSystemProgram,
       ...TRemainingAccounts,
     ]
   >;
@@ -139,7 +121,6 @@ export function getSweepTokenInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type SweepTokenInput<
-  TAccountSweeper extends InstructionSignerInput = InstructionSignerInput,
   TAccountDeposit extends InstructionAccountInput = InstructionAccountInput,
   TAccountDepositTokenAccount extends InstructionAccountInput =
     InstructionAccountInput,
@@ -150,12 +131,7 @@ export type SweepTokenInput<
   TAccountTreasuryAta extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
-  TAccountAssociatedTokenProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
 > = {
-  sweeper: TAccountSweeper;
   deposit: TAccountDeposit;
   depositTokenAccount: TAccountDepositTokenAccount;
   mint: TAccountMint;
@@ -163,14 +139,11 @@ export type SweepTokenInput<
   destinationAta: TAccountDestinationAta;
   treasuryAta: TAccountTreasuryAta;
   tokenProgram: TAccountTokenProgram;
-  associatedTokenProgram?: TAccountAssociatedTokenProgram;
-  systemProgram?: TAccountSystemProgram;
   digest: SweepTokenInstructionDataArgs["digest"];
   hookExtras?: Array<InstructionAccountInput>;
 };
 
 export function getSweepTokenInstruction<
-  TAccountSweeper extends InstructionSignerInput,
   TAccountDeposit extends InstructionAccountInput,
   TAccountDepositTokenAccount extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
@@ -178,31 +151,22 @@ export function getSweepTokenInstruction<
   TAccountDestinationAta extends InstructionAccountInput,
   TAccountTreasuryAta extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TAccountAssociatedTokenProgram extends InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof ZKPAY_PROGRAM_ADDRESS,
 >(
   input: SweepTokenInput<
-    TAccountSweeper,
     TAccountDeposit,
     TAccountDepositTokenAccount,
     TAccountMint,
     TAccountDestination,
     TAccountDestinationAta,
     TAccountTreasuryAta,
-    TAccountTokenProgram,
-    TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountTokenProgram
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
 ): SweepTokenInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountSweeper,
-    InstructionAccountInputAddress<TAccountSweeper>
-  >,
   ResolvedInstructionAccountMeta<
     TAccountDeposit,
     InstructionAccountInputAddress<TAccountDeposit>
@@ -230,14 +194,6 @@ export function getSweepTokenInstruction<
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountAssociatedTokenProgram,
-    InstructionAccountInputAddress<TAccountAssociatedTokenProgram>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountSystemProgram,
-    InstructionAccountInputAddress<TAccountSystemProgram>
   >
 > {
   // Program address.
@@ -252,7 +208,6 @@ export function getSweepTokenInstruction<
 
   // Original accounts.
   const originalAccounts = {
-    sweeper: { value: input.sweeper ?? null, isSigner: true, isWritable: true },
     deposit: {
       value: input.deposit ?? null,
       isSigner: false,
@@ -284,16 +239,6 @@ export function getSweepTokenInstruction<
       isSigner: false,
       isWritable: false,
     },
-    associatedTokenProgram: {
-      value: input.associatedTokenProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -303,16 +248,6 @@ export function getSweepTokenInstruction<
   // Original args.
   const args = { ...input };
 
-  // Resolve default values.
-  if (!accounts.associatedTokenProgram.value) {
-    accounts.associatedTokenProgram.value =
-      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">;
-  }
-  if (!accounts.systemProgram.value) {
-    accounts.systemProgram.value =
-      "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
-  }
-
   // Remaining accounts.
   const remainingAccounts: AccountMeta[] = (args.hookExtras ?? []).map(
     (value) =>
@@ -321,14 +256,13 @@ export function getSweepTokenInstruction<
         getAccountMeta("hookExtras", {
           value,
           isSigner: false,
-          isWritable: true,
+          isWritable: false,
         }),
       ),
   );
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("sweeper", accounts.sweeper),
       getAccountMeta("deposit", accounts.deposit),
       getAccountMeta("depositTokenAccount", accounts.depositTokenAccount),
       getAccountMeta("mint", accounts.mint),
@@ -336,8 +270,6 @@ export function getSweepTokenInstruction<
       getAccountMeta("destinationAta", accounts.destinationAta),
       getAccountMeta("treasuryAta", accounts.treasuryAta),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
-      getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
-      getAccountMeta("systemProgram", accounts.systemProgram),
       ...remainingAccounts,
     ],
     data: getSweepTokenInstructionDataEncoder().encode(
@@ -346,10 +278,6 @@ export function getSweepTokenInstruction<
     programAddress,
   } as SweepTokenInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountSweeper,
-      InstructionAccountInputAddress<TAccountSweeper>
-    >,
     ResolvedInstructionAccountMeta<
       TAccountDeposit,
       InstructionAccountInputAddress<TAccountDeposit>
@@ -377,14 +305,6 @@ export function getSweepTokenInstruction<
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountAssociatedTokenProgram,
-      InstructionAccountInputAddress<TAccountAssociatedTokenProgram>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountSystemProgram,
-      InstructionAccountInputAddress<TAccountSystemProgram>
     >
   >);
 }
@@ -395,16 +315,13 @@ export type ParsedSweepTokenInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    sweeper: TAccountMetas[0];
-    deposit: TAccountMetas[1];
-    depositTokenAccount: TAccountMetas[2];
-    mint: TAccountMetas[3];
-    destination: TAccountMetas[4];
-    destinationAta: TAccountMetas[5];
-    treasuryAta: TAccountMetas[6];
-    tokenProgram: TAccountMetas[7];
-    associatedTokenProgram: TAccountMetas[8];
-    systemProgram: TAccountMetas[9];
+    deposit: TAccountMetas[0];
+    depositTokenAccount: TAccountMetas[1];
+    mint: TAccountMetas[2];
+    destination: TAccountMetas[3];
+    destinationAta: TAccountMetas[4];
+    treasuryAta: TAccountMetas[5];
+    tokenProgram: TAccountMetas[6];
   };
   data: SweepTokenInstructionData;
 };
@@ -417,12 +334,12 @@ export function parseSweepTokenInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedSweepTokenInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 10) {
+  if (instruction.accounts.length < 7) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 10,
+        expectedAccountMetas: 7,
       },
     );
   }
@@ -435,7 +352,6 @@ export function parseSweepTokenInstruction<
   return {
     programAddress: instruction.programAddress,
     accounts: {
-      sweeper: getNextAccount(),
       deposit: getNextAccount(),
       depositTokenAccount: getNextAccount(),
       mint: getNextAccount(),
@@ -443,8 +359,6 @@ export function parseSweepTokenInstruction<
       destinationAta: getNextAccount(),
       treasuryAta: getNextAccount(),
       tokenProgram: getNextAccount(),
-      associatedTokenProgram: getNextAccount(),
-      systemProgram: getNextAccount(),
     },
     data: getSweepTokenInstructionDataDecoder().decode(instruction.data),
   };

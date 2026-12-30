@@ -11,8 +11,12 @@ import {
 } from '@zkpay/core';
 import { encodeMinimalUint } from '@zkpay/core/bytes';
 import {
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
   decodeSolanaPubkeyRaw,
+  deriveSolanaAta,
   encodeSolanaAssetTerm,
+  formatSolanaAddress,
   parseSolanaAddress,
   solanaAdapter,
   type SolanaTokenProgramKind,
@@ -22,6 +26,7 @@ import { GENESIS_HASH, PROGRAM_ID } from './cluster.js';
 export const MERCHANT = 'GthHv5Dkk15SvJVU1uPhChJDwSEQKpqkqzkgNouJQC2m';
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 export const PYUSD_MINT = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
+export const TOKEN_PROGRAMS = { token: TOKEN_PROGRAM_ID, 'token-2022': TOKEN_2022_PROGRAM_ID };
 
 const NETWORK = `solana:${GENESIS_HASH.slice(0, 32)}`;
 
@@ -81,4 +86,22 @@ export const SOL: AssetRef = { caip19: `${NETWORK}/slip44:501`, raw: null, decim
 
 export function tokenAsset(mint: string, kind: SolanaTokenProgramKind = 'token'): AssetRef {
   return { caip19: `${NETWORK}/token:${mint}`, raw: encodeSolanaAssetTerm(kind, mint), decimals: 6 };
+}
+
+export function tokenAccountOf(
+  owner: string,
+  mint: string,
+  kind: SolanaTokenProgramKind = 'token',
+): string {
+  return deriveSolanaAta(
+    parseSolanaAddress(owner),
+    parseSolanaAddress(TOKEN_PROGRAMS[kind]),
+    parseSolanaAddress(mint),
+  ).address;
+}
+
+export function hookAccounts(count: number): readonly string[] {
+  return Array.from({ length: count }, (_, index) =>
+    formatSolanaAddress(new Uint8Array(32).fill(index + 1)),
+  );
 }

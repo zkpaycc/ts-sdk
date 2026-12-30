@@ -5,17 +5,19 @@
   "program": {
     "kind": "programNode",
     "name": "zkpay",
-    "publicKey": "GQTaLRu7LeCNhF27ssio3poDEJoSTWvG4ibQuqMgtu3c",
+    "publicKey": "5aWmXKYqdefpqHNAjMrg4pSJVrMP85ikTDQvE4xE4PNq",
     "version": "0.1.0",
     "docs": [
-      "Immutable solana/1 deposit sweep program for zkpay."
+      "The immutable solana/1 program of zkpay: sweeps payment deposits and takes direct token payments."
     ],
     "instructions": [
       {
         "kind": "instructionNode",
         "name": "sweepNative",
         "docs": [
-          "Sweeps the full native SOL balance of a canonical deposit PDA to destination and treasury."
+          "Sweeps the full native SOL balance of a canonical deposit PDA to destination and treasury.",
+          "A direct payment in SOL is a System Program transfer to the deposit, followed by this instruction in the same transaction.",
+          "If the destination does not exist yet and its share is below the rent minimum, the SOL waits in the deposit and the instruction still succeeds."
         ],
         "optionalAccountStrategy": "programId",
         "accounts": [
@@ -95,17 +97,11 @@
         "kind": "instructionNode",
         "name": "sweepToken",
         "docs": [
-          "Sweeps the full balance of one SPL Token or Token-2022 account owned by a canonical deposit PDA to destination and treasury."
+          "Sweeps the full balance of one SPL Token or Token-2022 account owned by a canonical deposit PDA to destination and treasury.",
+          "The destination ATA has to exist. If it may be missing, put CreateIdempotent of the associated token program in front, in the same transaction."
         ],
         "optionalAccountStrategy": "programId",
         "accounts": [
-          {
-            "kind": "instructionAccountNode",
-            "name": "sweeper",
-            "isWritable": true,
-            "isSigner": true,
-            "isOptional": false
-          },
           {
             "kind": "instructionAccountNode",
             "name": "deposit",
@@ -154,28 +150,6 @@
             "isWritable": false,
             "isSigner": false,
             "isOptional": false
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "associatedTokenProgram",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-            }
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "systemProgram",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "11111111111111111111111111111111"
-            }
           }
         ],
         "remainingAccounts": [
@@ -183,9 +157,9 @@
             "kind": "instructionRemainingAccountsNode",
             "isOptional": true,
             "isSigner": false,
-            "isWritable": true,
+            "isWritable": false,
             "docs": [
-              "Extra accounts of a Token-2022 transfer hook, for both transfers together, at most 20. Leave empty for any other mint."
+              "Extra accounts of a Token-2022 transfer hook, for both transfers together, at most 20. They are passed on read-only. Leave empty for any other mint."
             ],
             "value": {
               "kind": "argumentValueNode",
@@ -230,112 +204,17 @@
       },
       {
         "kind": "instructionNode",
-        "name": "payNative",
-        "docs": [
-          "Pays native SOL directly to destination and treasury in one instruction."
-        ],
-        "optionalAccountStrategy": "programId",
-        "accounts": [
-          {
-            "kind": "instructionAccountNode",
-            "name": "payer",
-            "isWritable": true,
-            "isSigner": true,
-            "isOptional": false
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "deposit",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "destination",
-            "isWritable": true,
-            "isSigner": false,
-            "isOptional": false
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "treasury",
-            "isWritable": true,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "517rjVxcxSLtAmAZorkgBqdwjNUXvjLC7bgSdc1ynZAr"
-            }
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "systemProgram",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "11111111111111111111111111111111"
-            }
-          }
-        ],
-        "arguments": [
-          {
-            "kind": "instructionArgumentNode",
-            "name": "discriminator",
-            "defaultValueStrategy": "omitted",
-            "type": {
-              "kind": "numberTypeNode",
-              "format": "u8",
-              "endian": "le"
-            },
-            "defaultValue": {
-              "kind": "numberValueNode",
-              "number": 2
-            }
-          },
-          {
-            "kind": "instructionArgumentNode",
-            "name": "digest",
-            "type": {
-              "kind": "fixedSizeTypeNode",
-              "size": 32,
-              "type": {
-                "kind": "bytesTypeNode"
-              }
-            }
-          },
-          {
-            "kind": "instructionArgumentNode",
-            "name": "amount",
-            "type": {
-              "kind": "numberTypeNode",
-              "format": "u64",
-              "endian": "le"
-            }
-          }
-        ],
-        "discriminators": [
-          {
-            "kind": "fieldDiscriminatorNode",
-            "name": "discriminator",
-            "offset": 0
-          }
-        ]
-      },
-      {
-        "kind": "instructionNode",
         "name": "payToken",
         "docs": [
-          "Pays SPL Token or Token-2022 tokens directly to destination and treasury in one instruction without creating a deposit ATA."
+          "Pays SPL Token or Token-2022 tokens directly to destination and treasury in one instruction without creating a deposit ATA.",
+          "The destination ATA has to exist. If it may be missing, put CreateIdempotent of the associated token program in front, in the same transaction."
         ],
         "optionalAccountStrategy": "programId",
         "accounts": [
           {
             "kind": "instructionAccountNode",
             "name": "payer",
-            "isWritable": true,
+            "isWritable": false,
             "isSigner": true,
             "isOptional": false
           },
@@ -387,28 +266,6 @@
             "isWritable": false,
             "isSigner": false,
             "isOptional": false
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "associatedTokenProgram",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-            }
-          },
-          {
-            "kind": "instructionAccountNode",
-            "name": "systemProgram",
-            "isWritable": false,
-            "isSigner": false,
-            "isOptional": false,
-            "defaultValue": {
-              "kind": "publicKeyValueNode",
-              "publicKey": "11111111111111111111111111111111"
-            }
           }
         ],
         "remainingAccounts": [
@@ -416,9 +273,9 @@
             "kind": "instructionRemainingAccountsNode",
             "isOptional": true,
             "isSigner": false,
-            "isWritable": true,
+            "isWritable": false,
             "docs": [
-              "Extra accounts of a Token-2022 transfer hook, for both transfers together, at most 20. Leave empty for any other mint."
+              "Extra accounts of a Token-2022 transfer hook, for both transfers together, at most 20. They are passed on read-only. Leave empty for any other mint."
             ],
             "value": {
               "kind": "argumentValueNode",
@@ -438,7 +295,7 @@
             },
             "defaultValue": {
               "kind": "numberValueNode",
-              "number": 3
+              "number": 2
             }
           },
           {
@@ -710,128 +567,122 @@
       {
         "kind": "errorNode",
         "name": "badInstructionData",
-        "code": 0,
-        "message": "Instruction data must be 33 bytes with a known discriminator."
+        "code": 2053832704,
+        "message": "Instruction data must be a known discriminator and a 32-byte digest, followed by a u64 amount in payToken."
       },
       {
         "kind": "errorNode",
         "name": "wrongDeposit",
-        "code": 1,
+        "code": 2053832705,
         "message": "Deposit account does not match canonical PDA for (destination, digest)."
       },
       {
         "kind": "errorNode",
         "name": "wrongTreasury",
-        "code": 2,
+        "code": 2053832706,
         "message": "Treasury account does not match fixed TREASURY."
       },
       {
         "kind": "errorNode",
         "name": "wrongSystemProgram",
-        "code": 3,
+        "code": 2053832707,
         "message": "System program account does not match 11111111111111111111111111111111."
       },
       {
         "kind": "errorNode",
         "name": "wrongTokenProgram",
-        "code": 4,
+        "code": 2053832708,
         "message": "Token program must be classic SPL Token or Token-2022."
       },
       {
         "kind": "errorNode",
         "name": "tokenProgramMintMismatch",
-        "code": 5,
-        "message": "Mint account is not owned by the supplied token program."
-      },
-      {
-        "kind": "errorNode",
-        "name": "wrongAtaProgram",
-        "code": 6,
-        "message": "Associated token program account does not match ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL."
+        "code": 2053832709,
+        "message": "Mint is not a mint account of the supplied token program."
       },
       {
         "kind": "errorNode",
         "name": "wrongDepositTokenAccount",
-        "code": 7,
+        "code": 2053832710,
         "message": "Deposit token account is not an initialized account of the mint, held by the token program and owned by the deposit."
       },
       {
         "kind": "errorNode",
         "name": "wrongDestinationAta",
-        "code": 8,
-        "message": "Destination ATA does not match ATA(destination, mint, token_program)."
+        "code": 2053832711,
+        "message": "Destination ATA is not ATA(destination, mint, token_program), does not exist, or belongs to somebody else by now. A missing one has to be created first, with CreateIdempotent of the associated token program."
       },
       {
         "kind": "errorNode",
         "name": "wrongTreasuryAta",
-        "code": 9,
+        "code": 2053832712,
         "message": "Treasury ATA does not match ATA(TREASURY, mint, token_program)."
       },
       {
         "kind": "errorNode",
         "name": "extrasNotAllowed",
-        "code": 10,
+        "code": 2053832713,
         "message": "Trailing hook extra accounts are not allowed with classic SPL Token."
       },
       {
         "kind": "errorNode",
         "name": "balanceMismatch",
-        "code": 11,
-        "message": "Deposit token account balance did not decrease by the exact merchant amount."
+        "code": 2053832714,
+        "message": "A token transfer did not debit its source account by exactly the amount sent."
       },
       {
         "kind": "errorNode",
         "name": "missingSigner",
-        "code": 12,
-        "message": "Sweeper account must sign sweep_token."
+        "code": 2053832715,
+        "message": "The payer must sign."
       },
       {
         "kind": "errorNode",
         "name": "notWritable",
-        "code": 13,
+        "code": 2053832716,
         "message": "A required writable account was passed read-only."
       },
       {
         "kind": "errorNode",
         "name": "notEnoughAccounts",
-        "code": 14,
+        "code": 2053832717,
         "message": "Instruction received fewer accounts than required."
       },
       {
         "kind": "errorNode",
         "name": "tooManyHookExtras",
-        "code": 15,
+        "code": 2053832718,
         "message": "Too many trailing hook extra accounts (max 20)."
       },
       {
         "kind": "errorNode",
         "name": "amountTooSmall",
-        "code": 16,
+        "code": 2053832719,
         "message": "Direct payment amount must be at least 2 base units."
       },
       {
         "kind": "errorNode",
-        "name": "destinationBelowRent",
-        "code": 17,
-        "message": "Destination account would remain below rent exemption after payment."
-      },
-      {
-        "kind": "errorNode",
         "name": "destinationFrozen",
-        "code": 18,
+        "code": 2053832720,
         "message": "Destination token account is frozen."
       },
       {
         "kind": "errorNode",
         "name": "wrongPayerTokenAccount",
-        "code": 19,
+        "code": 2053832721,
         "message": "Payer token account is not an initialized account of the mint owned by the token program."
       },
       {
         "kind": "errorNode",
         "name": "insufficientBalance",
-        "code": 20,
+        "code": 2053832722,
         "message": "Payer balance is less than the requested payment amount."
+      },
+      {
+        "kind": "errorNode",
+        "name": "zeroDestination",
+        "code": 2053832723,
+        "message": "Destination is the zero address."
       }
     ]
   }

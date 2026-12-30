@@ -15,7 +15,7 @@ export interface SolanaRpcReaderOptions extends RpcClientOptions {
 
 export type FetchSolanaReader = SolanaReader & JsonRpcClient;
 
-interface RpcAccount {
+export interface RpcAccount {
   readonly lamports: number;
   readonly owner: string;
   readonly executable: boolean;
@@ -27,7 +27,7 @@ function toNetworkId(genesisHash: string): string {
   return `solana:${genesisHash.slice(0, 32)}`;
 }
 
-function toAccountInfo({ lamports, owner, executable, data }: RpcAccount): SolanaAccountInfo {
+export function toAccountInfo({ lamports, owner, executable, data }: RpcAccount): SolanaAccountInfo {
   return { lamports: BigInt(lamports), owner, executable, data: base64.decode(data[0]) };
 }
 

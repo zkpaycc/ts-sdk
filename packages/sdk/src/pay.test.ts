@@ -1,6 +1,11 @@
+import { generateKeyPairSigner } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { makeEvmPayment, tokenAsset } from '../test/evm/payment.js';
 import { FUNDED_WALLET } from '../test/evm/anvil.js';
+import { SolanaCluster } from '../test/solana/cluster.js';
+import { MERCHANT, makeSolanaPayment } from '../test/solana/payment.js';
+import { schemeConstants as evmConstants } from './evm/index.js';
+import { createSolanaRpcReader, schemeConstants as solanaConstants } from './solana/index.js';
 import { pay, planPayment, readPaymentReceipt } from './pay.js';
 
 describe('unified lazy @zkpay/sdk/pay', () => {
@@ -35,10 +40,29 @@ describe('unified lazy @zkpay/sdk/pay', () => {
     expect(res.hash).toBe(`0x${'11'.repeat(32)}`);
   });
 
+  it('sends a Solana payment that was planned with the address of its sender', async () => {
+    const cluster = await SolanaCluster.start();
+    try {
+      const rpc = createSolanaRpcReader(cluster.url);
+      const signer = await generateKeyPairSigner();
+      cluster.give(signer.address, 50_000_000n);
+      cluster.give(solanaConstants().treasury, 1_000_000n);
+      const { id, anchor } = await makeSolanaPayment(rpc);
+      const amount = 2_000_000n;
+      const plan = await planPayment({ id, anchor, amount, sender: signer.address });
+
+      const { executionMode } = await pay(plan, { signer, rpc });
+
+      expect(executionMode).toBe('direct-settle');
+      expect(cluster.coinBalance(MERCHANT)).toBe(1_990_000n);
+    } finally {
+      cluster.close();
+    }
+  });
+
   it('decodes receipts uniformly through readPaymentReceipt', async () => {
-    const receipt = await readPaymentReceipt('eip155', [], {
-      factory: '0x42358db42e7968Bfe6B98Cf1DEe48ee8D6c101f7',
-    });
+    const { factory } = evmConstants();
+    const receipt = await readPaymentReceipt('eip155', [], { factory });
     expect(receipt).toEqual({ family: 'eip155', credits: [], settlements: [] });
   });
 });

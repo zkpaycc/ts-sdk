@@ -17,7 +17,6 @@ export interface UnifiedPlanPaymentParams {
   readonly amount: bigint;
   readonly sender?: string;
   readonly evmAtomicSupport?: 'supported' | 'ready' | 'unsupported';
-  readonly suiFundingMode?: 'coin' | 'balance';
   readonly solanaRpc?: unknown;
 }
 
@@ -108,7 +107,6 @@ interface SuiPayModule {
     readonly anchor: VerifiedAnchor;
     readonly sender: string;
     readonly amount: bigint;
-    readonly fundingMode?: 'coin' | 'balance';
   }) => {
     readonly executionMode: PaymentExecutionMode;
     readonly deposit: string;
@@ -178,7 +176,6 @@ export async function planPayment(params: UnifiedPlanPaymentParams): Promise<Uni
     anchor,
     sender: params.sender,
     amount,
-    ...(params.suiFundingMode === undefined ? {} : { fundingMode: params.suiFundingMode }),
   });
   return {
     family: 'sui',

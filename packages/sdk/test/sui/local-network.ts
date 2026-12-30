@@ -71,14 +71,14 @@ export class SuiNetwork {
     this.client = new SuiGrpcClient({ baseUrl: url, network: 'localnet' });
   }
 
-  static async start(): Promise<SuiNetwork> {
+  static async start({ epochMs = DAY_MS } = {}): Promise<SuiNetwork> {
     if (SUI_CLI === undefined) throw new Error('The Sui CLI is not installed');
     await using resources = new AsyncDisposableStack();
     const directory = await mkdtemp(path.join(tmpdir(), 'zkpay-sui-'));
     resources.defer(() => rm(directory, { recursive: true, force: true }));
     const genesis = [
       ...['genesis', '--force', '--working-dir', directory],
-      ...['--committee-size', '1', '--epoch-duration-ms', String(DAY_MS)],
+      ...['--committee-size', '1', '--epoch-duration-ms', String(epochMs)],
     ];
     await promisify(execFile)(SUI_CLI, genesis, { timeout: GENESIS_WITHIN_MS });
     const port = String(await findFreePort());
@@ -155,6 +155,15 @@ export class SuiNetwork {
 
   async readBalance(owner: string, coinType: string = SUI_NATIVE_COIN_TYPE): Promise<bigint> {
     return BigInt((await this.client.getBalance({ owner, coinType })).balance.balance);
+  }
+
+  async waitForNextEpoch(): Promise<void> {
+    const epoch = await this.readEpoch();
+    while ((await this.readEpoch()) === epoch) await wait(200);
+  }
+
+  private async readEpoch(): Promise<bigint | undefined> {
+    return (await this.client.ledgerService.getServiceInfo({})).response.epoch;
   }
 
   private async waitUntilReady(): Promise<void> {

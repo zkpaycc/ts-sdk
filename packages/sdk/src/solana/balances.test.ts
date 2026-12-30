@@ -7,12 +7,11 @@ import {
   SOL,
   USDC_MINT,
   makeSolanaPayment,
+  tokenAccountOf,
   tokenAsset,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
-import { parseSolanaAddress } from './address.js';
 import { readBalances } from './balances.js';
-import { deriveSolanaAta } from './pda.js';
 import { SYSTEM_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 import { createSolanaRpcReader, type FetchSolanaReader } from './reader.js';
 
@@ -33,14 +32,6 @@ describe('the balances of a deposit', () => {
     cluster.close();
   });
 
-  function ataOf(mint: string, tokenProgram: string): string {
-    const [program, mintBytes] = [tokenProgram, mint].map(parseSolanaAddress) as [
-      Uint8Array,
-      Uint8Array,
-    ];
-    return deriveSolanaAta(deposit.raw, program, mintBytes).address;
-  }
-
   function giveTokens(account: string, mint: string, tokenProgram: string, amount: bigint): void {
     writeTokenAccount(cluster.svm, account, {
       mint,
@@ -51,8 +42,8 @@ describe('the balances of a deposit', () => {
   }
 
   it('are the SOL and the tokens of both token programs', async () => {
-    const usdcAccount = ataOf(USDC_MINT, TOKEN_PROGRAM_ID);
-    const pyusdAccount = ataOf(PYUSD_MINT, TOKEN_2022_PROGRAM_ID);
+    const usdcAccount = tokenAccountOf(deposit.address, USDC_MINT);
+    const pyusdAccount = tokenAccountOf(deposit.address, PYUSD_MINT, 'token-2022');
     cluster.give(deposit.address, 5_000_000n);
     giveTokens(usdcAccount, USDC_MINT, TOKEN_PROGRAM_ID, 25_000_000n);
     giveTokens(pyusdAccount, PYUSD_MINT, TOKEN_2022_PROGRAM_ID, 9_500_000n);
@@ -77,7 +68,7 @@ describe('the balances of a deposit', () => {
   });
 
   it('count no tokens when somebody sent SOL to the token account first', async () => {
-    const account = ataOf(USDC_MINT, TOKEN_PROGRAM_ID);
+    const account = tokenAccountOf(deposit.address, USDC_MINT);
     writeAccount(cluster.svm, account, SYSTEM_PROGRAM_ID, new Uint8Array());
     await expect(readBalances(deposit, [USDC], reader)).resolves.toMatchObject([{ amount: 0n }]);
   });
