@@ -434,7 +434,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       const [unsigned] = (json as SweepJson).unsigned;
       if (unsigned === undefined) throw new Error('No transaction was printed');
       const { to, data, gas } = unsigned;
-      await chain.request('eth_sendTransaction', [
+      await chain.request('eth_sendTransactionSync', [
         { from: FUNDED_WALLET.address, to, data, gas: `0x${BigInt(gas).toString(16)}` },
       ]);
 
