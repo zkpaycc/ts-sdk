@@ -1,5 +1,5 @@
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
-import type { SolanaRpcLike } from './solana/simulation.js';
+import type { SolanaRpcLike } from './solana/rpc.js';
 
 export type PaymentExecutionMode = 'direct-settle' | 'plain-transfer';
 

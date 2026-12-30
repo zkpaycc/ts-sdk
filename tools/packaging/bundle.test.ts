@@ -7,8 +7,8 @@ import { findUndeclaredImports } from './bundle.ts';
 const MANIFEST = {
   dependencies: { '@noble/hashes': '^2.5.1' },
   exports: {
-    './evm': { default: './dist/evm/index.js' },
-    './evm/sweep': { default: './dist/evm/sweep.js' },
+    './evm': { types: './dist/evm/index.d.ts', default: './dist/evm/index.js' },
+    './evm/sweep': { types: './dist/evm/sweep.d.ts', default: './dist/evm/sweep.js' },
   },
 };
 
@@ -25,7 +25,11 @@ describe('findUndeclaredImports', () => {
 
   beforeEach(() => {
     sdkDir = mkdtempSync(path.join(tmpdir(), 'zkpay-bundle-'));
-    write({ 'package.json': JSON.stringify(MANIFEST) });
+    write({
+      'package.json': JSON.stringify(MANIFEST),
+      'dist/evm/index.d.ts': '',
+      'dist/evm/sweep.d.ts': '',
+    });
   });
 
   afterEach(() => {
@@ -35,8 +39,11 @@ describe('findUndeclaredImports', () => {
   it('accepts a dependency everywhere and a chain library behind a sweep export', () => {
     write({
       'dist/evm/index.js': 'import "../shared.js";',
+      'dist/evm/index.d.ts': "export type { Shared } from '../shared.js';",
       'dist/evm/sweep.js': 'import "../shared.js";\nimport "viem";',
+      'dist/evm/sweep.d.ts': "import type { Address } from 'viem';",
       'dist/shared.js': 'import "@noble/hashes/sha2.js";',
+      'dist/shared.d.ts': "import type { Hash } from '@noble/hashes/utils.js';",
     });
     expect(findUndeclaredImports(sdkDir)).toEqual([]);
   });
@@ -56,6 +63,23 @@ describe('findUndeclaredImports', () => {
     });
     expect(findUndeclaredImports(sdkDir)).toEqual([
       `@zkpay/sdk: "./evm" loads ${specifier}, which is not a dependency`,
+    ]);
+  });
+
+  it.each([
+    ['a type import', "import type { Address } from 'viem';"],
+    ['an import over several lines', "import {\n  type Address,\n} from 'viem';"],
+    ['a type passed on', "export type { Address } from 'viem';"],
+    ['an inline type', "export declare const a: import('viem').Address;"],
+  ])('refuses %s in the declarations that an adapter shares', (_, declarations) => {
+    write({
+      'dist/evm/index.js': '',
+      'dist/evm/index.d.ts': "export * from '../shared.js';",
+      'dist/evm/sweep.js': '',
+      'dist/shared.d.ts': `export * from './evm/index.js';\n${declarations}`,
+    });
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      '@zkpay/sdk: "./evm" loads viem, which is not a dependency',
     ]);
   });
 

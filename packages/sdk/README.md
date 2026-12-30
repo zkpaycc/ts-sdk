@@ -204,7 +204,7 @@ Every error extends `ZkpayError` and has a `code`.
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC serves another network, refused the request, or did not return a balance |
-| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it, for example because the payer has too little |
+| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 

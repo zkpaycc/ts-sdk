@@ -44,6 +44,7 @@ export {
   WrongNetworkError,
   ZkpayApiError,
   type KnownApiErrorCode,
+  type PaymentRefusalReason,
   type WebhookVerificationErrorCode,
 } from './errors.js';
 export type { NetworkInput, NetworkName } from './networks.js';

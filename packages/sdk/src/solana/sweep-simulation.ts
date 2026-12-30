@@ -1,12 +1,19 @@
+import { getSolanaErrorFromTransactionError } from '@solana/kit';
 import type { UnsignedSweep } from '@zkpay/core';
 import { RpcError } from '../errors.js';
 import type { JsonRpcClient } from '../rpc-client.js';
 import type { SweepSimulation } from '../sweep-outcome.js';
-import { describeFailure, simulate } from './simulation.js';
+import { findFailure, simulate, type SimulationResult } from './simulation.js';
 import { readSweepOutcome } from './sweep-outcome.js';
 import { ANY_LIFETIME, toTransactionMessage } from './transaction.js';
 
 const INVALID_TRANSACTION = -32_602;
+
+function describeFailure(simulated: SimulationResult): string {
+  const { message } = getSolanaErrorFromTransactionError(simulated.err ?? '');
+  const failure = findFailure(simulated);
+  return failure === undefined ? message : `${message} (${failure})`;
+}
 
 export async function simulateSweep(
   unsigned: UnsignedSweep,

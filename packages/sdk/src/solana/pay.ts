@@ -1,12 +1,9 @@
 import {
   LEGACY_TRANSACTION_SIZE_LIMIT,
-  SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
   createNoopSigner,
   getBase64EncodedWireTransaction,
-  getSolanaErrorFromTransactionError,
   getTransactionMessageSize,
-  isSolanaError,
   signTransactionMessageWithSigners,
   type Address,
   type Blockhash,
@@ -28,12 +25,9 @@ import {
 import { parseSolanaLogLines } from './logs.js';
 import { deriveSolanaDepositPda } from './pda.js';
 import { toAccountInfo, type RpcAccount } from './reader.js';
-import {
-  describeFailure,
-  simulate,
-  type SimulationResult,
-  type SolanaRpcLike,
-} from './simulation.js';
+import { requireSuccess } from './refusal.js';
+import type { SolanaRpcLike } from './rpc.js';
+import { programErrorOf, simulate, type SimulationResult } from './simulation.js';
 import {
   deriveDepositAccounts,
   deriveTokenAccounts,
@@ -50,7 +44,7 @@ import {
   type SolanaTransactionLifetime,
 } from './transaction.js';
 
-export type { SolanaRpcLike } from './simulation.js';
+export type { SolanaRpcLike } from './rpc.js';
 
 export type SolanaExecutionMode = 'direct-settle' | 'plain-transfer';
 
@@ -120,8 +114,8 @@ export interface DecodedSolanaPaymentReceipt {
 }
 
 const MAX_COMPUTE_UNITS = 1_400_000;
-const CU_HEADROOM_NUMERATOR = 120;
-const CU_HEADROOM_DENOMINATOR = 100;
+/** For a price and the checks that a wallet adds. Those of Phantom take about 14,400 units. */
+const SPARE_COMPUTE_UNITS = 50_000;
 const MINT_DECIMALS_OFFSET = 44;
 /** The error of Token-2022 when a program moves tokens out of an account whose owner has CPI Guard on. */
 const CPI_GUARD_BLOCKS_TRANSFER = 42;
@@ -171,7 +165,9 @@ async function readToken(
   })) as { readonly value: readonly (RpcAccount | null)[] };
   const [mint, destinationAta, flushed] = value.map((account) => account && toAccountInfo(account));
   const decimals = mint?.data[MINT_DECIMALS_OFFSET];
-  if (decimals === undefined) throw new RangeError(`${token.mint} is not a token on this network`);
+  if (decimals === undefined) {
+    throw new PaymentRefusedError('unknown_token', `${token.mint} is not a token on this network`);
+  }
   return {
     ...token,
     decimals,
@@ -242,6 +238,11 @@ function payToken(
   return withoutSigners(instruction);
 }
 
+/** The merchant and the fee get at least one unit of a token each. */
+function canBeSplit(amount: bigint): boolean {
+  return amount > 1n;
+}
+
 function settle(payment: Payment): Instruction[] {
   const { accounts, payer, token } = payment;
   if (token === null) return [...transferToDeposit(payment), sweepNative(accounts)];
@@ -249,7 +250,7 @@ function settle(payment: Payment): Instruction[] {
   const flush = sweepToken(accounts, token, token.flushedAccount);
   return [
     openDestinationAta(accounts, token, payer),
-    ...(token.flushedAmount > 0n ? [flush] : []),
+    ...(canBeSplit(token.flushedAmount) ? [flush] : []),
     payToken(payment, token),
   ];
 }
@@ -273,33 +274,35 @@ function measureWireBytes(payer: Address, instructions: readonly Instruction[]):
   );
 }
 
-/** At a price of nothing, because a payer may not have the priority fee for the highest limit. */
-function tryOut(
-  {
-    rpc,
-    computeUnitLimit = MAX_COMPUTE_UNITS,
-    computeUnitPriceMicroLamports,
-  }: PrepareSolanaPaymentParams,
+interface Trial extends SimulationResult {
+  /** For the transaction that goes out. */
+  readonly computeUnitLimit: number;
+}
+
+/** A price counts for the whole limit, so with one the units are measured first and the exact transaction is tried after that. */
+async function tryOut(
+  { rpc, computeUnitLimit, computeUnitPriceMicroLamports: price }: PrepareSolanaPaymentParams,
   { payer }: Payment,
   payout: readonly Instruction[],
-): Promise<SimulationResult> {
-  const price = computeUnitPriceMicroLamports === undefined ? undefined : 0n;
-  const instructions = withComputeBudget(computeUnitLimit, price, payout);
-  const feePayer = createNoopSigner(payer);
-  return simulate(composeTransactionMessage({ feePayer, instructions }, ANY_LIFETIME), rpc);
+): Promise<Trial> {
+  const run = (units: number, unitPrice: bigint | undefined): Promise<SimulationResult> => {
+    const instructions = withComputeBudget(units, unitPrice, payout);
+    const feePayer = createNoopSigner(payer);
+    return simulate(composeTransactionMessage({ feePayer, instructions }, ANY_LIFETIME), rpc);
+  };
+  const isMeasuredFirst = computeUnitLimit === undefined && price !== undefined;
+  const limit = isMeasuredFirst ? limitFor(await run(MAX_COMPUTE_UNITS, 0n)) : computeUnitLimit;
+  const trial = await run(limit ?? MAX_COMPUTE_UNITS, price);
+  return { ...trial, computeUnitLimit: limit ?? limitFor(trial) };
+}
+
+function limitFor({ unitsConsumed }: SimulationResult): number {
+  const used = Number(unitsConsumed ?? MAX_COMPUTE_UNITS);
+  return Math.min(used + SPARE_COMPUTE_UNITS, MAX_COMPUTE_UNITS);
 }
 
 function isStoppedByCpiGuard({ err }: SimulationResult): boolean {
-  if (err === null) return false;
-  const error = getSolanaErrorFromTransactionError(err);
-  return (
-    isSolanaError(error, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) &&
-    error.context.code === CPI_GUARD_BLOCKS_TRANSFER
-  );
-}
-
-function requireSuccess(trial: SimulationResult): void {
-  if (trial.err !== null) throw new PaymentRefusedError(describeFailure(trial));
+  return err !== null && programErrorOf(err) === CPI_GUARD_BLOCKS_TRANSFER;
 }
 
 /** The sweep of a payment in SOL succeeds too when the program leaves the money in the deposit. */
@@ -307,19 +310,13 @@ function paysOut({ accounts }: Payment, { logs }: SimulationResult): boolean {
   return parseSolanaLogLines(logs ?? [], accounts.program).some(({ kind }) => kind === 'swept');
 }
 
-function limitWithHeadroom({ unitsConsumed }: SimulationResult): number {
-  if (unitsConsumed === undefined) return MAX_COMPUTE_UNITS;
-  return Math.ceil((unitsConsumed * CU_HEADROOM_NUMERATOR) / CU_HEADROOM_DENOMINATOR);
-}
-
 function toPlan(
-  params: PrepareSolanaPaymentParams,
+  { computeUnitPriceMicroLamports }: PrepareSolanaPaymentParams,
   { accounts, payer, amount, token }: Payment,
   kind: SolanaPaymentKind,
   payout: readonly Instruction[],
-  trial: SimulationResult,
+  { computeUnitLimit }: Trial,
 ): SolanaPaymentPlan {
-  const { computeUnitLimit = limitWithHeadroom(trial), computeUnitPriceMicroLamports } = params;
   const instructions = withComputeBudget(computeUnitLimit, computeUnitPriceMicroLamports, payout);
   return {
     executionMode: kind === 'plain-transfer' ? 'plain-transfer' : 'direct-settle',
@@ -344,8 +341,7 @@ async function planSettlement(
   payment: Payment,
 ): Promise<SolanaPaymentPlan | null> {
   const { amount, payer, token } = payment;
-  const isTooSmallToSplit = token !== null && amount <= 1n;
-  if (isTooSmallToSplit) return null;
+  if (token !== null && !canBeSplit(amount)) return null;
 
   const instructions = settle(payment);
   const { computeUnitPriceMicroLamports } = params;

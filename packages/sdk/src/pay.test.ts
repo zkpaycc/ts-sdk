@@ -61,6 +61,21 @@ describe('unified lazy @zkpay/sdk/pay', () => {
     }
   });
 
+  it('needs a sender and a node to plan a Solana payment', async () => {
+    const cluster = await SolanaCluster.start();
+    try {
+      const solanaRpc = createSolanaRpcReader(cluster.url);
+      const { id, anchor } = await makeSolanaPayment(solanaRpc);
+      const payment = { id, anchor, amount: 2_000_000n };
+      const needs = 'Solana payment planning requires sender and solanaRpc';
+
+      await expect(planPayment({ ...payment, sender: MERCHANT })).rejects.toThrow(needs);
+      await expect(planPayment({ ...payment, solanaRpc })).rejects.toThrow(needs);
+    } finally {
+      cluster.close();
+    }
+  });
+
   it('decodes receipts uniformly through readPaymentReceipt', async () => {
     const { factory } = evmConstants();
     const receipt = await readPaymentReceipt('eip155', [], { factory });

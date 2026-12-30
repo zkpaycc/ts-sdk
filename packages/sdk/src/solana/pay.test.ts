@@ -1,4 +1,10 @@
-import { AccountRole, address, generateKeyPairSigner, type KeyPairSigner } from '@solana/kit';
+import {
+  AccountRole,
+  address,
+  createSolanaRpc,
+  generateKeyPairSigner,
+  type KeyPairSigner,
+} from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
@@ -20,10 +26,14 @@ import {
   tokenAccountOf,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
-import { PaymentRefusedError } from '../errors.js';
+import { PaymentRefusedError, type PaymentRefusalReason } from '../errors.js';
 import { formatSolanaAddress } from './address.js';
 import { encodeSolanaAssetTerm, type SolanaTokenProgramKind } from './asset-term.js';
-import { COMPUTE_BUDGET_PROGRAM } from './instructions.js';
+import {
+  COMPUTE_BUDGET_PROGRAM,
+  getCreateAssociatedTokenIdempotentInstruction,
+  getSetComputeUnitPriceInstruction,
+} from './instructions.js';
 import {
   decodeSolanaPaymentReceipt,
   prepareSolanaPayment,
@@ -41,6 +51,7 @@ const PYUSD = encodeSolanaAssetTerm('token-2022', PYUSD_MINT);
 const NEW_WALLET = formatSolanaAddress(new Uint8Array(32).fill(0x58));
 const OTHER_TOKEN_ACCOUNT = formatSolanaAddress(new Uint8Array(32).fill(0x59));
 const PRIORITY = { computeUnitLimit: 50_000, computeUnitPriceMicroLamports: 2_000_000n };
+const SPARE_UNITS = 50_000;
 
 describe('a Solana payment', () => {
   let cluster: SolanaCluster;
@@ -66,6 +77,29 @@ describe('a Solana payment', () => {
   }
 
   const send = (plan: SolanaPaymentPlan) => sendSolanaPayment({ plan, signer: payer, rpc });
+
+  async function expectRefusal(
+    plan: Promise<SolanaPaymentPlan>,
+    reason: PaymentRefusalReason,
+    message: string,
+  ): Promise<void> {
+    const refusal: unknown = await plan.catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(PaymentRefusedError);
+    expect(refusal).toHaveProperty('reason', reason);
+    expect(refusal).toHaveProperty(
+      'message',
+      expect.stringContaining(`The network refuses this payment: ${message}`),
+    );
+  }
+
+  function kitClient(): Pick<FetchSolanaReader, 'request'> {
+    const kit = createSolanaRpc(cluster.url) as unknown as Readonly<
+      Record<string, (...params: readonly unknown[]) => { send(): Promise<unknown> }>
+    >;
+    return {
+      request: async ({ method, params }) => kit[method]?.(...(params as unknown[])).send(),
+    };
+  }
 
   async function readReceipt(signature: string) {
     const landed = await rpc.request({
@@ -132,10 +166,83 @@ describe('a Solana payment', () => {
     });
 
     it('is refused when the payer does not have that much', async () => {
-      const refusal = prepare(payment, 60_000_000n);
+      await expectRefusal(
+        prepare(payment, 60_000_000n),
+        'insufficient_funds',
+        `the payer does not have enough (Program ${SYSTEM_PROGRAM_ID} failed: custom program error: 0x1)`,
+      );
+    });
 
-      await expect(refusal).rejects.toThrow(PaymentRefusedError);
-      await expect(refusal).rejects.toThrow('custom program error: 0x1');
+    it('is refused when the payer has nothing at all', async () => {
+      payer = await generateKeyPairSigner();
+
+      await expectRefusal(
+        prepare(payment, 2_000_000n),
+        'insufficient_funds',
+        'the payer does not have enough ("AccountNotFound")',
+      );
+    });
+
+    it('is refused in the same way by the public nodes, which name it differently', async () => {
+      const value = { err: 'InvalidAccountForFee', logs: [], unitsConsumed: 0 };
+      cluster.intercept = ({ method }) =>
+        method === 'simulateTransaction' ? { result: { value } } : undefined;
+
+      await expectRefusal(
+        prepare(payment, 2_000_000n),
+        'insufficient_funds',
+        'the payer does not have enough ("InvalidAccountForFee")',
+      );
+    });
+
+    it('is refused when the priority fee alone is more than the payer has', async () => {
+      payer = await generateKeyPairSigner();
+      cluster.give(payer.address, 1_000_000n);
+
+      await expectRefusal(
+        prepare(payment, 1n, { computeUnitPriceMicroLamports: 20_000_000n }),
+        'insufficient_funds',
+        'the payer does not have enough ("InsufficientFundsForFee")',
+      );
+    });
+
+    it("is refused through Kit's own client for the same reason", async () => {
+      payer = await generateKeyPairSigner();
+      cluster.give(payer.address, 2_000_000n + 5_000n + 1n);
+
+      await expectRefusal(
+        prepare(payment, 2_000_000n, { rpc: kitClient() }),
+        'insufficient_funds',
+        'the payer does not have enough ({"InsufficientFundsForRent":{"account_index":0}})',
+      );
+    });
+
+    it.each([
+      ['that the caller sets with a limit', PRIORITY],
+      ['that the caller sets alone', { computeUnitPriceMicroLamports: 2_000_000n }],
+    ])('is refused when the payer lacks the priority fee %s', async (_name, options) => {
+      const networkFee = 5_000n;
+      payer = await generateKeyPairSigner();
+      cluster.give(payer.address, 2_000_000n + networkFee + rent);
+
+      await expectRefusal(
+        prepare(payment, 2_000_000n, options),
+        'insufficient_funds',
+        'the payer does not have enough ({"InsufficientFundsForRent":{"account_index":0}})',
+      );
+    });
+
+    it('can take the last lamport of the payer for the amount and all fees', async () => {
+      const priority = { computeUnitPriceMicroLamports: 2_000_000n };
+      const { computeUnitLimit } = await prepare(payment, 2_000_000n, priority);
+      const fees = 5_000n + 2n * BigInt(computeUnitLimit);
+      payer = await generateKeyPairSigner();
+      cluster.give(payer.address, 2_000_000n + fees);
+
+      await send(await prepare(payment, 2_000_000n, priority));
+
+      expect(cluster.coinBalance(payer.address)).toBe(0n);
+      expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
     });
 
     describe('to a wallet that is not there yet', () => {
@@ -144,7 +251,11 @@ describe('a Solana payment', () => {
       });
 
       it('is refused when it is too small to wait in the deposit', async () => {
-        await expect(prepare(payment, rent - 1n)).rejects.toThrow(/insufficient funds for rent$/);
+        await expectRefusal(
+          prepare(payment, rent - 1n),
+          'amount_too_small',
+          'the amount is too small for the account it goes to ({"InsufficientFundsForRent"',
+        );
       });
 
       it('stays in the deposit while it is too small to open the wallet', async () => {
@@ -177,18 +288,6 @@ describe('a Solana payment', () => {
 
         expect(plan.executionMode).toBe('plain-transfer');
         expect(before - cluster.coinBalance(payer.address)).toBe(rent + 105_000n);
-      });
-
-      it('asks a payer for no more than the priority fee of the units it uses', async () => {
-        const { computeUnitPriceMicroLamports } = PRIORITY;
-        const fee = 5_000n + 1_080n;
-        payer = await generateKeyPairSigner();
-        cluster.give(payer.address, 2n * rent + fee);
-
-        await send(await prepare(payment, rent, { computeUnitPriceMicroLamports }));
-
-        expect(cluster.coinBalance(payment.deposit.address)).toBe(rent);
-        expect(cluster.coinBalance(payer.address)).toBe(rent);
       });
     });
 
@@ -269,6 +368,21 @@ describe('a Solana payment', () => {
       expect(balanceOf(TREASURY)).toBe(6_000n);
     });
 
+    it('leaves a single unit in the deposit, which cannot be split', async () => {
+      give(payment.deposit.address, 1n);
+
+      const plan = await prepare(payment, 1_000_000n);
+      await send(plan);
+
+      expect(programsOf(plan)).toEqual([
+        COMPUTE_BUDGET_PROGRAM,
+        ASSOCIATED_TOKEN_PROGRAM_ID,
+        PROGRAM_ID,
+      ]);
+      expect(balanceOf(payment.deposit.address)).toBe(1n);
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
+    });
+
     it('takes along what waits in another token account of the deposit', async () => {
       give(payment.deposit.address, 200_000n, { account: OTHER_TOKEN_ACCOUNT });
 
@@ -318,42 +432,110 @@ describe('a Solana payment', () => {
     it.each([
       ['to the merchant', 1_000_000n],
       ['to the deposit', 1n],
-    ])('asks for a fifth more compute units than it uses on the way %s', async (_way, amount) => {
+    ])('has compute units to spare on the way %s', async (_way, amount) => {
       const plan = await prepare(payment, amount);
       const { signature } = await send(plan);
 
       const { computeUnitsConsumed } = await readReceipt(signature);
-      expect(plan.computeUnitLimit).toBe(Math.ceil((computeUnitsConsumed * 120) / 100));
+      expect(plan.computeUnitLimit).toBe(computeUnitsConsumed + SPARE_UNITS);
     });
 
-    it('asks for the most that is allowed when the node does not count', async () => {
-      cluster.intercept = ({ method }) =>
-        method === 'simulateTransaction' ? { result: { value: { err: null, logs: [] } } } : undefined;
+    it('goes through when the wallet adds a price and checks of its own', async () => {
+      const plan = await prepare(payment, 1_000_000n);
+      const check = getCreateAssociatedTokenIdempotentInstruction({
+        payer: payer.address,
+        ata: address(tokenAccountOf(TREASURY, USDC_MINT)),
+        owner: address(TREASURY),
+        mint: address(USDC_MINT),
+        tokenProgram: address(TOKEN_PROGRAMS.token),
+      });
+      const added = [getSetComputeUnitPriceInstruction(1n), check, check, check];
 
-      const { computeUnitLimit } = await prepare(payment, 1_000_000n);
+      await send({ ...plan, instructions: [...plan.instructions, ...added] });
 
-      expect(computeUnitLimit).toBe(1_400_000);
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
     });
 
-    it.each([
-      ['to the merchant', 1_000_000n],
-      ['to the deposit', 1n],
-    ])('is refused on the way %s when the payer has none', async (_way, amount) => {
-      const refusal = prepare(payment, amount, { payerTokenAccount: OTHER_TOKEN_ACCOUNT });
+    it.each([undefined, null])(
+      'asks for the most that is allowed when the node counts %s units',
+      async (unitsConsumed) => {
+        const value = { err: null, logs: [], unitsConsumed };
+        cluster.intercept = ({ method }) =>
+          method === 'simulateTransaction' ? { result: { value } } : undefined;
 
-      await expect(refusal).rejects.toThrow(PaymentRefusedError);
+        const { computeUnitLimit } = await prepare(payment, 1_000_000n);
+
+        expect(computeUnitLimit).toBe(1_400_000);
+      },
+    );
+
+    it("can be planned through Kit's own client", async () => {
+      await send(await prepare(payment, 1_000_000n, { rpc: kitClient() }));
+
+      expect(balanceOf(MERCHANT)).toBe(995_000n);
+    });
+
+    it('is refused when the payer does not have that much', async () => {
+      await expectRefusal(
+        prepare(payment, 5_000_001n),
+        'insufficient_funds',
+        `the payer does not have enough (Program ${PROGRAM_ID} failed: custom program error: 0x7a6b0012)`,
+      );
+    });
+
+    it('is refused on the way to the deposit when the payer has nothing', async () => {
+      give(payer.address, 0n);
+
+      await expectRefusal(
+        prepare(payment, 1n),
+        'insufficient_funds',
+        `the payer does not have enough (Program ${TOKEN_PROGRAMS.token} failed: custom program error: 0x1)`,
+      );
+    });
+
+    it('is refused when the payer has no account for the token', async () => {
+      await expectRefusal(
+        prepare(payment, 1_000_000n, { payerTokenAccount: OTHER_TOKEN_ACCOUNT }),
+        'insufficient_funds',
+        `the payer does not have enough (Program ${PROGRAM_ID} failed: custom program error: 0x7a6b0011)`,
+      );
+    });
+
+    it('is refused when the payer cannot pay for the account of the merchant', async () => {
+      const buyer = await generateKeyPairSigner();
+      give(buyer.address, 5_000_000n);
+      cluster.give(buyer.address, cluster.svm.minimumBalanceForRentExemption(0n) + 5_000n);
+      payer = buyer;
+
+      await expect(prepare(payment, 1_000_000n)).rejects.toMatchObject({ reason: 'insufficient_funds' });
     });
 
     it('is refused while the account of the merchant is frozen', async () => {
       give(MERCHANT, 0n, { frozen: true });
 
-      await expect(prepare(payment, 1_000_000n)).rejects.toThrow(PaymentRefusedError);
+      await expectRefusal(
+        prepare(payment, 1_000_000n),
+        'destination_frozen',
+        `the token account of the merchant is frozen (Program ${PROGRAM_ID} failed: custom program error: 0x7a6b0010)`,
+      );
+    });
+
+    it('is refused while the account of the payer is frozen, with what the network says', async () => {
+      give(payer.address, 5_000_000n, { frozen: true });
+
+      await expectRefusal(
+        prepare(payment, 1_000_000n),
+        'other',
+        `Program ${TOKEN_PROGRAMS.token} failed: custom program error: 0x11`,
+      );
     });
 
     it('is refused on a network that does not know the token', async () => {
       payment = await makeSolanaPayment(rpc, { asset: PYUSD });
 
-      await expect(prepare(payment, 1_000_000n)).rejects.toThrow(
+      await expectRefusal(
+        prepare(payment, 1_000_000n),
+        'unknown_token',
         `${PYUSD_MINT} is not a token on this network`,
       );
     });
