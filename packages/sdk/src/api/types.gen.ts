@@ -632,7 +632,7 @@ export type paths = {
         readonly head?: never;
         /**
          * Update an endpoint
-         * @description Changes the URL, the event types or both. Your events go to the old URL until the new one has answered a signed `webhook.ping` with 2xx. If it does not within 5 seconds, the old URL stays and the request fails with `endpoint_unreachable`, but new event types are kept. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         * @description Changes the URL, the event types or both. Your events go to the old URL and event types until the new URL has answered a signed `webhook.ping` with 2xx. If it does not within 5 seconds, the old URL and event types stay and the request fails with `endpoint_unreachable`. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
          */
         readonly patch: operations["WebhookEndpointsController_changeEndpoint"];
         readonly trace?: never;
@@ -1820,10 +1820,10 @@ export type components = {
         };
         readonly InvitingMerchantDto: {
             /**
-             * @description The name of its business, or `null` if the account has none.
+             * @description The name of its business.
              * @example Acme Ltd
              */
-            readonly display_name: string | null;
+            readonly display_name: string;
             /**
              * @description The id of the account that invites the wallet.
              * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
@@ -1859,10 +1859,10 @@ export type components = {
              */
             readonly created_at: string;
             /**
-             * @description The name of your business, or `null` if the account has none.
+             * @description The name of your business.
              * @example Acme Ltd
              */
-            readonly display_name: string | null;
+            readonly display_name: string;
             /**
              * @description The id of your account. `webhook.ping` and `destination.changed` events carry it as `merchant_id`.
              * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
@@ -2803,10 +2803,10 @@ export type components = {
         };
         readonly SessionMerchantDto: {
             /**
-             * @description The name of the business, or `null` if the account has none.
+             * @description The name of the business.
              * @example Acme Ltd
              */
-            readonly display_name: string | null;
+            readonly display_name: string;
             /**
              * @description The id of the account.
              * @example 7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e
@@ -3015,11 +3015,6 @@ export type components = {
              * @example 2026-12-27T09:15:00Z
              */
             readonly created_at: string;
-            /**
-             * @description Always `null`, because zkpay does not disable endpoints.
-             * @example null
-             */
-            readonly disabled_at: string | null;
             /**
              * @description The version of the event body that the endpoint gets.
              * @example 2
