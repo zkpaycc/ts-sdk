@@ -12,7 +12,7 @@ It needs Node.js 26 or newer.
 
 ## Create a payment
 
-With a zkpay account (`apiKey`), every payment goes to your active destination from the dashboard:
+With a zkpay account (`apiKey`), every payment goes to your active destination for that network from the dashboard:
 
 ```ts
 import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
@@ -166,7 +166,7 @@ Everything is optional in `createZkpay()`. A mistake in an option throws right t
 
 | Option | What it does |
 | --- | --- |
-| `apiKey` | A `zk_test_` or `zk_live_` key. Payments use your active dashboard destinations and appear in `listPayments()`. Without one, pass `destination` on each `createPayment` |
+| `apiKey` | A `zk_test_` or `zk_live_` key. Payments use your active dashboard destination for that network and appear in `listPayments()`. Without one, pass `destination` on each `createPayment` |
 | `rpcs` | Your own RPC endpoints, such as `{ base: 'https://...' }`. Other networks use public ones |
 | `logger` | Gets warnings, for example `console`. It never gets keys, payloads or webhook bodies |
 | `timeoutMs`, `fetch` | For requests to the zkpay API. The default timeout is 10,000 ms |

@@ -158,13 +158,13 @@ export type paths = {
         };
         /**
          * List destinations
-         * @description Returns every wallet you signed for, with the text and the signature, so that you can check them yourself.
+         * @description Returns every wallet you signed for, with the text and the signature, so that you can check them yourself. Filter by `livemode`, `network` or `status`.
          */
         readonly get: operations["DestinationsController_listDestinations"];
         readonly put?: never;
         /**
-         * Set a destination
-         * @description Adds your wallet for a network family, or puts it in the place of the one that is there. It takes effect immediately for new payments. Payments you already created keep paying the wallet they were created with. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         * Set destinations
+         * @description Sets your wallet for one or more networks in the same family and mode (all mainnets or all testnets), replacing any active wallet on those networks. It takes effect immediately for new payments. Payments you already created keep paying the wallet they were created with. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
          */
         readonly post: operations["DestinationsController_setDestination"];
         readonly delete?: never;
@@ -184,7 +184,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Retire a destination
-         * @description New payments can no longer go to this wallet, and the checkout page of existing ones shows a warning. Those still pay it, because a payment id cannot change, so the answer lists the payment channels to replace. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         * @description New payments on this network can no longer go to this wallet, and the checkout page of existing ones on this network shows a warning. Those still pay it, because a payment id cannot change, so the answer lists the payment channels to replace. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
          */
         readonly post: operations["DestinationsController_retireDestination"];
         readonly delete?: never;
@@ -372,7 +372,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Set up the account
-         * @description Adds your first destinations and, if you ask for them, a test key and a live key, all with one signature. It fails with `destination_already_active` for a network family that has a destination already. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
+         * @description Adds your first per-network destinations and, if you ask for them, a test key and a live key, all with one signature. It fails with `destination_already_active` for a network that has a destination already. The owner wallet has to sign this change, see `POST /v2/auth/actions`.
          */
         readonly post: operations["MerchantsController_completeOnboarding"];
         readonly delete?: never;
@@ -906,7 +906,8 @@ export type components = {
              *
              *     Merchant: Acme Ltd (7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e)
              *     Origin: https://app.zkpay.cc
-             *     Network family: eip155
+             *     Mode: test
+             *     Network: Base Sepolia (eip155:84532)
              *     New destination: 0x1111111111111111111111111111111111111111
              *     Applies to: new ids only; issued ids keep paying their own destination
              *     Nonce: a38caa2e82d26142e6ec0f4bda813be4
@@ -916,7 +917,7 @@ export type components = {
         };
         readonly ApiErrorBodyDto: {
             /**
-             * @description What went wrong, for your software to act on. Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_managed_by_account`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`, `webhook_url_requires_endpoint`.
+             * @description What went wrong, for your software to act on. Known values: `action_signature_invalid`, `action_signature_required`, `asset_not_supported`, `delivery_in_progress`, `deposit_mismatch`, `destination_already_active`, `destination_already_retired`, `destination_invalid`, `destination_managed_by_account`, `destination_not_pinned`, `destination_rejects_native`, `endpoint_inactive`, `endpoint_unreachable`, `forbidden`, `idempotency_conflict`, `internal_error`, `invalid_id`, `invalid_key`, `invalid_request`, `kind_not_supported`, `network_not_active`, `no_merchant`, `not_found`, `owner_not_removable`, `payment_already_registered`, `quote_expired`, `rate_limited`, `request_too_large`, `role_not_allowed`, `scheme_issuance_closed`, `service_unavailable`, `siwe_chain_unsupported`, `siwe_invalid`, `too_many_endpoints`, `unauthorized`, `unknown_term`, `unsupported_anchor`, `unsupported_family`, `unsupported_scheme`, `wallet_already_linked`, `webhook_url_not_allowed`.
              * @example invalid_id
              */
             readonly code: string;
@@ -1010,7 +1011,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
@@ -1089,7 +1090,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
@@ -1205,7 +1206,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
@@ -1292,7 +1293,7 @@ export type components = {
         };
         readonly DestinationChangeItemDto: {
             /**
-             * @description `add`: the first active wallet of its family. `change`: a wallet that takes the place of another. `retire`: a wallet that takes no more new payments.
+             * @description `add`: the first active wallet on this network. `change`: a wallet that takes the place of another on this network. `retire`: a wallet that takes no more new payments on this network.
              * @example add
              * @enum {string}
              */
@@ -1313,8 +1314,18 @@ export type components = {
              */
             readonly id: string;
             /**
+             * @description `true` for a mainnet destination change, `false` for a testnet destination change.
+             * @example false
+             */
+            readonly livemode: boolean;
+            /**
+             * @description The network that changed, as a CAIP-2 id.
+             * @example eip155:84532
+             */
+            readonly network: string;
+            /**
              * @description The wallet that new payments go to, as a CAIP-10 account id. `null` for `retire`.
-             * @example eip155:1:0x1111111111111111111111111111111111111111
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
              */
             readonly new: string | null;
             /**
@@ -1344,8 +1355,8 @@ export type components = {
              */
             readonly created_at: string;
             /**
-             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
-             * @example eip155:1:0x1111111111111111111111111111111111111111
+             * @description Your wallet for this network, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
             /**
@@ -1359,8 +1370,18 @@ export type components = {
              */
             readonly id: string;
             /**
+             * @description `true` for a mainnet destination, `false` for a testnet destination.
+             * @example false
+             */
+            readonly livemode: boolean;
+            /**
+             * @description The network that this destination receives payments on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
+            readonly network: string;
+            /**
              * @description The owner wallet's signature of `signed_text`.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly owner_signature: string;
             /**
@@ -1374,7 +1395,8 @@ export type components = {
              *
              *     Merchant: Acme Ltd (7f3c2a9e-1b4d-4c8a-9e2f-5d6b7a8c9d0e)
              *     Origin: https://app.zkpay.cc
-             *     Network family: eip155
+             *     Mode: test
+             *     Network: Base Sepolia (eip155:84532)
              *     New destination: 0x1111111111111111111111111111111111111111
              *     Applies to: new ids only; issued ids keep paying their own destination
              *     Nonce: a38caa2e82d26142e6ec0f4bda813be4
@@ -1382,7 +1404,7 @@ export type components = {
              */
             readonly signed_text: string | null;
             /**
-             * @description `active`: new payments can go to it. `replaced`: another wallet took its place. `retired`: you retired it. Payments that already pay the wallet keep paying it in every case.
+             * @description `active`: new payments on this network can go to it. `replaced`: another wallet took its place on this network. `retired`: you retired it on this network. Payments that already pay the wallet keep paying it in every case.
              * @example active
              */
             readonly status: string;
@@ -1776,7 +1798,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
@@ -1925,10 +1947,10 @@ export type components = {
         };
         readonly OnboardedDestinationDto: {
             /**
-             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
-             * @example eip155:1:0x1111111111111111111111111111111111111111
+             * @description Your wallet for this network, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
              */
-            readonly caip10: string;
+            readonly destination: string;
             /**
              * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
              * @example eip155
@@ -1939,6 +1961,16 @@ export type components = {
              * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
              */
             readonly id: string;
+            /**
+             * @description `true` for a mainnet destination, `false` for a testnet destination.
+             * @example false
+             */
+            readonly livemode: boolean;
+            /**
+             * @description The network that this destination receives payments on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
+            readonly network: string;
             /**
              * @description Always `active`, so new payments can go to it.
              * @example active
@@ -1959,7 +1991,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
@@ -1969,25 +2001,25 @@ export type components = {
              */
             readonly create_starter_keys: boolean;
             /**
-             * @description Your wallets, at most one for each network family.
+             * @description Your wallets, at most one for each network.
              * @example [
              *       {
              *         "destination": "0x1111111111111111111111111111111111111111",
-             *         "family": "eip155"
+             *         "network": "eip155:84532"
              *       }
              *     ]
              */
             readonly destinations: readonly {
                 /**
-                 * @description The address of your wallet. It takes payments on every network of its family.
+                 * @description The address of your wallet for this network.
                  * @example 0x1111111111111111111111111111111111111111
                  */
                 readonly destination: string;
                 /**
-                 * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
-                 * @example eip155
+                 * @description A network name (such as `base` or `base-sepolia`) or CAIP-2 id (such as `eip155:8453`).
+                 * @example eip155:84532
                  */
-                readonly family: string;
+                readonly network: string;
             }[];
         };
         readonly PayerPaymentDto: {
@@ -2451,8 +2483,8 @@ export type components = {
              */
             readonly created_at: string;
             /**
-             * @description Your wallet, as a CAIP-10 account id. It takes payments on every network of its family, not only on the one in this id.
-             * @example eip155:1:0x1111111111111111111111111111111111111111
+             * @description Your wallet for this network, as a CAIP-10 account id.
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
             /**
@@ -2466,10 +2498,24 @@ export type components = {
              */
             readonly id: string;
             /**
+             * @description `true` for a mainnet destination, `false` for a testnet destination.
+             * @example false
+             */
+            readonly livemode: boolean;
+            /**
+             * @description The network that this destination receives payments on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
+            readonly network: string;
+            /**
              * @description Always `active`, so new payments can go to it.
              * @example active
              */
             readonly status: string;
+        };
+        readonly PinnedDestinationListDto: {
+            /** @description The destinations that were added or updated. */
+            readonly data: readonly components["schemas"]["PinnedDestinationDto"][];
         };
         readonly ReachedPaymentDto: {
             /**
@@ -2581,7 +2627,7 @@ export type components = {
              */
             readonly deposit_address?: string;
             /**
-             * @description The address of your wallet, which the money is forwarded to. Required when you send neither a token nor `id`. With an API key or a sign-in, leave it out: authenticated accounts always use their active destination from the dashboard, and sending `destination` fails with `409 destination_managed_by_account`.
+             * @description The address of your wallet, which the money is forwarded to. Required when you send neither a token nor `id`. With an API key or a sign-in, leave it out: your account always uses its active destination from the dashboard, and sending `destination` fails with `409 destination_managed_by_account`.
              * @example 0x1111111111111111111111111111111111111111
              */
             readonly destination?: string;
@@ -2638,7 +2684,7 @@ export type components = {
              */
             readonly reuse_channel?: boolean;
             /**
-             * @description Optional https URL that receives the events of this payment (or new payment channel). With an API key or a sign-in, setting it overrides your dashboard webhook endpoints for this payment only; leaving it out uses your dashboard endpoints. zkpay sends it a test request first, which has to answer within 5 seconds.
+             * @description An https address for the events of this payment, or of a new payment channel. With an API key or a sign-in, it replaces your dashboard webhook endpoints for this payment only; leave it out to use your dashboard endpoints. zkpay sends it a test request first, which has to answer within 5 seconds.
              * @example https://shop.example/webhooks/zkpay
              */
             readonly webhook_url?: string;
@@ -2681,11 +2727,11 @@ export type components = {
              * @example 5bfe64eb-6900-42db-ae75-3a121ac00a2b
              */
             readonly change_id: string;
-            /** @description Your payment channels that still pay this wallet. A payment id can never change its destination, so replace these wherever you show them. */
+            /** @description Your payment channels on this network that still pay this wallet. A payment id can never change its destination, so replace these wherever you show them. */
             readonly channel_payments: components["schemas"]["ChannelPaymentsDto"];
             /**
              * @description The wallet you retired, as a CAIP-10 account id.
-             * @example eip155:1:0x1111111111111111111111111111111111111111
+             * @example eip155:84532:0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
             /**
@@ -2698,6 +2744,16 @@ export type components = {
              * @example 0b6f7c1e-3a2d-4e5f-8a9b-1c2d3e4f5a6b
              */
             readonly id: string;
+            /**
+             * @description `true` for a mainnet destination, `false` for a testnet destination.
+             * @example false
+             */
+            readonly livemode: boolean;
+            /**
+             * @description The network that this destination was retired on, as a CAIP-2 id.
+             * @example eip155:84532
+             */
+            readonly network: string;
             /**
              * @description When you retired the destination, in UTC.
              * @example 2026-12-29T16:00:00Z
@@ -2717,7 +2773,7 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
         };
@@ -2770,19 +2826,21 @@ export type components = {
             readonly action_nonce?: string;
             /**
              * @description The owner wallet's signature of the `text` from `POST /v2/auth/actions`. You can send it in the `X-Zkpay-Action-Signature` header instead.
-             * @example 0x3eb4c609742ba9139968a0157f12ee5572bfcdabf9f3e654d447c8ee2f668f1f675da9e5f9f199c34ef9d8de61bbcaba69082bc59192111747c74d5e41800c911c
+             * @example 0x93771c34bda03d756cfd52e231311136c24f3795e50ba595214164330ccab56654b4999a545be2c670190a2207055e2028caff5743a6a7bfa5e3349fb9a0379b1b
              */
             readonly action_signature?: string;
             /**
-             * @description The address of your wallet. It takes payments on every network of its family.
+             * @description The address of your wallet for the selected network or networks.
              * @example 0x1111111111111111111111111111111111111111
              */
             readonly destination: string;
             /**
-             * @description The network family, such as `eip155` for EVM networks, `solana` or `sui`.
-             * @example eip155
+             * @description One or more distinct networks in the same family and mode (all mainnets or all testnets).
+             * @example [
+             *       "eip155:84532"
+             *     ]
              */
-            readonly family: string;
+            readonly networks: readonly string[];
         };
         readonly SignInInputDto: {
             /**
@@ -3401,6 +3459,10 @@ export interface operations {
     readonly DestinationsController_listDestinations: {
         readonly parameters: {
             readonly query?: {
+                /** @description `true` for mainnet destinations only, `false` for testnet destinations only. */
+                readonly livemode?: boolean;
+                /** @description Only destinations for this network (name or CAIP-2 id). */
+                readonly network?: string;
                 /** @description Only destinations with this status. New payments can go to an `active` one. Another wallet took the place of a `replaced` one, and you retired a `retired` one. */
                 readonly status?: "active" | "replaced" | "retired";
             };
@@ -3458,7 +3520,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["PinnedDestinationDto"];
+                    readonly "application/json": components["schemas"]["PinnedDestinationListDto"];
                 };
             };
             /** @description `no_merchant`: the wallet that signed in has no account yet. `forbidden`: the API key or the role of the wallet does not allow this. */
@@ -3531,7 +3593,10 @@ export interface operations {
     };
     readonly DestinationsController_listDestinationChanges: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description `true` for mainnet destinations only, `false` for testnet destinations only. */
+                readonly livemode?: boolean;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
