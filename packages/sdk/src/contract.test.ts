@@ -1,6 +1,6 @@
 import type { Snapshot } from '@zkpay/registry';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createZkpay, type CreatePaymentParams, type ZkpayClient } from './index.js';
+import { SdkConfigError, createZkpay, type CreatePaymentParams, type ZkpayClient } from './index.js';
 
 const {
   ZKPAY_CONTRACT_API_URL: baseUrl = '',
@@ -41,6 +41,31 @@ describe.skipIf(baseUrl === '')('a running zkpay API', () => {
     { network: 'sui-testnet', asset: 'SUI', amount: '12500000000' },
   ])('takes a payment in $asset on $network', async (params) => {
     await expect(connect(testKey).createPayment(params)).resolves.toBeDefined();
+  });
+
+  it('rejects passing destination when apiKey is set', async () => {
+    await expect(
+      connect(testKey).createPayment({
+        ...USDC,
+        destination: '0x1111111111111111111111111111111111111111',
+      }),
+    ).rejects.toBeInstanceOf(SdkConfigError);
+  });
+
+  it('reuses the same payment channel on repeated getOrCreateChannel calls', async () => {
+    const zkpay = connect(testKey);
+    const params = {
+      network: 'base-sepolia',
+      asset: 'USDC',
+      referenceId: 'contract-channel',
+    };
+
+    const first = await zkpay.getOrCreateChannel(params);
+    const second = await zkpay.getOrCreateChannel(params);
+
+    expect(second.payment.id).toBe(first.payment.id);
+    expect(second.depositAddress).toBe(first.depositAddress);
+    expect(second.payment.warnings ?? []).toEqual([]);
   });
 
   it('refuses a payment on a testnet with a live key', async () => {

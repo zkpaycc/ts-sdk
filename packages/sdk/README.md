@@ -1,6 +1,6 @@
 # `@zkpay/sdk`
 
-Creates zkpay payments, checks whether they are paid and verifies webhooks. Your server computes each payment address itself, so nobody at zkpay can change where the money goes.
+Creates zkpay payments, checks whether they are paid and verifies webhooks. Your server derives and checks every payment address itself, so nobody at zkpay can change where the money goes.
 
 ## Install
 
@@ -12,7 +12,7 @@ It needs Node.js 26 or newer.
 
 ## Create a payment
 
-With a zkpay account (`apiKey`), your account's active destination from the dashboard is always used automatically:
+With a zkpay account (`apiKey`), every payment goes to your active destination from the dashboard:
 
 ```ts
 import { createZkpay, parseAssetAmount } from '@zkpay/sdk';
@@ -47,16 +47,16 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 | Option | What it does |
 | --- | --- |
 | `network`, `asset` | Where and in what the customer pays, from [the table below](#networks-and-assets) |
-| `destination` | Required when `apiKey` is not set. Rejected with `apiKey` (accounts always use their active dashboard destination) |
+| `destination` | Required when `apiKey` is not set. Rejected with `apiKey`, because accounts always use their active dashboard destination |
 | `amount` | In the asset's smallest unit. Leave it out to accept any amount |
 | `redirectUrl`, `cancelUrl` | Where checkout sends the customer after the payment, and where its back link goes before it |
 | `returnOn` | `'detected'` lets the customer return as soon as the full amount is seen on chain, `'confirmed'` only once it is final |
 | `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 60 at most, and `0` turns it off |
 | `quoteExpiry` | When the price stops being valid |
 | `referenceId`, `metadata` | Your own labels, such as an order number. `referenceId` needs an `apiKey` |
-| `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; when `apiKey` is set, overrides dashboard endpoints for this payment only |
+| `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; with an `apiKey`, it replaces your dashboard endpoints for this payment only |
 
-The SDK retries a failed request with the same payment, so a network error never creates a second one. If there is still no clear answer, `createPayment` throws a `TransportError`. The payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
+The SDK retries a failed request safely, using an idempotency key with an `apiKey` and the same payment id without one, so a network error never creates a second payment. If an anonymous `createPayment` still ends in a `TransportError`, the payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
 
 ## Check whether it is paid
 
@@ -175,7 +175,7 @@ Everything is optional in `createZkpay()`. A mistake in an option throws right t
 
 An exchange deposit address works as a destination only if the exchange needs no memo or tag.
 
-To change your destination wallet, update it in the dashboard. New payments immediately use the new wallet, and older orders and payment channels keep working automatically because every payment id commits to its own destination.
+To change your destination wallet, update it in the dashboard. New payments go to the new wallet right away. Older orders and payment channels keep paying their original wallet and keep working without any code change.
 
 ## Check things yourself
 
