@@ -36,7 +36,11 @@ import {
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from './programs.js';
-import { createSolanaRpcReader, type FetchSolanaReader } from './reader.js';
+import {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+  createSolanaRpcReader,
+  type FetchSolanaReader,
+} from './reader.js';
 import { computeFreshDestinationMinimum } from './rent.js';
 import { schemeConstants } from './scheme.js';
 import {
@@ -138,7 +142,14 @@ describe('a sweep on a cluster', () => {
     });
     const landed = (await reader.request({
       method: 'getTransaction',
-      params: [getSignatureFromTransaction(transaction)],
+      params: [
+        getSignatureFromTransaction(transaction),
+        {
+          commitment: 'confirmed',
+          encoding: 'base64',
+          maxSupportedTransactionVersion: SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+        },
+      ],
     })) as { readonly meta: { readonly logMessages: readonly string[] } };
     return readSweepOutcome(unsigned, landed.meta.logMessages);
   }

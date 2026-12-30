@@ -11,7 +11,11 @@ import { readBalances } from './balances.js';
 import { deriveDeposit } from './deposit.js';
 import { checkDestination } from './destination.js';
 import { buildSolanaPaymentRequest } from './payment-request.js';
-import { createSolanaRpcReader, type SolanaRpcReaderOptions } from './reader.js';
+import {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+  createSolanaRpcReader,
+  type SolanaRpcReaderOptions,
+} from './reader.js';
 
 export { computeFee as computeSolanaFee } from '../fee.js';
 export { decodeSolanaPubkeyRaw } from './address.js';
@@ -44,6 +48,7 @@ export { schemeConstants, type SolanaSchemeConstants } from './scheme.js';
 export { decodeSolanaTokenAccount, type SolanaTokenAccount } from './token-account.js';
 export { readSolanaTokenStandard, type SolanaTokenStandard } from './token-standard.js';
 export {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
   buildSolanaPaymentRequest,
   createSolanaRpcReader,
   formatSolanaAddress,

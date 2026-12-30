@@ -8,7 +8,10 @@ import {
   type KeyPairSigner,
 } from '@solana/kit';
 import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
-import type { FetchSolanaReader } from '@zkpay/sdk/solana';
+import {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+  type FetchSolanaReader,
+} from '@zkpay/sdk/solana';
 import {
   readSweepOutcome,
   toTransactionMessage,
@@ -57,12 +60,17 @@ export async function signSweep(
   const id = getSignatureFromTransaction(transaction);
 
   async function readLogs(): Promise<readonly string[] | undefined> {
-    const config = { ...CONFIRMED, encoding: 'base64', maxSupportedTransactionVersion: 0 };
+    const config = {
+      ...CONFIRMED,
+      encoding: 'base64',
+      maxSupportedTransactionVersion: SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+    };
     const landed = (await request({
       method: 'getTransaction',
       params: [id, config],
     })) as LandedTransaction | null;
-    return landed === null ? undefined : (landed.meta?.logMessages ?? []);
+    if (landed === null || landed.meta === null) return undefined;
+    return landed.meta.logMessages ?? [];
   }
 
   async function readStatus(): Promise<TransactionStatus<SweepOutcome>> {

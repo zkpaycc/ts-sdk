@@ -13,6 +13,7 @@ import {
   tokenAsset,
 } from '../../test/solana/payment.js';
 import {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
   SYSTEM_PROGRAM_ID,
   computeFreshDestinationMinimum,
   computeSolanaProgramHash,
@@ -67,6 +68,7 @@ describe('the Solana adapter', () => {
   });
 
   it('leaves Kit and the sweep builder out of the light entry', async () => {
+    expect(SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION).toBe(1);
     const { metafile } = await esbuild.build({
       entryPoints: [path.join(import.meta.dirname, 'index.ts')],
       bundle: true,

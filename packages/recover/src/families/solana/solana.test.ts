@@ -7,6 +7,7 @@ import {
 } from '@solana/kit';
 import { encodeId } from '@zkpay/core';
 import {
+  SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
   SYSTEM_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -332,6 +333,33 @@ describe('zkpay-recover with SOL', () => {
       expect(await sweep(id)).toMatchObject({ exitCode: 0, json: { unconfirmed: [] } });
       expect(asked).toBe(3);
       expect(cluster.sent).toHaveLength(1);
+    });
+
+    it('reads a version 1 transaction when the node rejects older maxSupportedTransactionVersion values', async () => {
+      cluster.transactionVersion = 1;
+      const { exitCode, json } = await sweep(id);
+      const getTxCall = cluster.calls.find(({ method }) => method === 'getTransaction');
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({ assets: [{ merchant: '5000000' }], unconfirmed: [] });
+      expect(getTxCall?.params[1]).toEqual({
+        commitment: 'confirmed',
+        encoding: 'base64',
+        maxSupportedTransactionVersion: SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
+      });
+    });
+
+    it('retries when getTransaction temporarily returns meta: null', async () => {
+      let asked = 0;
+      cluster.intercept = ({ method }) => {
+        if (method !== 'getTransaction') return undefined;
+        asked += 1;
+        return asked < 3 ? { result: { meta: null } } : undefined;
+      };
+      expect(await sweep(id)).toMatchObject({
+        exitCode: 0,
+        json: { assets: [{ merchant: '5000000' }], unconfirmed: [] },
+      });
+      expect(asked).toBe(3);
     });
 
     it('does not believe an error before the network confirmed it', async () => {
