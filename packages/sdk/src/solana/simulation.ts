@@ -36,6 +36,6 @@ export async function simulate(
 
 export function describeFailure({ err, logs }: SimulationResult): string {
   const { message } = getSolanaErrorFromTransactionError(err ?? '');
-  const lastLine = logs?.at(-1);
-  return lastLine === undefined ? message : `${message} (${lastLine})`;
+  const failure = logs?.findLast((line) => line.includes(' failed: '));
+  return failure === undefined ? message : `${message} (${failure})`;
 }

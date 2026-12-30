@@ -144,7 +144,7 @@ describe('a Solana payment', () => {
       });
 
       it('is refused when it is too small to wait in the deposit', async () => {
-        await expect(prepare(payment, rent - 1n)).rejects.toThrow('insufficient funds for rent');
+        await expect(prepare(payment, rent - 1n)).rejects.toThrow(/insufficient funds for rent$/);
       });
 
       it('stays in the deposit while it is too small to open the wallet', async () => {
