@@ -20,7 +20,6 @@ export const API_ERROR_CODES = Object.freeze({
   destinationNotPinned: 'destination_not_pinned',
   kindNotSupported: 'kind_not_supported',
   webhookUrlNotAllowed: 'webhook_url_not_allowed',
-  webhookUrlRequiresEndpoint: 'webhook_url_requires_endpoint',
   endpointUnreachable: 'endpoint_unreachable',
   depositMismatch: 'deposit_mismatch',
   paymentAlreadyRegistered: 'payment_already_registered',
