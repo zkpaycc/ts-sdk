@@ -29,6 +29,7 @@
   - Fix: a payer whose token account has CPI Guard on gets a transfer to the deposit address. The plan was a payment through the program, which Token-2022 refuses for such an account.
   - Fix: a transfer to the deposit address carries `computeUnitLimit` and `computeUnitPriceMicroLamports` too. It went out without the priority fee.
   - Fix: with `priorDepositTokenAccount`, `prepareSolanaPayment` reads the balance of that account and takes it along. It looked at the deposit's own token account.
+  - `parseSolanaLogsByCall` in `@zkpay/sdk/solana` lists what each call of the program wrote to the log.
   
   On Sui:
   
