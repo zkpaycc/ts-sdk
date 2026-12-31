@@ -119,9 +119,7 @@ type RequestBody = Omit<OrUndefined<RegisterPaymentRequest>, 'kind'> & {
   readonly kind: CreatePaymentParams['kind'];
 };
 
-type Terms = Pick<RequestBody, 'network' | 'asset' | 'amount' | 'quote_expiry' | 'kind'>;
-
-const IDEMPOTENCY_KEY_RE = /^[\x20-\x7e]{1,255}$/;
+const IDEMPOTENCY_KEY_RE = /^(?! )[\x20-\x7e]{1,255}(?<! )$/;
 
 function toDetails({
   metadata,
@@ -163,8 +161,12 @@ function resolveTerms(
 
 function readIdempotencyKey({ idempotencyKey }: CreatePaymentParams): string {
   if (idempotencyKey === undefined) return globalThis.crypto.randomUUID();
-  if (IDEMPOTENCY_KEY_RE.test(idempotencyKey)) return idempotencyKey;
-  throw new SdkConfigError('idempotencyKey must have 1 to 255 printable ASCII characters');
+  if (typeof idempotencyKey === 'string' && IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+    return idempotencyKey;
+  }
+  throw new SdkConfigError(
+    'idempotencyKey must be 1 to 255 printable ASCII characters, without a space at either end',
+  );
 }
 
 async function verifyPayment(
@@ -193,13 +195,18 @@ async function refuseBadDestination(
 }
 
 /** The id proves the payment only against itself, so the API could still answer with another one. */
-function assertAsAsked(payment: Payment, asked: Terms, askedExpiry?: number): void {
+function assertAsAsked(payment: Payment, asked: RequestBody): void {
+  const { quote_expiry: expiry, kind, reference_id: reference } = asked;
   const isAsAsked = {
     network: payment.network === asked.network,
     asset: isSameId(payment.asset, asked.asset ?? null),
     amount: payment.amount === (asked.amount ?? null),
-    quote_expiry: isSameTime(payment.quote_expiry, askedExpiry),
-    kind: asked.kind === undefined || payment.kind === asked.kind,
+    quote_expiry: isSameTime(
+      payment.quote_expiry,
+      expiry === undefined ? undefined : Date.parse(expiry) / 1000,
+    ),
+    kind: kind === undefined || payment.kind === kind,
+    reference_id: reference === undefined || payment.owner?.reference_id === reference,
   };
   const field = Object.entries(isAsAsked).find(([, isSame]) => !isSame)?.[0];
   if (field === undefined) return;
@@ -228,7 +235,8 @@ export async function createPaymentWithTerms(
   }
   const { amount, quoteExpiry, kind } = params;
   const expiry = quoteExpiry === undefined ? undefined : toUnixSeconds(quoteExpiry);
-  const terms: Terms = {
+  const body: RequestBody = {
+    ...toDetails(params),
     network: network.caip2,
     asset: asset.caip19,
     amount: amount === undefined ? undefined : toAtomicAmount(amount).toString(),
@@ -236,14 +244,16 @@ export async function createPaymentWithTerms(
     kind,
   };
 
-  const answer = await context.api.request({
-    method: 'POST',
-    path: '/v2/payments',
-    body: { ...terms, ...toDetails(params) },
-    idempotencyKey,
+  const request = { method: 'POST', path: '/v2/payments', body, idempotencyKey } as const;
+  const answer = await context.api.request(request).catch((err: unknown) => {
+    if (!isTemporary(err)) throw err;
+    throw new TransportError(
+      `The payment may exist, so make the same call again with error.idempotencyKey. ${(err as Error).message}`,
+      { cause: err, idempotencyKey },
+    );
   });
   const payment = await verifyPayment(answer, context);
-  assertAsAsked(payment, terms, expiry);
+  assertAsAsked(payment, body);
   logWarnings(payment, context);
   return { payment, checkoutUrl: payment.checkout_url };
 }
@@ -288,6 +298,9 @@ export async function registerPayment(
   if (payment.id !== minted.id) {
     throw new DestinationMismatchError('id', 'The API returned another payment than the new one');
   }
+  if (params.kind !== undefined && payment.kind !== params.kind) {
+    throw new DestinationMismatchError('kind', 'The API returned the payment with another kind');
+  }
   logWarnings(payment, context);
   return { payment, checkoutUrl: minted.checkoutUrl };
 }
@@ -300,21 +313,21 @@ export async function getOrCreateChannel(
     throw new SdkConfigError('getOrCreateChannel requires a non-empty referenceId');
   }
   const { network, asset } = resolveTerms(params, context.merchant);
-  const terms = { network: network.caip2, asset: asset.caip19, kind: 'per_customer' };
+  const body: RequestBody = {
+    ...toDetails(params),
+    network: network.caip2,
+    asset: asset.caip19,
+    kind: 'per_customer',
+    reuse_channel: true,
+  };
   const answer = await context.api.request({
     method: 'POST',
     path: '/v2/payments',
-    body: { ...terms, reuse_channel: true, ...toDetails(params) },
+    body,
     idempotencyKey: globalThis.crypto.randomUUID(),
   });
   const payment = await verifyPayment(answer, context);
-  assertAsAsked(payment, terms);
-  if (payment.owner?.reference_id !== params.referenceId) {
-    throw new DestinationMismatchError(
-      'reference_id',
-      'The API returned a channel with another reference_id',
-    );
-  }
+  assertAsAsked(payment, body);
   logWarnings(payment, context);
   return {
     payment,

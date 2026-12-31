@@ -114,9 +114,15 @@ export class FakeApi {
     return this.find(pathname.split('/').at(-1) ?? '');
   }
 
-  private findChannel({ network, reference_id: reference }: Registration): Payment | undefined {
+  private findChannel(body: Registration): Payment | undefined {
     return [...this.payments.values()].find(
-      (payment) => payment.network === network && payment.owner?.reference_id === reference,
+      ({ network, asset, kind, amount, quote_expiry: expiry, owner }) =>
+        network === body.network &&
+        asset === body.asset &&
+        kind === 'per_customer' &&
+        amount === null &&
+        expiry === null &&
+        owner?.reference_id === body.reference_id,
     );
   }
 
