@@ -230,7 +230,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails with `error.cause.$kind` set to `CongestedObjects` when too many payments use the contract at the same moment. That costs only gas: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. An app that Vite or esbuild bundles takes the network's own `/pay` import from that table instead, because a bundler doesn't find the parts that this one loads. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails with `error.cause.$kind` set to `CongestedObjects` when too many payments use the contract at the same moment. That costs only gas: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 
