@@ -1,8 +1,9 @@
 import { isAddressEqual, zeroAddress, type Address, type Hex } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { MERCHANT, makeEvmPayment } from '../../test/evm/payment.js';
+import { WrongNetworkError } from '../errors.js';
 import { schemeConstants } from './index.js';
-import { planEvmPayment, sendEvmPayment, type Eip1193Like } from './pay.js';
+import { planEvmPayment, sendEvmPayment, type Eip1193Like, type EvmPaymentPlan } from './pay.js';
 
 const { factory } = schemeConstants();
 
@@ -91,41 +92,121 @@ describe('planEvmPayment native priorDepositBalance guard', () => {
   });
 });
 
-describe('sendEvmPayment onSubmitted', () => {
-  it('fires onSubmitted after wallet_sendCalls returns a batch id and before wallet_getCallsStatus resolves', async () => {
-    const payment = await makeEvmPayment({ destination: MERCHANT });
-    const plan = planEvmPayment({
-      id: payment.id,
-      anchor: payment.anchor,
-      amount: 100_000n,
+describe('sendEvmPayment', () => {
+  const BASE_SEPOLIA = 84_532;
+  const SENT_HASH: Hex = `0x${'cd'.repeat(32)}`;
+  const BATCH_HASH: Hex = `0x${'ab'.repeat(32)}`;
+  let batch: EvmPaymentPlan;
+  let single: EvmPaymentPlan;
+
+  beforeEach(async () => {
+    const { id, anchor } = await makeEvmPayment({ destination: MERCHANT });
+    const amount = 100_000n;
+    batch = planEvmPayment({
+      id,
+      anchor,
+      amount,
       priorDepositBalance: 50n,
       atomicSupport: 'supported',
     });
-    const order: string[] = [];
-    const txHash: Hex = `0x${'ab'.repeat(32)}`;
-    const provider: Eip1193Like = {
-      request: vi.fn(({ method }: { readonly method: string }) => {
-        order.push(method);
-        if (method === 'wallet_sendCalls') return Promise.resolve({ id: 'batch-1' });
-        if (method === 'wallet_getCallsStatus') {
-          return Promise.resolve({ status: 200, receipts: [{ transactionHash: txHash }] });
-        }
-        return Promise.reject(new Error(`Unexpected method ${method}`));
-      }),
-    };
+    single = planEvmPayment({ id, anchor, amount });
+  });
 
-    const result = await sendEvmPayment({
+  function refusal(code: number): Error {
+    return Object.assign(new Error(`refused with ${String(code)}`), { code });
+  }
+
+  /** Is on Base Sepolia and takes batches, unless a test changes an answer. */
+  function fakeWallet(change: Readonly<Record<string, unknown>> = {}) {
+    const answers: Readonly<Record<string, unknown>> = {
+      eth_chainId: '0x14a34',
+      eth_sendTransaction: SENT_HASH,
+      wallet_sendCalls: { id: 'batch-1' },
+      wallet_getCallsStatus: { status: 200, receipts: [{ transactionHash: BATCH_HASH }] },
+      ...change,
+    };
+    const requests: string[] = [];
+    const provider: Eip1193Like = {
+      request: ({ method }) => {
+        requests.push(method);
+        const answer = answers[method];
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      },
+    };
+    return { provider, requests };
+  }
+
+  function send(plan: EvmPaymentPlan, provider: Eip1193Like, onSubmitted?: () => void) {
+    const timing = { pollIntervalMs: 1, pollTimeoutMs: 5 };
+    return sendEvmPayment({
       plan,
       from: MERCHANT,
-      chainId: 84532,
+      chainId: BASE_SEPOLIA,
       provider,
-      pollIntervalMs: 1,
-      onSubmitted: () => {
-        order.push('onSubmitted');
-      },
+      onSubmitted,
+      ...timing,
+    });
+  }
+
+  it('reports a batch as submitted before it asks for the transaction', async () => {
+    const { provider, requests } = fakeWallet();
+
+    const result = await send(batch, provider, () => {
+      requests.push('onSubmitted');
     });
 
-    expect(result).toEqual({ hash: txHash, kind: 'eip5792-batch' });
-    expect(order).toEqual(['wallet_sendCalls', 'onSubmitted', 'wallet_getCallsStatus']);
+    expect(result).toEqual({ hash: BATCH_HASH, kind: 'eip5792-batch' });
+    expect(requests).toEqual(['wallet_sendCalls', 'onSubmitted', 'wallet_getCallsStatus']);
+  });
+
+  it.each([5700, 5740, 5750, 5760, 4200, -32601])(
+    'sends a plain transfer when the wallet refuses the batch with %i',
+    async (code) => {
+      const { provider } = fakeWallet({ wallet_sendCalls: refusal(code) });
+
+      const result = await send(batch, provider);
+
+      expect(result).toEqual({ hash: SENT_HASH, kind: 'plain-transfer' });
+    },
+  );
+
+  it.each([
+    ['does not know the status method', { wallet_getCallsStatus: refusal(-32601) }, 'batch-1'],
+    ['does not support the status method', { wallet_getCallsStatus: refusal(4200) }, 'batch-1'],
+    ['has not found the transaction in time', { wallet_getCallsStatus: { status: 100 } }, 'batch-1'],
+    ['does not name the batch', { wallet_sendCalls: {} }, undefined],
+  ])('never pays again when the wallet took the batch and %s', async (_, change, batchId) => {
+    const { provider, requests } = fakeWallet(change);
+
+    const sent = send(batch, provider);
+
+    await expect(sent).rejects.toMatchObject({
+      name: 'PaymentUnconfirmedError',
+      code: 'PAYMENT_UNCONFIRMED',
+      batchId,
+    });
+    expect(requests).not.toContain('eth_sendTransaction');
+  });
+
+  it('says that nothing was paid when the wallet gave the batch up', async () => {
+    const { provider } = fakeWallet({ wallet_getCallsStatus: { status: 400 } });
+
+    await expect(send(batch, provider)).rejects.toThrow(
+      'Batched wallet call failed with status 400',
+    );
+  });
+
+  it.each([
+    ['a single payment', () => single, {}],
+    ['the transfer after a refused batch', () => batch, { wallet_sendCalls: refusal(4200) }],
+  ])('sends %s only on the network of the payment', async (_, planOf, change) => {
+    const { provider, requests } = fakeWallet({ ...change, eth_chainId: '0x1' });
+
+    const sent = send(planOf(), provider);
+
+    await expect(sent).rejects.toThrow(
+      new WrongNetworkError('The wallet', 'eip155:84532', 'eip155:1'),
+    );
+    expect(requests).not.toContain('eth_sendTransaction');
   });
 });

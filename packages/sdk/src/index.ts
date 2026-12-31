@@ -37,6 +37,7 @@ export {
   DestinationMismatchError,
   DestinationRefusedError,
   PaymentRefusedError,
+  PaymentUnconfirmedError,
   RpcError,
   SdkConfigError,
   TransportError,

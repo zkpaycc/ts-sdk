@@ -13,9 +13,13 @@
   - `buildCreateRegistryTx` from `/sui/sweep`. The transaction of `buildImmutablePublishTx` creates the `Registry` too.
   - `treasury` and `freezeListObjectId` from the `schemeConstants()` of `/sui`.
   - `contents` from `SuiObjectMetadata`.
+- `sendEvmPayment` throws the new `PaymentUnconfirmedError` when the wallet took the payment as a batch and doesn't name its transaction within 30 seconds. The payment can still arrive, so don't send it again.
 
 ### Patch Changes
 
+- `sendEvmPayment` doesn't pay twice any more when a wallet takes a batch but doesn't know `wallet_getCallsStatus`.
+- `sendEvmPayment` sends a single transaction only while the wallet is on the network of the payment, and otherwise throws a `WrongNetworkError`.
+- `sendEvmPayment` also falls back to a plain transfer when the wallet can't run a batch as a whole (error 5760).
 - Updated dependencies
   - @zkpay/core@2.11.0
   - @zkpay/registry@2.11.0

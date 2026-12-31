@@ -29,6 +29,7 @@ describe('unified lazy @zkpay/sdk/pay', () => {
           if (method === 'wallet_sendCalls') {
             return Promise.reject(Object.assign(new Error('not supported'), { code: 5700 }));
           }
+          if (method === 'eth_chainId') return Promise.resolve('0x7a69');
           if (method === 'eth_sendTransaction') {
             return Promise.resolve(`0x${'11'.repeat(32)}`);
           }

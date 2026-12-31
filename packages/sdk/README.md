@@ -203,7 +203,8 @@ Every error extends `ZkpayError` and has a `code`.
 | `TransportError` | No usable answer came back, from the API or from an RPC |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
-| `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC serves another network, refused the request, or did not return a balance |
+| `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
+| `PaymentUnconfirmedError` | The payer's wallet took an EVM payment as a batch, but it doesn't name the transaction. The payment can still arrive, so don't send it again before you know that it failed. `wallet_getCallsStatus` with the `batchId` tells |
 | `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token

@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Anvil, FUNDED_ACCOUNT, FUNDED_WALLET, HAS_ANVIL } from '../../test/evm/anvil.js';
 import { MERCHANT, makeEvmPayment, tokenAsset } from '../../test/evm/payment.js';
+import { WrongNetworkError } from '../errors.js';
 import { schemeConstants } from './index.js';
 import {
   decodeEvmPaymentReceipt,
@@ -126,6 +127,7 @@ describe.skipIf(!HAS_ANVIL)('EVM atomic pay on Anvil', () => {
         if (method === 'wallet_sendCalls') {
           throw new Error('unsupported', { cause: { code: 5700 } });
         }
+        if (method === 'eth_chainId') return '0x7a69';
         if (method === 'eth_sendTransaction') {
           const [tx] = params as [{ to: Address; data: Hex }];
           const r = await chain.transact({ from: FUNDED_WALLET.address, to: tx.to, data: tx.data });
@@ -175,5 +177,15 @@ describe.skipIf(!HAS_ANVIL)('EVM atomic pay on Anvil', () => {
     });
     expect(wcRes.kind).toBe('direct-native');
     expect(wcRes.hash).toMatch(/^0x[0-9a-f]{64}$/);
+
+    const onAnotherNetwork = sendEvmPayment({
+      plan: nativePlan,
+      from: FUNDED_WALLET.address,
+      chainId: 1,
+      walletClient,
+    });
+    await expect(onAnotherNetwork).rejects.toThrow(
+      new WrongNetworkError('The wallet', 'eip155:1', 'eip155:31337'),
+    );
   });
 });

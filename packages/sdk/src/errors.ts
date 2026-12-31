@@ -99,6 +99,22 @@ export class PaymentRefusedError extends ZkpayError {
   }
 }
 
+/** The wallet took the payment, so it can still arrive. Sending it again can pay twice. */
+export class PaymentUnconfirmedError extends ZkpayError {
+  override readonly name = 'PaymentUnconfirmedError';
+  /** For `wallet_getCallsStatus`, if the wallet named one. */
+  readonly batchId: string | undefined;
+
+  constructor(batchId: string | undefined, options?: ErrorOptions) {
+    super(
+      'PAYMENT_UNCONFIRMED',
+      "The wallet took the payment, but it does not name the transaction. Don't send it again before you know that it failed",
+      options,
+    );
+    this.batchId = batchId;
+  }
+}
+
 export class TransportError extends ZkpayError {
   override readonly name = 'TransportError';
   /**
