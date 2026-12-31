@@ -11,6 +11,7 @@ import {
   OBJECT_DIGEST,
   createdId,
   publishContract,
+  publishedBy,
 } from '../../test/sui/publish.js';
 import { checkAnchor } from './anchor.js';
 import { buildImmutablePublishTx } from './deploy.js';
@@ -212,6 +213,15 @@ describe.each([
     ],
   ])('is refused when the publish transaction %s', async (_case, build) => {
     const contract = await publishContract(build());
+    node.chain.showContract(contract);
+    await expect(check(makeSuiId({ registry: contract.registryId }))).resolves.toEqual({
+      status: 'unsupported',
+      reason: 'code-mismatch',
+    });
+  });
+
+  it('is refused when the publish is a transaction of another version', async () => {
+    const contract = publishedBy(CONTRACT.transaction.with(0, 1));
     node.chain.showContract(contract);
     await expect(check(makeSuiId({ registry: contract.registryId }))).resolves.toEqual({
       status: 'unsupported',

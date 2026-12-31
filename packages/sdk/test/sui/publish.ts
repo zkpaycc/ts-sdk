@@ -28,6 +28,17 @@ export interface PublishedContract {
   readonly registryId: string;
 }
 
+/** Without gas coins `packageNumber` is 1: Sui makes a coin of an address balance first. */
+export function publishedBy(transaction: Uint8Array, packageNumber = 0): PublishedContract {
+  const digest = TransactionDataBuilder.getDigestFromBytes(transaction);
+  return {
+    transaction,
+    digest,
+    packageId: createdId(digest, packageNumber),
+    registryId: createdId(digest, packageNumber + 1),
+  };
+}
+
 export async function publishContract(
   transaction = buildImmutablePublishTx(DEPLOYER),
   gasFrom: 'a coin' | 'an address balance' = 'a coin',
@@ -37,16 +48,7 @@ export async function publishContract(
   transaction.setGasBudget(1);
   transaction.setExpiration({ Epoch: 1 });
   transaction.setGasPayment(gasFrom === 'a coin' ? [GAS_COIN] : []);
-  const bytes = await transaction.build();
-  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
-  /** Sui makes a coin of an address balance, before it publishes. */
-  const packageNumber = gasFrom === 'a coin' ? 0 : 1;
-  return {
-    transaction: bytes,
-    digest,
-    packageId: createdId(digest, packageNumber),
-    registryId: createdId(digest, packageNumber + 1),
-  };
+  return publishedBy(await transaction.build(), gasFrom === 'a coin' ? 0 : 1);
 }
 
 export const CONTRACT = await publishContract();
