@@ -136,9 +136,9 @@ export async function detectEvmAtomicCapability(
   account: Address,
   chainId: number,
 ): Promise<EvmAtomicCapability> {
-  const chainHex = `0x${chainId.toString(16)}`;
   try {
-    const question = { method: 'wallet_getCapabilities', params: [account, [chainHex]] };
+    const params = [account, [toHexQuantity(chainId)]];
+    const question = { method: 'wallet_getCapabilities', params };
     const raw = await answerInTime(provider.request(question));
     if (typeof raw !== 'object' || raw === null) return 'unsupported';
     const byChain = raw as Readonly<Record<string, WalletCapabilities>>;

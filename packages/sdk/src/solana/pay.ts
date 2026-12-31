@@ -9,6 +9,7 @@ import {
   type Address,
   type Blockhash,
   type Instruction,
+  type Transaction,
   type TransactionSigner,
 } from '@solana/kit';
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
@@ -30,7 +31,12 @@ import { parseSolanaLogLines } from './logs.js';
 import { toAccountInfo, type RpcAccount } from './reader.js';
 import { requireSuccess } from './refusal.js';
 import type { SolanaRpcLike } from './rpc.js';
-import { programErrorOf, simulate, type SimulationResult } from './simulation.js';
+import {
+  programErrorOf,
+  simulate,
+  type SimulationResult,
+  type TransactionError,
+} from './simulation.js';
 import {
   deriveDepositAccounts,
   deriveTokenAccounts,
@@ -380,7 +386,7 @@ async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactionLifeti
 }
 
 interface TransactionStatus {
-  readonly err: unknown;
+  readonly err: TransactionError | null;
 }
 
 /** `undefined` when the network does not have the transaction, or nobody can say. */
@@ -400,7 +406,9 @@ async function readStatus(
 }
 
 /** An error proves nothing: a node can pass the transaction on and then fail to answer. */
-async function submit(rpc: SolanaRpcLike, wire: string, signature: string): Promise<void> {
+async function submit(rpc: SolanaRpcLike, transaction: Transaction): Promise<string> {
+  const wire = getBase64EncodedWireTransaction(transaction);
+  const signature = getSignatureFromTransaction(transaction);
   try {
     await rpc.request({
       method: 'sendTransaction',
@@ -413,6 +421,7 @@ async function submit(rpc: SolanaRpcLike, wire: string, signature: string): Prom
       throw new PaymentFailedError(`its transaction ${signature} failed`, { cause: status.err });
     }
   }
+  return signature;
 }
 
 export async function sendSolanaPayment({
@@ -438,7 +447,5 @@ export async function sendSolanaPayment({
     lifetime ?? (await readLifetime(rpc)),
   );
   const signed = await signTransactionMessageWithSigners(message);
-  const signature = getSignatureFromTransaction(signed);
-  await submit(rpc, getBase64EncodedWireTransaction(signed), signature);
-  return { signature, executionMode };
+  return { signature: await submit(rpc, signed), executionMode };
 }

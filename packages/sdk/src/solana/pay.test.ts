@@ -3,6 +3,7 @@ import {
   address,
   createSolanaRpc,
   generateKeyPairSigner,
+  isSignature,
   type KeyPairSigner,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -157,18 +158,22 @@ describe('a Solana payment', () => {
     });
 
     describe('when the answer to the transaction is lost', () => {
-      const lost = new TransportError('No answer from the RPC');
-      const sendAndLose = async (plan: SolanaPaymentPlan, { isDelivered = true } = {}) => {
+      const unconfirmed = {
+        name: 'PaymentUnconfirmedError',
+        signature: expect.toSatisfy(isSignature) as string,
+        cause: { name: 'TransportError' },
+      };
+      const sendAndLoseAnswer = (plan: SolanaPaymentPlan) => {
         const request: FetchSolanaReader['request'] = async (call) => {
-          if (call.method !== 'sendTransaction') return rpc.request(call);
-          if (isDelivered) await rpc.request(call);
-          throw lost;
+          const answer = await rpc.request(call);
+          if (call.method === 'sendTransaction') throw new TransportError('No answer from the RPC');
+          return answer;
         };
         return sendSolanaPayment({ plan, signer: payer, rpc: { request } });
       };
 
       it('finds the payment that arrived', async () => {
-        const { signature } = await sendAndLose(await prepare(payment, 2_000_000n));
+        const { signature } = await sendAndLoseAnswer(await prepare(payment, 2_000_000n));
 
         expect((await readReceipt(signature)).logMessages).not.toEqual([]);
         expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
@@ -181,28 +186,24 @@ describe('a Solana payment', () => {
           cluster.give(payer.address, 1_000_000n);
         };
 
-        await expect(sendAndLose(plan)).rejects.toMatchObject({ name: 'PaymentFailedError' });
+        await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject({ name: 'PaymentFailedError' });
         expect(cluster.coinBalance(MERCHANT)).toBe(rent);
       });
 
       it('names the signature of a payment that can still arrive', async () => {
-        const sent = sendAndLose(await prepare(payment, 2_000_000n), { isDelivered: false });
+        const plan = await prepare(payment, 2_000_000n);
+        cluster.intercept = ({ method }) =>
+          method === 'sendTransaction' ? 'connection lost' : undefined;
 
-        await expect(sent).rejects.toMatchObject({
-          name: 'PaymentUnconfirmedError',
-          signature: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/) as string,
-          cause: lost,
-        });
+        await expect(send(plan)).rejects.toMatchObject(unconfirmed);
       });
 
       it('names the signature too when nobody can say what became of it', async () => {
         const plan = await prepare(payment, 2_000_000n);
-        const request: FetchSolanaReader['request'] = (call) =>
-          call.method === 'getLatestBlockhash' ? rpc.request(call) : Promise.reject(lost);
+        cluster.intercept = ({ method }) =>
+          method === 'getLatestBlockhash' ? undefined : 'connection lost';
 
-        await expect(
-          sendSolanaPayment({ plan, signer: payer, rpc: { request } }),
-        ).rejects.toMatchObject({ name: 'PaymentUnconfirmedError', cause: lost });
+        await expect(send(plan)).rejects.toMatchObject(unconfirmed);
       });
     });
 

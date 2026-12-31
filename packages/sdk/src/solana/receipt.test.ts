@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { PROGRAM_ID } from '../../test/solana/cluster.js';
 import { MERCHANT, PYUSD_MINT, USDC_MINT } from '../../test/solana/payment.js';
 import { formatSolanaAddress } from './address.js';
-import { decodeSolanaPaymentReceipt } from './pay.js';
+import { decodeSolanaPaymentReceipt } from './receipt.js';
 
 const DEPOSIT = formatSolanaAddress(new Uint8Array(32).fill(0x61));
 const PAYER = formatSolanaAddress(new Uint8Array(32).fill(0x62));
 
-function tokenBalance(accountIndex: number, mint: string, amount: string, owner?: string) {
-  return { accountIndex, mint, uiTokenAmount: { amount }, ...(owner === undefined ? {} : { owner }) };
+function tokenBalance(accountIndex: number, mint: string, amount: string, owner: string) {
+  return { accountIndex, mint, uiTokenAmount: { amount }, owner };
 }
 
 describe('decodeSolanaPaymentReceipt', () => {
@@ -29,7 +29,7 @@ describe('decodeSolanaPaymentReceipt', () => {
       tokenBalance(2, USDC_MINT, '500', DEPOSIT),
       tokenBalance(3, USDC_MINT, '310', DEPOSIT),
       tokenBalance(4, PYUSD_MINT, '7', MERCHANT),
-      tokenBalance(5, PYUSD_MINT, '1'),
+      { accountIndex: 5, mint: PYUSD_MINT, uiTokenAmount: { amount: '1' } },
     ],
   };
 

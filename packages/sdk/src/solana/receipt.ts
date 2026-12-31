@@ -1,6 +1,6 @@
 import { hexToBytes } from '@zkpay/core/bytes';
 import { decodeSolanaPubkeyRaw } from './address.js';
-import { parseSolanaLogLines, type DecodedSolanaLog } from './logs.js';
+import { parseSolanaLogLines, type DecodedSolanaLog, type SolanaFeeTo } from './logs.js';
 import { deriveSolanaDepositPda } from './pda.js';
 
 export interface DecodedSolanaReceiptCredit {
@@ -16,7 +16,7 @@ export interface DecodedSolanaReceiptSettlement {
   readonly mint: string | null;
   readonly merchantAmount: bigint;
   readonly feeAmount: bigint;
-  readonly feeTo?: 'treasury' | 'destination';
+  readonly feeTo?: SolanaFeeTo;
   readonly reason?: string;
 }
 
@@ -42,14 +42,11 @@ export interface SolanaReceiptInput {
 }
 
 function toSettlement(entry: DecodedSolanaLog, deposit: string): DecodedSolanaReceiptSettlement {
-  const { destination } = entry;
-  const mint = entry.isNative ? null : entry.mint;
-  if (entry.kind === 'swept') {
-    const { merchantAmount, fee: feeAmount, feeTo } = entry;
-    return { kind: 'swept', deposit, destination, mint, merchantAmount, feeAmount, feeTo };
-  }
-  const { amountHeld: merchantAmount, reason } = entry;
-  return { kind: 'deferred', deposit, destination, mint, merchantAmount, feeAmount: 0n, reason };
+  const { kind, destination } = entry;
+  const payout = { kind, deposit, destination, mint: entry.isNative ? null : entry.mint };
+  return entry.kind === 'swept'
+    ? { ...payout, merchantAmount: entry.merchantAmount, feeAmount: entry.fee, feeTo: entry.feeTo }
+    : { ...payout, merchantAmount: entry.amountHeld, feeAmount: 0n, reason: entry.reason };
 }
 
 function readSettlements(
