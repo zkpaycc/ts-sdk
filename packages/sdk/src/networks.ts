@@ -16,16 +16,11 @@ export type NetworkName =
 /** A network name such as `'base'`, or the CAIP-2 id the API returns in `payment.network`. */
 export type NetworkInput = NetworkName | (string & {});
 
-/** What a merchant writes for this network: its slug, or the CAIP-2 id of one without a slug. */
-export function toNetworkInput({ slug, caip2 }: Network): string {
-  return slug ?? caip2;
-}
-
 /** Finds a network by its registry slug or CAIP-2 id. An unknown one throws and lists the choices. */
 export function resolveNetwork(registry: RegistryClient, network: NetworkInput): Network {
   const found = registry.getNetworkBySlug(network) ?? registry.getNetwork(network);
   if (found === undefined) {
-    const choices = registry.listNetworks().map(toNetworkInput).join(', ');
+    const choices = registry.listNetworks().map(({ slug }) => slug).join(', ');
     throw new SdkConfigError(`Unknown network "${network}". Use one of: ${choices}`);
   }
   return found;

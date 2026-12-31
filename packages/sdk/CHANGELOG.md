@@ -13,6 +13,12 @@
   - `buildCreateRegistryTx` from `/sui/sweep`. The transaction of `buildImmutablePublishTx` creates the `Registry` too.
   - `treasury` and `freezeListObjectId` from the `schemeConstants()` of `/sui`.
   - `contents` from `SuiObjectMetadata`.
+- So are a few other leftovers:
+  
+  - `computeEip155Fee` from `/evm/sweep` and `computeSolanaFee` from `/solana`. Use `computeProtocolFee` from `@zkpay/sdk`, which splits an amount the same way on every network.
+  - `findProgramAddressSync` from `/solana`.
+  - `keyModeMismatch` from `API_ERROR_CODES`. The API sends `forbidden` with `key_mode_mismatch` in `details.reason`.
+  - The defaults for `cancel_url`, `return_on` and `auto_redirect_seconds` of a payment. The API always sends them, and an answer without them is a `TransportError`.
 - `sendEvmPayment` takes the network from the payment: `EvmPaymentPlan` has a `chainId`, and the option `chainId` is gone. A single transaction names that network and goes out only while the wallet is on it, otherwise you get a `WrongNetworkError`.
 - Sending a payment on EVM or Sui has two new errors:
   

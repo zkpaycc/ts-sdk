@@ -91,11 +91,6 @@ function toApiOptions(config: ZkpayConfig): ApiClientOptions {
 }
 
 export function parseConfig(config: ZkpayConfig = {}): ClientSettings {
-  if ('destinations' in config && (config as Record<string, unknown>)['destinations'] !== undefined) {
-    throw new SdkConfigError(
-      'createZkpay no longer takes destinations. With an apiKey your account uses its active destination from the dashboard; without an apiKey pass destination on createPayment.',
-    );
-  }
   assertOptions('createZkpay', config, CONFIG_OPTIONS);
   const { checkoutOrigin = DEFAULT_CHECKOUT_ORIGIN, webhookSigners, webhookEnvironment } = config;
   return {

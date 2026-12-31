@@ -8,7 +8,8 @@
   
   - Earlier versions don't work with this contract, and this version refuses Sui payments that were made for the one before. Update all five packages together and make new payments.
   - Every payment that goes straight to the contract now changes its shared `Registry`. When too many of them arrive at the same moment, Sui cancels some. That costs only gas and moves no money: pay again, or send the coins to the payment address, which has no such limit.
-- `SchemeDeployment.treasury` is optional, because a Sui contract has none. The unused `Network.traceApi` is gone.
+- `SchemeDeployment.treasury` is optional, because a Sui contract has none.
+- Every `Network` has a `slug`. `Network.launchable`, `Network.traceApi`, `Asset.logo` and `Asset.costInputs` are gone, because nothing read them.
 
 ## 2.10.0
 

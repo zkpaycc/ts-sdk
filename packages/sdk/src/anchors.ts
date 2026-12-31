@@ -14,7 +14,6 @@ import {
   type Snapshot,
 } from '@zkpay/registry';
 import { adapterOn, createChains, type Chains } from './chains.js';
-import { toNetworkInput } from './networks.js';
 
 const UPDATE_SDK = 'Update @zkpay/sdk to the latest version.';
 
@@ -74,7 +73,7 @@ function notOpenError(chains: Chains, network: Network): UnsupportedAnchorError 
       'not-deployed',
     );
   }
-  const open = findOpenNetworks(chains).map(toNetworkInput).join(', ');
+  const open = findOpenNetworks(chains).map(({ slug }) => slug).join(', ');
   return new UnsupportedAnchorError(
     `This version of @zkpay/sdk cannot create payments on ${network.name} yet. Networks that are open: ${open}`,
     'not-deployed',

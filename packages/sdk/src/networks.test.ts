@@ -1,7 +1,7 @@
 import { createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { SdkConfigError } from './errors.js';
-import { resolveNetwork, toNetworkInput } from './networks.js';
+import { resolveNetwork } from './networks.js';
 
 const registry = createRegistryClient(getSnapshot());
 
@@ -31,20 +31,6 @@ describe('resolveNetwork', () => {
   });
 });
 
-describe('toNetworkInput', () => {
-  it('returns the slug of a network that has one', () => {
-    expect(toNetworkInput(resolveNetwork(registry, 'base'))).toBe('base');
-  });
-
-  it('returns the id of a network that has no slug', () => {
-    const base = resolveNetwork(registry, 'base');
-    const local = { ...base, caip2: 'eip155:31337' };
-    delete local.slug;
-
-    expect(toNetworkInput(local)).toBe('eip155:31337');
-  });
-});
-
 describe('custom snapshot slugs', () => {
   it('resolves a brand-new network and slug without code changes', () => {
     const baseSnapshot = getSnapshot();
@@ -63,8 +49,6 @@ describe('custom snapshot slugs', () => {
       ],
     });
 
-    const found = resolveNetwork(customRegistry, 'anvil');
-    expect(found.caip2).toBe('eip155:31337');
-    expect(toNetworkInput(found)).toBe('anvil');
+    expect(resolveNetwork(customRegistry, 'anvil').caip2).toBe('eip155:31337');
   });
 });

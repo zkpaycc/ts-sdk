@@ -32,15 +32,10 @@ const FIRST_WAIT_MS = 250;
 const LONGEST_WAIT_MS = 4_000;
 const LONGEST_RETRY_AFTER_MS = 30_000;
 const TOO_MANY_REQUESTS = 429;
-const CONFLICT = 409;
 const SERVER_ERROR = 500;
 
-function isBusy({ status, details }: ZkpayApiError): boolean {
-  return (
-    status === TOO_MANY_REQUESTS ||
-    status >= SERVER_ERROR ||
-    (status === CONFLICT && details?.['reason'] === 'in_progress')
-  );
+function isBusy({ status }: ZkpayApiError): boolean {
+  return status === TOO_MANY_REQUESTS || status >= SERVER_ERROR;
 }
 
 export function isTemporary(err: unknown): boolean {

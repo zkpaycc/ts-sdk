@@ -17,7 +17,6 @@ import {
   type SolanaRpcReaderOptions,
 } from './reader.js';
 
-export { computeFee as computeSolanaFee } from '../fee.js';
 export { decodeSolanaPubkeyRaw } from './address.js';
 export {
   decodeSolanaAssetTerm,
@@ -38,7 +37,6 @@ export type { SolanaPaymentRequestOptions } from './payment-request.js';
 export {
   deriveSolanaAta,
   deriveSolanaDepositPda,
-  findProgramAddressSync,
   type DerivedSolanaAddress,
 } from './pda.js';
 export { computeSolanaProgramHash } from './program-check.js';

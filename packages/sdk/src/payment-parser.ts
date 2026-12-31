@@ -4,14 +4,14 @@ import { addressFormatOf } from './address-format.js';
 import type { PayerPayment } from './api/types.js';
 import { DestinationMismatchError } from './errors.js';
 import { findMismatch } from './payment-check.js';
-import { asPayment } from './payment-shape.js';
+import { asPayerPayment } from './payment-shape.js';
 
 /**
  * Checks neither `deposit_address` nor whose wallet is paid. Do both before you show an address.
  */
 export function parsePayment(id: string, answer: unknown): PayerPayment {
   const decoded = decodeId(id);
-  const payment = asPayment(answer);
+  const payment = asPayerPayment(answer);
   if (payment.id !== id.toLowerCase()) {
     throw new DestinationMismatchError('id', 'The API returned another payment than you asked for');
   }

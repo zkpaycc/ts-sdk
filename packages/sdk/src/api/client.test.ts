@@ -108,13 +108,6 @@ describe('the API client', () => {
     ['a rate limit', { ...refusal(429, 'rate_limited'), headers: AT_ONCE }],
     ['a server error', BUSY],
     ['the error page of a proxy', { status: 502, body: '<html>', headers: AT_ONCE }],
-    [
-      'an earlier request that still runs',
-      {
-        ...refusal(409, 'idempotency_conflict', { details: { reason: 'in_progress' } }),
-        headers: AT_ONCE,
-      },
-    ],
     ['a lost connection', 'connection lost'],
   ])('tries again after %s', async (_label, failure) => {
     reply(failure, OK);

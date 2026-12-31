@@ -75,7 +75,7 @@ export interface Deposit<E extends Record<string, unknown> = DepositExtras> {
 
 export type PaymentRequest =
   | { readonly kind: 'uri'; readonly uri: string; readonly address: string }
-  | { readonly kind: 'address'; readonly address: string; readonly note?: string };
+  | { readonly kind: 'address'; readonly address: string };
 
 export interface AssetRef {
   readonly caip19: string;

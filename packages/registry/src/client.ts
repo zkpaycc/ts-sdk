@@ -51,9 +51,7 @@ function matches(value: string, wanted: string | undefined): boolean {
 export function createRegistryClient(snapshot: Snapshot): RegistryClient {
   const { networks, assets, schemeDeployments, webhookSigners } = snapshot;
   const networkByCaip2 = indexBy(networks, ({ caip2 }) => caip2);
-  const networkBySlug = new Map(
-    networks.flatMap((network) => (network.slug === undefined ? [] : [[network.slug, network] as const])),
-  );
+  const networkBySlug = indexBy(networks, ({ slug }) => slug);
   const networkByRef = indexBy(networks, ({ family, networkRef }) => joinKey(family, networkRef));
   const assetByKey = indexBy(assets, ({ id }) => assetKey(id));
   const nativeAssetByNetwork = indexBy(

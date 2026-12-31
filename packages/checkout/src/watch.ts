@@ -125,7 +125,6 @@ export function watchZkpayPayment(options: WatchZkpayPaymentOptions): () => void
         try {
           const parsed = JSON.parse(event.data) as { readonly payment?: unknown };
           if (isPaymentObject(parsed.payment)) applyPayment(parsed.payment);
-          else if (isPaymentObject(parsed)) applyPayment(parsed);
         } catch {
           return;
         }

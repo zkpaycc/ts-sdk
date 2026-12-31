@@ -440,6 +440,19 @@ describe('payments', () => {
       await expect(zkpay.getPayment(id)).rejects.toThrow('The zkpay API answered without a payment');
     });
 
+    it.each([
+      ['cancel_url', undefined],
+      ['return_on', null],
+      ['auto_redirect_seconds', '5'],
+    ])('refuses a payment whose %s is %j', async (field, value) => {
+      const { payment } = await zkpay.createPayment(USDC);
+      api.tamper = (stored) => ({ ...stored, [field]: value });
+
+      await expect(zkpay.getPayment(payment.id)).rejects.toThrow(
+        `The zkpay API answered with a payment whose ${field} cannot be read`,
+      );
+    });
+
     it.each<[string, CreatePaymentParams]>([
       ['a native coin and any amount', { network: 'sepolia', asset: 'ETH' }],
       ['Solana', { network: 'solana-devnet', asset: 'USDC', amount: '5' }],
