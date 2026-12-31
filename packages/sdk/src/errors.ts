@@ -131,10 +131,19 @@ export class TransportError extends ZkpayError {
    * `getPayment(paymentId)` before you create another one.
    */
   readonly paymentId: string | undefined;
+  /**
+   * Set instead of `paymentId` when the client has an `apiKey`. The same `createPayment` with this
+   * key returns the payment if it exists.
+   */
+  readonly idempotencyKey: string | undefined;
 
-  constructor(message: string, options: ErrorOptions & { readonly paymentId?: string } = {}) {
+  constructor(
+    message: string,
+    options: ErrorOptions & { readonly paymentId?: string; readonly idempotencyKey?: string } = {},
+  ) {
     super('TRANSPORT', message, options);
     this.paymentId = options.paymentId;
+    this.idempotencyKey = options.idempotencyKey;
   }
 }
 

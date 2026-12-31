@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startJsonRpcServer, type JsonRpcServer } from '../../test/json-rpc-server.js';
 import { WrongNetworkError } from '../errors.js';
-import { createEip155Reader } from './reader.js';
+import { createEip155Reader, type Eip155ReaderOptions } from './reader.js';
 
 const ACCOUNT = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 
@@ -75,10 +75,21 @@ describe('createEip155Reader', () => {
     }
   });
 
-  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-    'refuses the depth %s',
-    (depth) => {
-      expect(() => createEip155Reader(server.url, { finality: { depth } })).toThrow(RangeError);
+  it.each<unknown>([{ depth: -1 }, { depth: 1.5 }, { depth: Number.NaN }, {}, 'Finalized', 'latest'])(
+    'refuses the finality %j',
+    (finality) => {
+      expect(() => createEip155Reader(server.url, { finality } as Eip155ReaderOptions)).toThrow(
+        "finality must be 'confirmed', 'safe', 'finalized' or { depth } with a whole number",
+      );
+    },
+  );
+
+  it.each([{ blockTag: 'finalized' }, { blockDepth: 100 }])(
+    'refuses the option of an earlier version: %j',
+    (options) => {
+      expect(() => createEip155Reader(server.url, options as Eip155ReaderOptions)).toThrow(
+        'createEip155Reader has no option',
+      );
     },
   );
 

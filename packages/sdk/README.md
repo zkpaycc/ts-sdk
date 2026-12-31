@@ -59,7 +59,7 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 
 Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends in a `TransportError`, the payment can exist by then:
 
-- With an `apiKey`, call `createPayment` again with the same options and the same `idempotencyKey`, and you get that payment.
+- With an `apiKey`, call `createPayment` again with the same options and `error.idempotencyKey`, and you get that payment. It is your own `idempotencyKey` if you set one.
 - Without one, look for it with `getPayment(error.paymentId)` before you create another.
 
 ## Check whether it is paid
@@ -187,7 +187,7 @@ To change your destination wallet, update it in the dashboard. New payments go t
 | --- | --- |
 | `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin. It also refuses an address that is no wallet, such as an ERC-20 or ERC-721 contract, a program on Solana or an object on Sui |
 | `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
-| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base and seconds elsewhere |
+| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts money once the registry calls it confirmed: after 6 blocks on Ethereum (about a minute), 100 on Base (20 seconds), and when it is final elsewhere (seconds). Ethereum and Base can in rare cases still undo such a block |
 | `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
 
 Before you ship on the answer of `readDeposit`, set your own RPC in `rpcs`: a dishonest one can report money that is not there.

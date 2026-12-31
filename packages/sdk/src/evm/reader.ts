@@ -1,5 +1,7 @@
 import type { Eip155Call, Eip155Reader, ReaderFinality } from '@zkpay/core';
 import { hexToBytes, toPrefixedHex } from '@zkpay/core/bytes';
+import { SdkConfigError } from '../errors.js';
+import { assertOptions } from '../options.js';
 import { createJsonRpcClient, type JsonRpcClient } from '../rpc-client.js';
 
 export interface Eip155ReaderOptions {
@@ -16,11 +18,14 @@ function toQuantity(value: bigint): string {
   return `0x${value.toString(16)}`;
 }
 
-function parseDepth(finality: ReaderFinality): bigint {
-  if (typeof finality !== 'object') return 0n;
+function parseFinality(finality: ReaderFinality): { blockTag: string; depth: bigint } {
+  if (finality === 'confirmed') return { blockTag: 'latest', depth: 0n };
+  if (finality === 'safe' || finality === 'finalized') return { blockTag: finality, depth: 0n };
   const { depth } = finality;
-  if (Number.isInteger(depth) && depth >= 0) return BigInt(depth);
-  throw new RangeError(`Invalid depth ${String(depth)}; expected a non-negative integer`);
+  if (Number.isInteger(depth) && depth >= 0) return { blockTag: 'latest', depth: BigInt(depth) };
+  throw new SdkConfigError(
+    "finality must be 'confirmed', 'safe', 'finalized' or { depth } with a whole number",
+  );
 }
 
 function encodeStateOverride(override: NonNullable<Eip155Call['stateOverride']>): unknown {
@@ -38,10 +43,15 @@ function encodeStateOverride(override: NonNullable<Eip155Call['stateOverride']>)
 /** Reads over `fetch`, without a chain library. Several URLs are asked in turn until one answers. */
 export function createEip155Reader(
   endpoint: string | readonly string[],
-  { chainId, finality = 'confirmed', ...options }: Eip155ReaderOptions = {},
+  readerOptions: Eip155ReaderOptions = {},
 ): FetchEip155Reader {
-  const depth = parseDepth(finality);
-  const blockTag = finality === 'safe' || finality === 'finalized' ? finality : 'latest';
+  assertOptions('createEip155Reader', readerOptions, {
+    timeoutMs: true,
+    chainId: true,
+    finality: true,
+  });
+  const { chainId, finality = 'confirmed', ...options } = readerOptions;
+  const { blockTag, depth } = parseFinality(finality);
   const { request } = createJsonRpcClient(endpoint, {
     ...options,
     network:

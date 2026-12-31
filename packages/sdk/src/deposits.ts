@@ -75,7 +75,7 @@ export async function readDeposit(
   if (network === undefined) {
     throw new SdkConfigError('This payment is on a network that zkpay does not list');
   }
-  const reader = readers.readerOn(network, adapter);
+  const reader = readers.finalReaderOn(network, adapter);
   if (reader === undefined) {
     throw new SdkConfigError(
       `No RPC for ${network.name}. Set rpcs['${network.slug}'] in createZkpay`,

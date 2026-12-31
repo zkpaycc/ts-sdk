@@ -196,12 +196,20 @@ describe('payments', () => {
       expect(api.requests[0]?.body).not.toHaveProperty('idempotencyKey');
     });
 
-    it.each(['', 'a'.repeat(256), 'Größe', 'two\nlines'])(
+    it.each(['7', 'order 4411', '~'.repeat(255)])('takes the key %j', async (idempotencyKey) => {
+      await zkpay.createPayment({ ...USDC, idempotencyKey });
+
+      expect(api.requests[0]?.headers['idempotency-key']).toBe(idempotencyKey);
+    });
+
+    it.each<unknown>(['', 'a'.repeat(256), 'Größe', 'two\nlines', ' ORD-1', 'ORD-1 ', null, 42, {}])(
       'refuses the idempotency key %j before it asks the API',
       async (idempotencyKey) => {
-        await expect(zkpay.createPayment({ ...USDC, idempotencyKey })).rejects.toMatchObject({
+        const params = { ...USDC, idempotencyKey } as CreatePaymentParams;
+        await expect(zkpay.createPayment(params)).rejects.toMatchObject({
           name: 'SdkConfigError',
-          message: 'idempotencyKey must have 1 to 255 printable ASCII characters',
+          message: 
+            'idempotencyKey must be 1 to 255 printable ASCII characters, without a space at either end',
         });
         expect(api.requests).toEqual([]);
       },
@@ -231,6 +239,39 @@ describe('payments', () => {
       api.intercept = () => ({ body: {} });
 
       await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({ name: 'TransportError' });
+    });
+
+    it.each<[string, ApiReply]>([
+      ['the API never answers', 'connection lost'],
+      ['the API stays down', { ...refusal(503, 'service_unavailable'), headers: AT_ONCE }],
+    ])('names the key to call it with again when %s', async (_label, reply) => {
+      api.intercept = () => reply;
+      const lost = await zkpay.createPayment(USDC).catch((err: unknown) => err);
+
+      expect(lost).toMatchObject({
+        name: 'TransportError',
+        message: expect.stringContaining('error.idempotencyKey') as string,
+        idempotencyKey: api.requests[0]?.headers['idempotency-key'],
+      });
+    });
+
+    it('refuses a payment that carries the referenceId of another order', async () => {
+      api.tamper = ({ owner, ...payment }) => ({ ...payment, owner: { ...owner, reference_id: 'B' } });
+
+      await expect(zkpay.createPayment({ ...USDC, referenceId: 'A' })).rejects.toMatchObject({
+        name: 'DestinationMismatchError',
+        field: 'reference_id',
+      });
+    });
+
+    it('refuses another kind than the one that was asked for (anonymous)', async () => {
+      api.tamper = (payment) => ({ ...payment, kind: 'single' });
+      const params = { ...USDC, destination: WALLETS.evm, kind: 'per_customer' };
+
+      await expect(connectAnon().createPayment(params)).rejects.toMatchObject({
+        name: 'DestinationMismatchError',
+        field: 'kind',
+      });
     });
 
     it('refuses another payment than the one it minted (anonymous)', async () => {
@@ -270,7 +311,11 @@ describe('payments', () => {
       ).rejects.toMatchObject({ name: 'DestinationMismatchError', field: 'kind' });
     });
 
-    it('logs what the API warns about', async () => {
+    it.each([
+      ['with an account', {}],
+      ['anonymous', { destination: WALLETS.evm }],
+    ])('logs what the API warns about (%s)', async (_label, params) => {
+      const isAnonymous = 'destination' in params;
       const warn = vi.fn();
       const message = 'Below 1 USDC the forward waits';
       api.tamper = (payment) => ({
@@ -278,7 +323,8 @@ describe('payments', () => {
         warnings: [{ code: 'below_sweep_threshold', message }],
       });
 
-      const { payment } = await connect({ logger: { warn } }).createPayment({ ...USDC, amount: '1' });
+      const client = (isAnonymous ? connectAnon : connect)({ logger: { warn } });
+      const { payment } = await client.createPayment({ ...USDC, ...params, amount: '1' });
 
       expect(payment.warnings).toEqual([{ code: 'below_sweep_threshold', message }]);
       expect(warn.mock.calls).toEqual([[message, { code: 'below_sweep_threshold' }]]);

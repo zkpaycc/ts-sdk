@@ -14,6 +14,8 @@ type ParsedSource = { readonly urls: readonly string[] } | { readonly reader: Re
 export interface ChainReaders {
   isConfigured(network: Network): boolean;
   readerOn(network: Network, adapter: AnyFamilyAdapter): unknown;
+  /** Counts only what is final. Throws when this version doesn't know the rule of the network. */
+  finalReaderOn(network: Network, adapter: AnyFamilyAdapter): unknown;
 }
 
 function isUrl(url: unknown): url is string {
@@ -35,14 +37,11 @@ function parseSource(source: RpcSource, _network: Network, entry: string): Parse
   throw new SdkConfigError(`${entry} must be an http(s) URL, a list of them, or a reader`);
 }
 
-/** A network without a value, such as Sui, never drops what its nodes show. */
-function readFinality({ name, finality: { kind, value } }: Network): ReaderFinality | undefined {
-  if (value === null) return undefined;
+function toReaderFinality({ finality: { kind, value } }: Network): ReaderFinality | undefined {
+  if (kind === 'checkpoint') return 'finalized';
   if (kind === 'depth' && typeof value === 'number') return { depth: value };
   if (value === 'confirmed' || value === 'safe' || value === 'finalized') return value;
-  throw new SdkConfigError(
-    `This version of @zkpay/sdk cannot tell when a payment on ${name} is final. Update it to the latest version`,
-  );
+  return undefined;
 }
 
 export function createChainReaders(
@@ -56,19 +55,31 @@ export function createChainReaders(
     const source = sources.get(network.caip2) ?? { urls: getPublicRpcs(network.caip2) };
     if ('reader' in source) return source.reader;
     if (source.urls.length === 0) return undefined;
-    const finality = readFinality(network);
+    const finality = toReaderFinality(network);
     return adapter.createReader(source.urls, {
       network: hexToBytes(network.networkRef),
       ...(finality === undefined ? {} : { finality }),
     });
   }
 
+  function readerOn(network: Network, adapter: AnyFamilyAdapter): unknown {
+    const reader = readers.get(network.caip2) ?? createReader(network, adapter);
+    readers.set(network.caip2, reader);
+    return reader;
+  }
+
   return {
     isConfigured: ({ caip2 }) => sources.has(caip2),
-    readerOn(network, adapter) {
-      const reader = readers.get(network.caip2) ?? createReader(network, adapter);
-      readers.set(network.caip2, reader);
-      return reader;
+    readerOn,
+    finalReaderOn(network, adapter) {
+      const source = sources.get(network.caip2);
+      const isOwnReader = source !== undefined && 'reader' in source;
+      if (!isOwnReader && toReaderFinality(network) === undefined) {
+        throw new SdkConfigError(
+          `This version of @zkpay/sdk cannot tell when a payment on ${network.name} is final. Update it to the latest version`,
+        );
+      }
+      return readerOn(network, adapter);
     },
   };
 }

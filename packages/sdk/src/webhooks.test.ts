@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { FAMILY_CODES, decodeId, encodeId } from '@zkpay/core';
 import { utf8ToBytes } from '@zkpay/core/bytes';
+import { NETWORKS, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET } from '../test/merchant.js';
 import { GOLDEN, GOLDEN_ID, signDelivery, type Delivery } from '../test/webhook-delivery.js';
@@ -63,6 +64,18 @@ describe('verifyWebhook', () => {
     await expect(verify(delivery)).rejects.toMatchObject({
       code: 'body_mismatch',
       message: `The payment's ${field} disagrees with its own id`,
+    });
+  });
+
+  it('goes by the snapshot that it gets', async () => {
+    const bundled = getSnapshot();
+    const networks = bundled.networks.filter(({ caip2 }) => caip2 !== NETWORKS.SUI_TESTNET);
+    const onSui = PAYMENTS.find(({ network }) => network === NETWORKS.SUI_TESTNET);
+    const delivery = await signPayment(onSui ?? {});
+
+    await expect(verify(delivery, { snapshot: bundled })).resolves.toBeDefined();
+    await expect(verify(delivery, { snapshot: { ...bundled, networks } })).rejects.toMatchObject({
+      message: "The payment's network disagrees with its own id",
     });
   });
 

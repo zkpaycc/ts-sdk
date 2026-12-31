@@ -4,7 +4,7 @@ import { GENESIS_HASH, PROGRAM_ID, SolanaCluster } from '../../test/solana/clust
 import { MERCHANT } from '../../test/solana/payment.js';
 import { solanaAdapter } from './index.js';
 import { BPF_LOADER_UPGRADEABLE_ID } from './programs.js';
-import { createSolanaRpcReader } from './reader.js';
+import { createSolanaRpcReader, type SolanaRpcReaderOptions } from './reader.js';
 import { decodeSolanaPubkeyRaw } from './address.js';
 
 const MAINNET = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
@@ -46,9 +46,11 @@ describe('createSolanaRpcReader', () => {
 
   it.each([
     [undefined, 'confirmed'],
-    ['safe', 'confirmed'],
+    ['confirmed', 'confirmed'],
+    ['safe', 'finalized'],
+    [{ depth: 32 }, 'finalized'],
     ['finalized', 'finalized'],
-  ] as const)('reads for finality %s what is %s', async (finality, commitment) => {
+  ] as const)('reads for finality %j what is %s', async (finality, commitment) => {
     const reader = solanaAdapter.createReader(cluster.url, {
       network: decodeSolanaPubkeyRaw(GENESIS_HASH),
       ...(finality === undefined ? {} : { finality }),
@@ -60,6 +62,14 @@ describe('createSolanaRpcReader', () => {
       { commitment, encoding: 'base64' },
     ]);
   });
+});
+
+it('refuses an option that the reader does not have', () => {
+  const options = { finality: 'finalized' } as SolanaRpcReaderOptions;
+
+  expect(() => createSolanaRpcReader('https://rpc.example', options)).toThrow(
+    'createSolanaRpcReader has no option "finality"',
+  );
 });
 
 describe('the signatures of an address', () => {

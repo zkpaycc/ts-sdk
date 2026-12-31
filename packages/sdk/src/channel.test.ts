@@ -53,6 +53,13 @@ describe('getOrCreateChannel', () => {
     expect(second).toEqual(first);
   });
 
+  it('keeps the channels of one customer in different coins apart', async () => {
+    const usdc = await zkpay.getOrCreateChannel(ALICE);
+    const eth = await zkpay.getOrCreateChannel({ ...ALICE, asset: 'ETH' });
+
+    expect(eth.depositAddress).not.toBe(usdc.depositAddress);
+  });
+
   it('asks for a channel with the options of the call', async () => {
     await zkpay.getOrCreateChannel({ ...ALICE, webhookUrl: 'https://shop.example/hook' });
 
