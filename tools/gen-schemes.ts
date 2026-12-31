@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { bcs } from '@mysten/sui/bcs';
 import {
   getCreate2Address,
   keccak256,
@@ -236,6 +237,23 @@ function readSuiFrameworkRev(contractsDir: string): string {
   return rev;
 }
 
+/** Exactly the transaction that `buildImmutablePublishTx` sends, as the BCS of its `TransactionKind`. */
+function encodeImmutablePublish({ modules, dependencies }: SuiModulesDump): string {
+  const makeImmutable = {
+    package: '0x2',
+    module: 'package',
+    function: 'make_immutable',
+    typeArguments: [],
+    arguments: [{ Result: 0 }],
+  };
+  return bcs.TransactionKind.serialize({
+    ProgrammableTransaction: {
+      inputs: [],
+      commands: [{ Publish: { modules, dependencies } }, { MoveCall: makeImmutable }],
+    },
+  }).toBase64();
+}
+
 function generateSuiV1(options: GenerateOptions): void {
   const artifacts = new PinnedArtifacts(options, 'sui-1', 'sui');
   const build = artifacts.readBuild([]) as BuildJson;
@@ -257,8 +275,7 @@ function generateSuiV1(options: GenerateOptions): void {
     `  sources: Object.freeze(${JSON.stringify(artifacts.sources(), null, 2)}),`,
     `  frameworkRev: ${JSON.stringify(readSuiFrameworkRev(options.contractsDir))},`,
     `  packageDigestHex: ${JSON.stringify(digestHex)},`,
-    `  dependencies: Object.freeze(${JSON.stringify(dump.dependencies)}),`,
-    `  modulesBase64: Object.freeze(${JSON.stringify(dump.modules)}),`,
+    `  publishKindBase64: ${JSON.stringify(encodeImmutablePublish(dump))},`,
     `  registryModule: 'deposit',`,
     `  registryStruct: 'Registry',`,
     `  accumulatorRootObjectId: '0x0000000000000000000000000000000000000000000000000000000000000acc',`,

@@ -13,7 +13,8 @@
   - `buildCreateRegistryTx` from `/sui/sweep`. The transaction of `buildImmutablePublishTx` creates the `Registry` too.
   - `treasury` and `freezeListObjectId` from the `schemeConstants()` of `/sui`.
   - `contents` from `SuiObjectMetadata`.
-- So are a few other leftovers:
+- `checkAnchor` on Sui reads the transaction that published the contract, and a custom `SuiReader` needs `getPublishTransaction` in place of `getPackage`. It returns the BCS of that transaction. A contract that was published in any other way than with `buildImmutablePublishTx` is a `code-mismatch`, and `patchMoveModuleSelfAddress` from `/sui` is gone.
+- A few other leftovers are gone too:
   
   - `computeEip155Fee` from `/evm/sweep` and `computeSolanaFee` from `/solana`. Use `computeProtocolFee` from `@zkpay/sdk`, which splits an amount the same way on every network.
   - `findProgramAddressSync` from `/solana`.
@@ -27,6 +28,7 @@
 
 ### Patch Changes
 
+- `checkAnchor` on Sui doesn't take the RPC's word any more for which package a `Registry` belongs to. A dishonest RPC could name a package of its own there, and a payment that goes straight to the contract then went to that package. Now the `Registry` id in the payment id proves the package and its code.
 - `sendEvmPayment` doesn't pay twice any more. When the wallet took a batch but can't tell its state, no other transaction follows, and viem repeats nothing that the payer signs. A `walletClient` with several transports is an `SdkConfigError`, because viem hands a payment on to the next one after an error.
 - `sendEvmPayment` reports a batch that was reverted as failed, instead of returning its transaction.
 - `sendEvmPayment` also falls back to a plain transfer when the wallet can't batch on this network (error 5710), can't run a batch as a whole (5760) or doesn't support the method (-32004).

@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { TransactionDataBuilder, type Argument, type Command } from '@mysten/sui/transactions';
-import { normalizeSuiAddress, toBase64 } from '@mysten/sui/utils';
+import { toBase64 } from '@mysten/sui/utils';
 import { concatBytes } from '@zkpay/core/bytes';
 import { buildSchema, graphql } from 'graphql';
-import { PACKAGE_ID } from './payment.js';
 import type { FakeSuiChain, FakeSuiCoin, ReadFailure } from './fake-chain.js';
 
 const { resolve } = createRequire(import.meta.url);
@@ -43,50 +41,15 @@ function toPage<Node>(nodes: readonly Node[], { first, after }: PageArguments) {
   };
 }
 
-function toArgument(argument: Argument) {
-  if (argument.$kind === 'Result') return { __typename: 'TxResult', cmd: argument.Result };
-  if (argument.$kind === 'NestedResult') {
-    const [cmd, ix] = argument.NestedResult;
-    return { __typename: 'TxResult', cmd, ix };
-  }
-  return { __typename: 'Input', ix: 0 };
-}
-
-function toCommand({ $kind, MoveCall }: Command) {
-  if (MoveCall === undefined) return { __typename: `${$kind}Command` };
-  const { package: packageId, module, function: name, arguments: args } = MoveCall;
-  return {
-    __typename: 'MoveCallCommand',
-    function: { fullyQualifiedName: `${normalizeSuiAddress(packageId)}::${module}::${name}` },
-    arguments: args.map(toArgument),
-  };
-}
-
-function toTransactionKind({ publish }: FakeSuiChain) {
-  if (publish === 'pruned') return null;
-  if (publish === 'genesis') return { __typename: 'GenesisTransaction' };
-  const commands = TransactionDataBuilder.fromBytes(publish).commands.map(toCommand);
-  return {
-    __typename: 'ProgrammableTransaction',
-    commands: (page: PageArguments) => toPage(commands, page),
-  };
-}
-
 function toPackage(chain: FakeSuiChain) {
   if (chain.packageRead === null) return null;
   if (chain.packageRead !== undefined) failRead(chain.packageRead);
-  const modules = Object.entries(chain.modules).map(([name, bytes]) => ({
-    name,
-    bytes: toBase64(bytes),
-  }));
+  const { packageId, publishDigest, publish } = chain;
+  const transactionBcs = publish === 'pruned' ? null : toBase64(publish);
   return {
-    address: PACKAGE_ID,
-    asMovePackage: {
-      modules: (page: PageArguments) => toPage(modules, page),
-      linkage: chain.linkage.map((id) => ({ originalId: id, upgradedId: id })),
-    },
+    address: packageId,
     previousTransaction:
-      chain.publishDigest === undefined ? null : { kind: toTransactionKind(chain) },
+      publishDigest === undefined ? null : { digest: publishDigest, transactionBcs },
   };
 }
 
@@ -158,7 +121,7 @@ export async function answerGraphql(
     rootValue: {
       chainIdentifier: chain.chainIdentifier,
       object: guard(({ address }: { readonly address: string }) =>
-        address === PACKAGE_ID ? toPackage(chain) : toRegistry(chain, address),
+        address === chain.packageId ? toPackage(chain) : toRegistry(chain, address),
       ),
       address: ({ address }: { readonly address: string }) => toAccount(chain, address),
     },

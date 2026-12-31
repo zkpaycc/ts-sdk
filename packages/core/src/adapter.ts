@@ -138,13 +138,6 @@ export interface SuiObjectInfo {
   readonly content?: unknown;
 }
 
-export interface SuiPackageInfo {
-  readonly packageId: string;
-  readonly modules: Readonly<Record<string, Uint8Array>>;
-  readonly immutable: boolean;
-  readonly linkage?: readonly string[];
-}
-
 export interface SuiBalanceBreakdown {
   readonly totalBalance: bigint;
   readonly coinObjectsBalance: bigint;
@@ -154,7 +147,8 @@ export interface SuiBalanceBreakdown {
 export interface SuiReader {
   chainIdentifier(): Promise<string>;
   getObject(id: string): Promise<SuiObjectInfo | null>;
-  getPackage(id: string): Promise<SuiPackageInfo | null>;
+  /** The BCS of the transaction that published a package, `null` when there is no such package. */
+  getPublishTransaction(packageId: string): Promise<Uint8Array | null>;
   listCoins(owner: string, coinType: string): Promise<readonly SuiCoinObject[]>;
   getBalance(owner: string, coinType: string): Promise<SuiBalanceBreakdown>;
 }

@@ -16,11 +16,11 @@ import {
   type SuiIdOptions,
   type SuiPayment,
 } from '../../test/sui/payment.js';
+import { COMPILED } from '../../test/sui/publish.js';
 import { TestCoin } from '../../test/sui/test-coin.js';
 import { readBalances } from './balances.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
 import { parseSuiAddress, suiAdapter } from './index.js';
-import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import {
   buildImmutablePublishTx,
   buildSweep,
@@ -58,8 +58,8 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
 
   describe('an anchor', () => {
     function publishPackage(transaction: Transaction): TransactionObjectArgument {
-      const { modulesBase64, dependencies } = SUI_1_SCHEME;
-      return transaction.publish({ modules: [...modulesBase64], dependencies: [...dependencies] });
+      const { modules, dependencies } = COMPILED;
+      return transaction.publish({ modules: [...modules], dependencies: [...dependencies] });
     }
 
     function storeInBag(transaction: Transaction, cap: TransactionObjectArgument): void {
@@ -121,7 +121,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       for (const registry of registries) {
         await expect(
           suiAdapter.checkAnchor(makeSuiId(idOptions({ registry })), { reader }),
-        ).resolves.toEqual({ status: 'unsupported', reason: 'not-immutable' });
+        ).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
       }
     });
   });

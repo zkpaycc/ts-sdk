@@ -11,11 +11,11 @@ import {
 } from '@zkpay/core';
 import { encodeMinimalUint, hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 import { parseSuiAddress, suiAdapter } from '../../src/sui/index.js';
+import { CONTRACT } from './publish.js';
 
 export const TESTNET_REF = hexToBytes('4c78adac');
 export const MAINNET_REF = hexToBytes('35834a8a');
-export const PACKAGE_ID = `0x${'aa'.repeat(32)}`;
-export const REGISTRY_ID = `0x${'11'.repeat(32)}`;
+export const { packageId: PACKAGE_ID, registryId: REGISTRY_ID } = CONTRACT;
 export const MERCHANT = `0x${'5e'.repeat(32)}`;
 export const USDC_TYPE =
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';

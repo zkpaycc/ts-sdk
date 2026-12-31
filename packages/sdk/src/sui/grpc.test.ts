@@ -1,7 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { GrpcStatusCode, GrpcTypes } from '@mysten/sui/grpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildBytes, digestOf } from '../../test/sui/fake-chain.js';
 import { encodeGrpcAnswer, encodeGrpcError } from '../../test/sui/fake-grpc.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import {
@@ -11,8 +10,8 @@ import {
   USDC_TYPE,
   makeSuiId,
 } from '../../test/sui/payment.js';
+import { CONTRACT, publishContract } from '../../test/sui/publish.js';
 import { checkAnchor } from './anchor.js';
-import { buildImmutablePublishTx } from './deploy.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
 
 const { INVALID_ARGUMENT, NOT_FOUND, RESOURCE_EXHAUSTED, UNAVAILABLE } = GrpcStatusCode;
@@ -43,7 +42,7 @@ describe('a Sui gRPC node', () => {
 
   it.each([
     ['getObject', () => reader.getObject(REGISTRY_ID)],
-    ['getPackage', () => reader.getPackage(PACKAGE_ID)],
+    ['getPublishTransaction', () => reader.getPublishTransaction(PACKAGE_ID)],
   ])('that answers %s with an empty batch has not said that it is missing', async (_name, read) => {
     const body = GrpcTypes.BatchGetObjectsResponse.toBinary({ objects: [] });
     node.intercept = () => ({ body: encodeGrpcAnswer(body) });
@@ -99,23 +98,21 @@ describe('a Sui gRPC node', () => {
 });
 
 describe('a Sui gRPC node that pruned the transaction which published the package', () => {
+  const { digest, transaction: publish } = CONTRACT;
   let node: FakeSuiNode;
-  let digest: string;
-  let publish: Uint8Array;
 
   beforeEach(async () => {
     node = await FakeSuiNode.start();
-    publish = await buildBytes(buildImmutablePublishTx(MERCHANT));
-    digest = digestOf(publish);
-    node.chain.publishDigest = digest;
     node.chain.publish = 'pruned';
   });
   afterEach(() => {
     node.close();
   });
 
-  const check = (options: { readonly historyUrl?: string } = { historyUrl: node.historyUrl }) =>
-    checkAnchor(makeSuiId(), createSuiGrpcReader(node.url, { network: 'testnet', ...options }));
+  const check = (
+    options: { readonly historyUrl?: string } = { historyUrl: node.historyUrl },
+    id = makeSuiId(),
+  ) => checkAnchor(id, createSuiGrpcReader(node.url, { network: 'testnet', ...options }));
 
   it('can still prove the package with the transaction of the history endpoint', async () => {
     node.history.set(digest, publish);
@@ -126,10 +123,13 @@ describe('a Sui gRPC node that pruned the transaction which published the packag
     const transaction = new Transaction();
     const cap = transaction.publish({ modules: [], dependencies: [] });
     transaction.transferObjects([cap], MERCHANT);
-    const bytes = await buildBytes(transaction);
-    node.chain.publishDigest = digestOf(bytes);
-    node.history.set(digestOf(bytes), bytes);
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'not-immutable' });
+    const other = await publishContract(transaction);
+    node.chain.showContract(other);
+    node.chain.publish = 'pruned';
+    node.history.set(other.digest, other.transaction);
+    await expect(
+      check({ historyUrl: node.historyUrl }, makeSuiId({ registry: other.registryId })),
+    ).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
   });
 
   it('says why nobody could be asked for the transaction', async () => {
@@ -149,11 +149,8 @@ describe('a Sui gRPC node that pruned the transaction which published the packag
   });
 
   it('does not trust the history endpoint', async () => {
-    node.history.set(digest, await buildBytes(new Transaction()));
-    await expect(check()).resolves.toMatchObject({
-      status: 'unchecked',
-      cause: { message: expect.stringContaining('another transaction') as string },
-    });
+    node.history.set(digest, (await publishContract(new Transaction())).transaction);
+    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
   });
 
   it('does not ask the history endpoint while the node has the transaction', async () => {

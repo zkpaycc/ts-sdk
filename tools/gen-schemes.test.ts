@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Transaction } from '@mysten/sui/transactions';
 import { getCreate2Address, zeroHash, type Address, type Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { generateScheme } from './gen-schemes.ts';
@@ -136,17 +137,14 @@ async function writeSolanaArtifacts(): Promise<void> {
 async function writeSuiArtifacts(): Promise<void> {
   const sui = await readConstants(REPO_ROOT, 'sui-1');
   const digest = Buffer.from((sui['packageDigestHex'] as string).slice(2), 'hex');
+  const [command] = Transaction.fromKind(sui['publishKindBase64'] as string).getData().commands;
   writeContractsFile(
     'artifacts/sui-1/build.json',
     JSON.stringify({ status: sui['status'] }),
   );
   writeContractsFile(
     'artifacts/sui-1/modules.json',
-    JSON.stringify({
-      modules: sui['modulesBase64'],
-      dependencies: sui['dependencies'],
-      digest: [...digest],
-    }),
+    JSON.stringify({ ...command?.Publish, digest: [...digest] }),
   );
   const rev = sui['frameworkRev'] as string;
   writeContractsFile(
