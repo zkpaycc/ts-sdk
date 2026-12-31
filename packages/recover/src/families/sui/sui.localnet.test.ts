@@ -34,7 +34,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
   let deposit: string;
 
   beforeAll(async () => {
-    network = await SuiNetwork.start();
+    network = await SuiNetwork.connectOrStart();
     reader = createSuiGrpcReader(network.url, { network: 'localnet' });
     wallet = await network.createWallet();
     withKey = { env: { SUI_KEY: wallet.getSecretKey() } };
@@ -132,8 +132,11 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
   describe('of a payment for a coin whose issuer can freeze it', () => {
     let coin: TestCoin;
 
-    beforeEach(async () => {
+    beforeAll(async () => {
       coin = await TestCoin.issueOn(network);
+    });
+
+    beforeEach(async () => {
       await newPayment(coin.type);
       await network.pay({ to: deposit, coins: [10_000n], coin }, { to: deposit, balance: 400n });
     });
@@ -180,6 +183,40 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     await expect(network.readBalance(deposit)).resolves.toBe(7_000n);
   });
 
+  async function churnDust(
+    targetDeposit: string,
+    targetMerchant: string,
+    paymentDigest: number[],
+    signer: Ed25519Keypair,
+  ): Promise<boolean> {
+    const listed = await reader.listCoins(targetDeposit, '0x2::sui::SUI');
+    const dust = listed.find(({ balance }) => balance === 1n);
+    if (dust === undefined) return false;
+    const tx = new Transaction();
+    const received = tx.makeMoveVec({
+      type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
+      elements: [
+        tx.receivingRef({
+          objectId: dust.coinObjectId,
+          version: dust.version,
+          digest: dust.digest,
+        }),
+      ],
+    });
+    tx.moveCall({
+      target: `${network.packageId}::deposit::sweep_coins`,
+      typeArguments: ['0x2::sui::SUI'],
+      arguments: [
+        tx.object(network.registryId),
+        received,
+        tx.pure.address(targetMerchant),
+        tx.pure.vector('u8', paymentDigest),
+      ],
+    });
+    await network.run(tx, signer);
+    return true;
+  }
+
   it('recovers deterministically when a stranger bumps the 1-unit coin version before signing and simulation', async () => {
     const payment = await makeSuiPayment(reader, {
       networkRef: network.networkRef,
@@ -191,32 +228,10 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
 
     const stranger = await network.createWallet();
     const paymentDigest = [...digest(payment.id.payload)];
-    const churnDust = async () => {
-      const listed = await reader.listCoins(payDeposit, '0x2::sui::SUI');
-      const dust = listed.find(({ balance }) => balance === 1n);
-      if (dust === undefined) throw new Error('expected 1-unit coin');
-      const tx = new Transaction();
-      const received = tx.makeMoveVec({
-        type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
-        elements: [
-          tx.receivingRef({
-            objectId: dust.coinObjectId,
-            version: dust.version,
-            digest: dust.digest,
-          }),
-        ],
-      });
-      tx.moveCall({
-        target: `${network.packageId}::deposit::sweep_coins`,
-        typeArguments: ['0x2::sui::SUI'],
-        arguments: [
-          tx.object(network.registryId),
-          received,
-          tx.pure.address(merchant),
-          tx.pure.vector('u8', paymentDigest),
-        ],
-      });
-      await network.run(tx, stranger);
+    const bumpDust = async () => {
+      if (!(await churnDust(payDeposit, merchant, paymentDigest, stranger))) {
+        throw new Error('expected 1-unit coin');
+      }
     };
 
     const sweeper = createSweeper(payment, reader);
@@ -233,7 +248,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     if (stale === undefined) throw new Error('expected initial sweep');
 
     // Churn once before `planSweep` (simulate conflict) and once before `sendSweeps` (signSweep conflict).
-    await churnDust();
+    await bumpDust();
     let retries = 0;
     const retryAfterConflict = async (sweep: typeof stale, sender: string) => {
       retries += 1;
@@ -250,7 +265,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
 
     const [freshWithDust] = await sweeper.plan(holdings, wallet.toSuiAddress());
     if (freshWithDust === undefined) throw new Error('expected second stale sweep');
-    await churnDust();
+    await bumpDust();
     const signer = await sweeper.parseKey(wallet.getSecretKey());
     const sent = await sendSweeps(
       [{ sweep: freshWithDust, expected: { swept: freshWithDust.summary.assets, open: [] } }],
@@ -272,31 +287,10 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     const stop = new AbortController();
     const churn = (async () => {
       for (let i = 0; i < 50 && !stop.signal.aborted; i += 1) {
-        const listed = await reader.listCoins(deposit, '0x2::sui::SUI');
-        const dust = listed.find(({ balance }) => balance === 1n);
-        if (dust === undefined) break;
-        const tx = new Transaction();
-        const received = tx.makeMoveVec({
-          type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
-          elements: [
-            tx.receivingRef({
-              objectId: dust.coinObjectId,
-              version: dust.version,
-              digest: dust.digest,
-            }),
-          ],
-        });
-        tx.moveCall({
-          target: `${network.packageId}::deposit::sweep_coins`,
-          typeArguments: ['0x2::sui::SUI'],
-          arguments: [
-            tx.object(network.registryId),
-            received,
-            tx.pure.address(merchant),
-            tx.pure.vector('u8', paymentDigest),
-          ],
-        });
-        await network.run(tx, stranger).catch(() => undefined);
+        const churned = await churnDust(deposit, merchant, paymentDigest, stranger).catch(
+          () => true,
+        );
+        if (!churned) break;
       }
     })();
 

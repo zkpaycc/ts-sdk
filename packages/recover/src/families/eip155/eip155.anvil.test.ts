@@ -482,12 +482,18 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
 
 describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain without the contracts', () => {
   let chain: Anvil;
+  let snapshotId: Hex;
   const { factory, implementation, nickProxy } = schemeConstants();
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     chain = await Anvil.start();
+    snapshotId = await chain.request<Hex>('evm_snapshot');
   });
-  afterEach(() => chain.stop());
+  beforeEach(async () => {
+    await chain.request('evm_revert', [snapshotId]);
+    snapshotId = await chain.request<Hex>('evm_snapshot');
+  });
+  afterAll(() => chain.stop());
 
   async function run(command: string) {
     const { text } = await newPayment();

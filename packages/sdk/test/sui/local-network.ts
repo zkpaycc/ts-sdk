@@ -18,6 +18,7 @@ const GENESIS_WITHIN_MS = 30_000;
 const READY_WITHIN_MS = 45_000;
 const LISTED_WITHIN_MS = 10_000;
 const MOST_ARGUMENTS = 500;
+const WORKER_BANK_FUNDING = 1_000_000_000_000n;
 
 export const START_TIMEOUT_MS = 120_000;
 
@@ -57,6 +58,12 @@ async function readFirstKey(directory: string): Promise<Ed25519Keypair> {
   return Ed25519Keypair.fromSecretKey(Buffer.from(first, 'base64').subarray(1));
 }
 
+export interface SuiConnectionInfo {
+  readonly url: string;
+  readonly bankSecretKey: string;
+  readonly workerBankSecretKeys?: readonly string[];
+}
+
 export class SuiNetwork {
   readonly url: string;
   readonly client: SuiGrpcClient;
@@ -71,6 +78,24 @@ export class SuiNetwork {
     this.url = url;
     this.bank = bank;
     this.client = new SuiGrpcClient({ baseUrl: url, network: 'localnet' });
+  }
+
+  static async connectOrStart(options?: { readonly epochMs?: number }): Promise<SuiNetwork> {
+    const shared = process.env['ZKPAY_SUI_LOCALNET'];
+    if (options?.epochMs === undefined && shared !== undefined) {
+      const info = JSON.parse(shared) as SuiConnectionInfo;
+      const workerKeys = info.workerBankSecretKeys ?? [];
+      const poolId = Number(process.env['VITEST_POOL_ID'] ?? '1');
+      const slot = Number.isInteger(poolId) && poolId > 0 ? poolId - 1 : 0;
+      const secretKey =
+        workerKeys.length > 0
+          ? (workerKeys[slot % workerKeys.length] ?? info.bankSecretKey)
+          : info.bankSecretKey;
+      const network = new SuiNetwork(info.url, Ed25519Keypair.fromSecretKey(secretKey));
+      await network.deployContract();
+      return network;
+    }
+    return SuiNetwork.start(options);
   }
 
   static async start({ epochMs = DAY_MS } = {}): Promise<SuiNetwork> {
@@ -92,6 +117,20 @@ export class SuiNetwork {
     await network.deployContract();
     network.resources = resources.move();
     return network;
+  }
+
+  async createWorkerBanks(count: number): Promise<readonly string[]> {
+    const banks = Array.from({ length: count }, () => Ed25519Keypair.generate());
+    await this.pay(...banks.map((bank) => ({ to: bank.toSuiAddress(), coins: [WORKER_BANK_FUNDING] })));
+    return banks.map((bank) => bank.getSecretKey());
+  }
+
+  connectionInfo(workerBankSecretKeys?: readonly string[]): SuiConnectionInfo {
+    return {
+      url: this.url,
+      bankSecretKey: this.bank.getSecretKey(),
+      ...(workerBankSecretKeys === undefined ? {} : { workerBankSecretKeys }),
+    };
   }
 
   async stop(): Promise<void> {

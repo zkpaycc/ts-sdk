@@ -8,7 +8,7 @@ import { DenylistedCoin, TestCoin } from '../../test/sui/test-coin.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
 import { createSweepCalls, type SweepCalls } from './sweep-calls.js';
 
-const EPOCH_MS = 10_000;
+const EPOCH_MS = 2_000;
 const TEST_TIMEOUT_MS = 60_000;
 
 type AddCall = (calls: SweepCalls, transaction: Transaction) => Promise<void> | void;

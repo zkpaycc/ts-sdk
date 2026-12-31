@@ -71,10 +71,6 @@ export interface Network {
      */
     eip7708Logs?: null | number | `TBD-${string}`;
     /**
-     * Available trace method ('debug_traceBlockByNumber', 'trace_block'), null if unavailable, or TBD placeholder.
-     */
-    traceApi?: null | boolean | string | `TBD-${string}`;
-    /**
      * Whether EIP-8037 state creation gas rules are active on this network.
      */
     eip8037Rules?: boolean | `TBD-${string}`;

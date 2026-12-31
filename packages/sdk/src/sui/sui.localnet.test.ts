@@ -39,7 +39,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
   let merchant: string;
 
   beforeAll(async () => {
-    network = await SuiNetwork.start();
+    network = await SuiNetwork.connectOrStart();
     reader = createSuiGrpcReader(network.url, { network: 'localnet' });
     sweeper = await network.createWallet();
   }, START_TIMEOUT_MS);
@@ -307,9 +307,12 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       let coin: TestCoin;
       let asset: AssetRef;
 
-      beforeEach(async () => {
+      beforeAll(async () => {
         coin = await TestCoin.issueOn(network);
         asset = coinAsset(coin.type);
+      });
+
+      beforeEach(async () => {
         await network.pay({ to: deposit, coins: [10_000n], coin });
       });
 
