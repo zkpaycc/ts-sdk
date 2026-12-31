@@ -3,6 +3,7 @@ import { RpcError } from '../errors.js';
 import type { SweepSimulation } from '../sweep-outcome.js';
 import type { SuiGrpcReader } from './grpc.js';
 import { readSweepOutcome } from './sweep-outcome.js';
+import { isSuiReceiveAbort, isSuiReceiveRefConflict } from './receive-abort.js';
 import type { SuiUnsignedSweepPayload } from './transaction.js';
 
 /** The sender has to hold enough SUI for the gas. */
@@ -22,9 +23,19 @@ export async function simulateSweep(
     const { status, events } = result.Transaction ?? result.FailedTransaction;
     return status.success
       ? { ok: true, outcome: readSweepOutcome(unsigned, events) }
-      : { ok: false, error: status.error.message };
+      : {
+          ok: false,
+          error: status.error.message,
+          ...(isSuiReceiveAbort(status.error) ? { conflict: true } : {}),
+        };
   } catch (err: unknown) {
-    if (err instanceof RpcError) return { ok: false, error: err.message };
+    if (err instanceof RpcError) {
+      return {
+        ok: false,
+        error: err.message,
+        ...(isSuiReceiveRefConflict(err, transaction) ? { conflict: true } : {}),
+      };
+    }
     throw err;
   }
 }

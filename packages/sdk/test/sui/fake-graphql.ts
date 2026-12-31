@@ -3,11 +3,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { TransactionDataBuilder, type Argument, type Command } from '@mysten/sui/transactions';
 import { normalizeSuiAddress, toBase64 } from '@mysten/sui/utils';
-import type { SuiCoinObject } from '@zkpay/core';
 import { concatBytes } from '@zkpay/core/bytes';
 import { buildSchema, graphql } from 'graphql';
 import { PACKAGE_ID } from './payment.js';
-import type { FakeSuiChain, ReadFailure } from './fake-chain.js';
+import type { FakeSuiChain, FakeSuiCoin, ReadFailure } from './fake-chain.js';
 
 const { resolve } = createRequire(import.meta.url);
 const SUI_PACKAGE = path.join(path.dirname(resolve('@mysten/sui/grpc')), '../..');
@@ -106,11 +105,23 @@ function toRegistry({ registry }: FakeSuiChain, address: string) {
 
 const COIN_FILTER = /^0x2::coin::Coin<.+>$/;
 
-function toCoinObject({ coinObjectId, version, digest, balance }: SuiCoinObject) {
+function toCoinObject({
+  coinObjectId,
+  version,
+  digest,
+  balance,
+  owner = 'AddressOwner',
+}: FakeSuiCoin) {
   const amount = new Uint8Array(8);
   new DataView(amount.buffer).setBigUint64(0, balance, true);
   const bcs = toBase64(concatBytes([Buffer.from(coinObjectId.slice(2), 'hex'), amount]));
-  return { address: coinObjectId, version: Number(version), digest, contents: { bcs } };
+  return {
+    address: coinObjectId,
+    version: Number(version),
+    digest,
+    owner: { __typename: owner },
+    contents: { bcs },
+  };
 }
 
 function toAccount(chain: FakeSuiChain, address: string) {

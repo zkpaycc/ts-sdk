@@ -52,7 +52,7 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
     const { data } = report(expected, { data: { aborted: true } });
     return { data, lines: ['Stopped. Nothing was sent.'] };
   }
-  const sent = await sendSweeps(steps, signer, io);
+  const sent = await sendSweeps(steps, signer, io, sweeper.retryAfterConflict);
   const result = combineResults([sent.result, notTried]);
   return report(result, {
     data: { txHashes: sent.txHashes },

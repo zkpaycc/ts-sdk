@@ -43,6 +43,10 @@ export interface Sweeper {
     sender: string,
   ) => Promise<readonly UnsignedSweep[]>;
   readonly simulate: (sweep: UnsignedSweep) => Promise<SweepSimulation>;
+  readonly retryAfterConflict?: (
+    sweep: UnsignedSweep,
+    sender: string,
+  ) => Promise<UnsignedSweep | null>;
   /** Can return fewer, because some have to wait until the one before them landed. */
   readonly exportUnsigned: (
     sweeps: readonly UnsignedSweep[],

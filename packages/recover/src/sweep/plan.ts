@@ -16,15 +16,34 @@ function expectAll({ summary }: UnsignedSweep): SweepResult {
   return { swept: summary.assets, open: [] };
 }
 
-async function dryRun(sweep: UnsignedSweep, { simulate }: Sweeper): Promise<Step | readonly OpenAsset[]> {
-  const simulation = await simulate(sweep);
-  if (!simulation.ok) {
-    const detail = simulation.error;
-    return sweep.summary.assets.map(({ asset }) => ({ asset, reason: 'dry-run-failed', detail }));
+const MAX_CONFLICT_RETRIES = 3;
+
+async function dryRun(
+  initial: UnsignedSweep,
+  sweeper: Sweeper,
+  sender: string,
+): Promise<Step | readonly OpenAsset[]> {
+  let current = initial;
+  for (let retries = 0; ; retries += 1) {
+    const simulation = await sweeper.simulate(current);
+    if (!simulation.ok) {
+      if (
+        simulation.conflict &&
+        sweeper.retryAfterConflict !== undefined &&
+        retries < MAX_CONFLICT_RETRIES
+      ) {
+        const next = await sweeper.retryAfterConflict(current, sender);
+        if (next === null) return [];
+        current = next;
+        continue;
+      }
+      const detail = simulation.error;
+      return current.summary.assets.map(({ asset }) => ({ asset, reason: 'dry-run-failed', detail }));
+    }
+    const { outcome } = simulation;
+    const expected = outcome === null ? expectAll(current) : toResult(outcome);
+    return expected.swept.length === 0 ? expected.open : { sweep: current, expected };
   }
-  const { outcome } = simulation;
-  const expected = outcome === null ? expectAll(sweep) : toResult(outcome);
-  return expected.swept.length === 0 ? expected.open : { sweep, expected };
 }
 
 export async function planSweep(
@@ -35,7 +54,7 @@ export async function planSweep(
   const steps: Step[] = [];
   const leftOut: OpenAsset[] = [];
   for (const sweep of await sweeper.plan(holdings, sender)) {
-    const tried = await dryRun(sweep, sweeper);
+    const tried = await dryRun(sweep, sweeper, sender);
     if ('sweep' in tried) {
       steps.push(tried);
     } else if (tried.length > 1 && tried.every(({ reason }) => reason === 'dry-run-failed')) {

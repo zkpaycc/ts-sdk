@@ -122,13 +122,20 @@ function listCoins({ coins }: FakeSuiChain, request: GrpcTypes.ListOwnedObjectsR
   const objects = coins
     .toSorted((a, b) => (a.balance < b.balance ? SMALLEST_FIRST : -SMALLEST_FIRST))
     .slice(start, end)
-    .map(({ coinObjectId, version, digest, balance }) =>
+    .map(({ coinObjectId, version, digest, balance, owner = 'AddressOwner' }) =>
       GrpcTypes.Object.create({
         objectId: coinObjectId,
         version: BigInt(version),
         digest,
         balance,
-        owner: { kind: GrpcTypes.Owner_OwnerKind.ADDRESS, address: request.owner ?? '' },
+        owner:
+          owner === 'ConsensusAddressOwner'
+            ? {
+                kind: GrpcTypes.Owner_OwnerKind.CONSENSUS_ADDRESS,
+                address: request.owner ?? '',
+                version: BigInt(version),
+              }
+            : { kind: GrpcTypes.Owner_OwnerKind.ADDRESS, address: request.owner ?? '' },
         objectType: request.objectType ?? '',
       }),
     );

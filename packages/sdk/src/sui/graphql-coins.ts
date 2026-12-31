@@ -18,6 +18,7 @@ interface CoinNode {
   readonly address: string;
   readonly version?: Nullable<number>;
   readonly digest?: Nullable<string>;
+  readonly owner?: Nullable<{ readonly __typename?: Nullable<string> }>;
   readonly contents?: Nullable<{ readonly bcs?: Nullable<string> }>;
 }
 
@@ -51,7 +52,7 @@ query ($owner: SuiAddress!, $type: String!, $cursor: String) {
   address(address: $owner) {
     objects(filter: { type: $type }, first: 50, after: $cursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { address version digest contents { bcs } }
+      nodes { address version digest owner { __typename } contents { bcs } }
     }
   }
 }`;
@@ -67,7 +68,15 @@ function toBalance({ address }: BalanceData): SuiBalanceBreakdown | undefined {
 }
 
 /** The BCS bytes of a `Coin<T>` are its object id and its balance. */
-function toCoin({ address, version, digest, contents }: CoinNode): SuiCoinObject | undefined {
+function toCoin({
+  address,
+  version,
+  digest,
+  owner,
+  contents,
+}: CoinNode): SuiCoinObject | 'skip' | undefined {
+  if (!owner?.__typename) return undefined;
+  if (owner.__typename !== 'AddressOwner') return 'skip';
   if (!version || !digest || !contents?.bcs) return undefined;
   return {
     coinObjectId: normalizeSuiAddress(address),
@@ -80,9 +89,12 @@ function toCoin({ address, version, digest, contents }: CoinNode): SuiCoinObject
 function toCoinPage({ address }: CoinsData): CoinPage | undefined {
   if (!address?.objects) return undefined;
   const { nodes, pageInfo } = address.objects;
-  const coins = nodes.map(toCoin).filter((coin) => coin !== undefined);
+  const parsed = nodes.map(toCoin);
   const nextCursor = pageInfo.hasNextPage ? pageInfo.endCursor : null;
-  if (coins.length !== nodes.length || nextCursor === undefined) return undefined;
+  if (parsed.includes(undefined) || nextCursor === undefined) return undefined;
+  const coins = parsed.filter(
+    (coin): coin is SuiCoinObject => coin !== undefined && coin !== 'skip',
+  );
   return { coins, nextCursor };
 }
 

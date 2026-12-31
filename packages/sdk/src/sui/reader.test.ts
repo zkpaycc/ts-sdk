@@ -73,6 +73,21 @@ describe.each([
     await expect(reader.listCoins(MERCHANT, USDC_TYPE)).resolves.toEqual([]);
   });
 
+  it('leaves out coins owned as party objects across pages', async () => {
+    const [normal, party] = makeCoins(2);
+    if (normal === undefined || party === undefined) throw new Error('Expected two coins');
+    const partyCoins = Array.from({ length: 55 }, (_, index) => ({
+      ...party,
+      coinObjectId: formatSuiAddress(
+        new Uint8Array(32).fill(0xd0).with(30, index >> 8).with(31, index & 0xff),
+      ),
+      balance: 9_999n,
+      owner: 'ConsensusAddressOwner' as const,
+    }));
+    node.chain.coins = [...partyCoins, normal];
+    await expect(reader.listCoins(MERCHANT, USDC_TYPE)).resolves.toEqual([normal]);
+  });
+
   it('reads both parts of a balance', async () => {
     node.chain.coins = makeCoins(2);
     node.chain.addressBalance = 7n;

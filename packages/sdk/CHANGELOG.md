@@ -1,5 +1,21 @@
 # @zkpay/sdk
 
+## 2.10.0
+
+### Minor Changes
+
+- Fix Sui party-object handling and receive-conflict detection (`SWP-19`):
+  - `listCoins` in both Sui readers (`grpc-coins.ts` and `graphql-coins.ts`) returns only `AddressOwner` coins, excluding unreceivable party objects (`ConsensusAddressOwner`). GraphQL fails closed when `owner.__typename` is missing.
+  - `readBalances` sums receivable `AddressOwner` coins via `listCoins` whenever `coinObjectsBalance > 0n` instead of trusting `GetBalance.coinBalance`.
+  - Export `isSuiReceiveAbort` (structured `MoveAbort` code `3` on `0x2::transfer`) and `isSuiReceiveRefConflict` (matches `resolve_transaction` `RpcError` for deleted or version-mismatched `Receiving` inputs on the transaction) from `@zkpay/sdk/sui/sweep`.
+  - Add optional `conflict?: boolean` on failed `SweepSimulation` results when `simulateSweep` hits a receive abort or stale `Receiving` ref conflict.
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/core@2.10.0
+  - @zkpay/registry@2.10.0
+
 ## 2.9.0
 
 ### Minor Changes

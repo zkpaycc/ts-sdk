@@ -1,10 +1,20 @@
-import { TransactionError } from '@mysten/sui/client';
+import { SimulationError, TransactionError } from '@mysten/sui/client';
 import type { Keypair } from '@mysten/sui/cryptography';
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
 import type { SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
-import { readSweepOutcome, type SuiUnsignedSweepPayload } from '@zkpay/sdk/sui/sweep';
+import {
+  isSuiReceiveAbort,
+  isSuiReceiveRefConflict,
+  readSweepOutcome,
+  type SuiUnsignedSweepPayload,
+} from '@zkpay/sdk/sui/sweep';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
+import { messageOf } from '../../errors.js';
+
+export class ReceiveConflictError extends Error {
+  override readonly name = 'ReceiveConflictError';
+}
 
 type Call = SuiGrpcReader['call'];
 
@@ -34,7 +44,11 @@ async function readStatus(
     const { status, events } = result.Transaction ?? result.FailedTransaction;
     return status.success
       ? { state: 'landed', result: readSweepOutcome(sweep, events) }
-      : { state: 'failed', reason: status.error.message };
+      : {
+          state: 'failed',
+          reason: status.error.message,
+          ...(isSuiReceiveAbort(status.error) ? { conflict: true } : {}),
+        };
   } catch (err: unknown) {
     if (err instanceof TransactionError) return { state: 'unknown' };
     throw err;
@@ -46,7 +60,19 @@ export async function signSweep(
   keypair: Keypair,
   { call }: Pick<SuiGrpcReader, 'call'>,
 ): Promise<SignedTransaction<SweepOutcome>> {
-  const bytes = await buildBytes(sweep, call);
+  const { transaction } = sweep.payload as SuiUnsignedSweepPayload;
+  let bytes: Uint8Array;
+  try {
+    bytes = await buildBytes(sweep, call);
+  } catch (err: unknown) {
+    if (
+      (err instanceof SimulationError && isSuiReceiveAbort(err.executionError)) ||
+      isSuiReceiveRefConflict(err, transaction)
+    ) {
+      throw new ReceiveConflictError(messageOf(err), { cause: err });
+    }
+    throw err;
+  }
   const { signature } = await keypair.signTransaction(bytes);
   const id = TransactionDataBuilder.getDigestFromBytes(bytes);
   return {
