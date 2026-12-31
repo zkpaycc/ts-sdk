@@ -113,8 +113,8 @@ describe('anchorFromRegistry', () => {
 
   it('returns what a sweep on Sui needs', () => {
     expect(anchorFromRegistry(getSnapshot(), 'sui', 1, SUI_TESTNET).constants).toMatchObject({
-      registryId: '0x4f25506780b22ca4b606a11bd32e787de3f49a99403f71af7f6c86e6400c0f51',
-      packageId: '0xa39fb5f182ca67bad33ed13cb40d733601cc23b11f8105e2f218f550f442531d',
+      registryId: '0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788',
+      packageId: '0x7722b724eea283751a6d47cb99ad8f03b28a880cf44d6e85f5e9e40be31cd856',
     });
   });
 

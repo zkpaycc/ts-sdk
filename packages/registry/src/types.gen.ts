@@ -217,7 +217,10 @@ export interface SchemeDeployment {
   packageId?: string;
   deployTx: string;
   deployBlock: number | `TBD-${string}`;
-  treasury: string;
+  /**
+   * The address that gets the fees. Left out where they stay in the contract (sui/1).
+   */
+  treasury?: string;
   [k: string]: unknown | undefined;
 }
 /**

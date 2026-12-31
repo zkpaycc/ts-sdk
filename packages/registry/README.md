@@ -36,7 +36,7 @@ getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 | `@zkpay/registry/public-rpcs` | `getPublicRpcs(caip2)`: public nodes that need no key |
 | `@zkpay/registry/snapshot.json` | The data as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) |
 
-A deployment with the status `planned` has no contract yet. Its `anchor`, `deployTx`, `deployBlock` and `treasury` can be placeholders that start with `TBD-`. The hash doesn't cover the public nodes, so that a dead one can be replaced.
+A deployment with the status `planned` has no contract yet. Its `anchor`, `deployTx`, `deployBlock` and `treasury` can be placeholders that start with `TBD-`. On Sui there is no `treasury`, because the fees stay in the contract. The hash doesn't cover the public nodes, so that a dead one can be replaced.
 
 ## Pin the data
 

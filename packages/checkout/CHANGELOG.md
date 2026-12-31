@@ -1,5 +1,21 @@
 # @zkpay/checkout
 
+## 2.11.0
+
+### Minor Changes
+
+- The packages use a new zkpay contract on Sui testnet, `0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788`. The fees stay in the contract, so the issuer of a coin can't stop a payment to a merchant by blocking the address that gets them.
+  
+  - This version refuses Sui payments that were made for the earlier test contract. `zkpay-recover@2.10.0` still sweeps them.
+  - Older versions still use the earlier contract, so on Sui testnet their `createPayment` fails with `unsupported_anchor`, or with a `DestinationMismatchError` if you set an `apiKey`. Update if you use Sui testnet.
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/core@2.11.0
+  - @zkpay/registry@2.11.0
+  - @zkpay/sdk@2.11.0
+
 ## 2.10.0
 
 ### Minor Changes

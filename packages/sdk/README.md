@@ -247,7 +247,7 @@ Each `/sweep` builds the call that makes the contract forward the money. `buildS
 
 - `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
 - `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one. A token sweep also opens the merchant's token account if there is none, and whoever sends it pays the rent for that, even when nothing is there to forward. So send it only when `simulateSweep` answers with something in `outcome.swept`. If you build the instructions yourself, `getCreateAssociatedTokenIdempotentInstruction` opens the account.
-- `/sui/sweep` also has `buildImmutablePublishTx` and `buildCreateRegistryTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest.
+- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest. All assets go into one transaction, so if the issuer of one coin has blocked the payment address or the merchant, none of them moves. Sweep the others without it.
 - `createSuiGrpcReader` from `/sui/grpc` takes a `historyUrl`, a Sui GraphQL URL. Full nodes drop old transactions, and `checkAnchor` needs the one that published the contract. The answer is checked against the full node's digest, so that URL doesn't have to be trusted.
 
 ## Docs

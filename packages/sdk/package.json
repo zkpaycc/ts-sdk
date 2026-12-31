@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/sdk",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "Creates zkpay payments, checks whether they are paid and verifies webhooks.",
   "type": "module",
   "license": "Apache-2.0",
