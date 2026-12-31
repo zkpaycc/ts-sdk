@@ -20,7 +20,7 @@ describe.skipIf(!HAS_SUI)('a Sui payment on a local network', { timeout: TEST_TI
   let merchant: string;
 
   beforeAll(async () => {
-    network = await SuiNetwork.start();
+    network = await SuiNetwork.connectOrStart();
     reader = createSuiGrpcReader(network.url, { network: 'localnet' });
     coin = await TestCoin.issueOn(network);
   }, START_TIMEOUT_MS);

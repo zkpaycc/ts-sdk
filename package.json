@@ -25,6 +25,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "vitest run",
+    "test:localnet": "vitest run --config vitest.localnet.config.ts",
     "changeset": "changeset",
     "version-packages": "changeset version"
   },

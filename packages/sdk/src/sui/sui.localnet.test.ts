@@ -40,7 +40,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
   let merchant: string;
 
   beforeAll(async () => {
-    network = await SuiNetwork.start();
+    network = await SuiNetwork.connectOrStart();
     reader = createSuiGrpcReader(network.url, { network: 'localnet' });
     sweeper = await network.createWallet();
   }, START_TIMEOUT_MS);
@@ -299,9 +299,12 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       let coin: TestCoin;
       let asset: AssetRef;
 
-      beforeEach(async () => {
+      beforeAll(async () => {
         coin = await TestCoin.issueOn(network);
         asset = coinAsset(coin.type);
+      });
+
+      beforeEach(async () => {
         await network.pay({ to: deposit, coins: [10_000n], coin });
       });
 
@@ -318,9 +321,12 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       });
 
       it('takes no fee while the treasury is frozen', async () => {
-        await coin.freeze(treasury);
-        await expect(sweep([asset])).resolves.toEqual({
-          swept: [{ asset, amount: 10_000n, merchant: 10_000n, fee: 0n }],
+        const frozenCoin = await TestCoin.issueOn(network);
+        const frozenAsset = coinAsset(frozenCoin.type);
+        await network.pay({ to: deposit, coins: [10_000n], coin: frozenCoin });
+        await frozenCoin.freeze(treasury);
+        await expect(sweep([frozenAsset])).resolves.toEqual({
+          swept: [{ asset: frozenAsset, amount: 10_000n, merchant: 10_000n, fee: 0n }],
           unconfirmed: [],
         });
       });

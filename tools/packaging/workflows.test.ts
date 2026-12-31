@@ -130,10 +130,14 @@ describe('findWorkflowProblems', () => {
     expect(
       ci.jobs['evm-anvil'].steps.some((step) => step.run === 'pnpm exec vitest run .anvil.test.ts'),
     ).toBe(true);
+    const rootPkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
+      readonly scripts?: Readonly<Record<string, string>>;
+    };
+    expect(rootPkg.scripts?.['test:localnet']).toContain('vitest.localnet.config.ts');
+    const localnetConfig = readFileSync(path.join(rootDir, 'vitest.localnet.config.ts'), 'utf8');
+    expect(localnetConfig).toContain('.localnet.test.ts');
     expect(
-      ci.jobs['sui-localnet'].steps.some(
-        (step) => step.run === 'pnpm exec vitest run .localnet.test.ts',
-      ),
+      ci.jobs['sui-localnet'].steps.some((step) => step.run === 'pnpm test:localnet'),
     ).toBe(true);
   });
 });

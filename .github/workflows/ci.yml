@@ -200,7 +200,7 @@ jobs:
       - name: Run the Sui adapter and zkpay-recover against local networks
         env:
           ZKPAY_REQUIRE_SUI: '1'
-        run: pnpm exec vitest run .localnet.test.ts
+        run: pnpm test:localnet
 
   registry-release-check:
     name: Verify registry spec-ref against zkpaycc/spec release
