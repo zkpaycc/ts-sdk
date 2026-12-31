@@ -34,7 +34,6 @@ describe('the Sui adapter', () => {
       otherId: makeSuiId({ networkRef: MAINNET_REF }),
       invalidAnchorId: makeSuiId({ networkRef: MAINNET_REF }),
       deployment: { anchor: REGISTRY_ID, packageId: PACKAGE_ID },
-      unknownDeployment: { anchor: REGISTRY_ID, packageId: PACKAGE_ID, treasury: MERCHANT },
       reader,
       validAddresses: ['0xb0b', MERCHANT].map((text) => ({
         text,

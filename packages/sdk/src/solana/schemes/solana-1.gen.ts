@@ -14,7 +14,6 @@ export const SOLANA_1_SCHEME = Object.freeze({
   treasury: "517rjVxcxSLtAmAZorkgBqdwjNUXvjLC7bgSdc1ynZAr",
   programHash: "2a3218862a27c04b6ad352db75ffbcdcda9a4c852bf1344c5e078c586959e3f6",
   elfLength: 23720,
-  elfStrippedLength: 23705,
   elfSha256: "4b643aae1bf40a336fec4eb8c90a9203dc819c47544d767f7568818304b0070a",
   sbpfVersion: "v3",
 } as const);

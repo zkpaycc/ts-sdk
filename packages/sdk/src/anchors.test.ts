@@ -122,7 +122,6 @@ describe('anchorFromRegistry', () => {
     ['eip155', BASE_SEPOLIA, { anchor: `0x${'22'.repeat(20)}` }],
     ['solana', SOLANA_DEVNET, { treasury: '7v91N7iZ9mNicL8WfG6cgSCKyRXydQjLh6UYBWwm6y1Q' }],
     ['solana', SOLANA_DEVNET, { treasury: '' }],
-    ['sui', SUI_TESTNET, { treasury: `0x${'22'.repeat(32)}` }],
   ])('refuses an %s contract that this SDK does not know: %s %j', (family, caip2, change) => {
     const snapshot = withDeployments((deployment) =>
       deployment.caip2 === caip2 ? { ...deployment, ...change } : deployment,

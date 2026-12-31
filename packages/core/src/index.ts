@@ -27,7 +27,6 @@ export {
 } from './id/types.js';
 
 export { decodePayload, encodePayload } from './id/payload.js';
-export { encodeTerms } from './id/terms.js';
 export { MAX_ID_TEXT_LENGTH, decodeId, encodeId } from './id/text.js';
 
 export {

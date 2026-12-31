@@ -26,7 +26,6 @@ export const API_ERROR_CODES = Object.freeze({
   idempotencyConflict: 'idempotency_conflict',
   unauthorized: 'unauthorized',
   forbidden: 'forbidden',
-  keyModeMismatch: 'key_mode_mismatch',
   notFound: 'not_found',
   rateLimited: 'rate_limited',
   serviceUnavailable: 'service_unavailable',

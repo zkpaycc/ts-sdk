@@ -1,7 +1,8 @@
 import { Transaction } from '@mysten/sui/transactions';
 import {
-  UnsupportedAnchorError,
+  computeProtocolFee,
   digest,
+  UnsupportedAnchorError,
   type AssetRef,
   type DecodedId,
   type SuiCoinObject,
@@ -11,7 +12,6 @@ import {
   type UnsignedSweep,
   type VerifiedAnchor,
 } from '@zkpay/core';
-import { computeFee } from '../fee.js';
 import { requireDistinctAssets } from '../sweep-assets.js';
 import { formatSuiAddress, parseSuiAddress } from './address.js';
 import { decodeSuiAssetCoinType } from './coin-type.js';
@@ -73,7 +73,7 @@ function sumOf(coins: readonly SuiCoinObject[]): bigint {
 /** The contract sweeps the coin objects and the address balance apart, and takes its fee from each. */
 function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary {
   const inCoins = sumOf(coins);
-  const parts = [computeFee(inCoins), computeFee(addressBalance)] as const;
+  const parts = [computeProtocolFee(inCoins), computeProtocolFee(addressBalance)] as const;
   return {
     asset,
     amount: inCoins + addressBalance,

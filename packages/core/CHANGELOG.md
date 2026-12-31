@@ -8,7 +8,8 @@
   
   - Earlier versions don't work with this contract, and this version refuses Sui payments that were made for the one before. Update all five packages together and make new payments.
   - Every payment that goes straight to the contract now changes its shared `Registry`. When too many of them arrive at the same moment, Sui cancels some. That costs only gas and moves no money: pay again, or send the coins to the payment address, which has no such limit.
-- `ListedDeployment.treasury` is optional, because a Sui contract has none.
+- `ListedDeployment.treasury` is optional, because a Sui contract has none. `defineAdapterConformanceSuite` also runs without an `unknownDeployment`.
+- `encodeTerms` isn't exported any more, and a `PaymentRequest` has no `note`. Nothing used them.
 
 ## 2.10.0
 

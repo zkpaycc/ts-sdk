@@ -151,16 +151,7 @@ async function verifyPayment(
 ): Promise<Payment> {
   const payment = asPayment(answer);
   await assertValidPayment(payment, merchant);
-  const raw = answer as Partial<Payment>;
-  return {
-    ...payment,
-    checkout_url: toCheckoutUrl(checkoutOrigin, payment.id),
-    cancel_url:
-      typeof raw.cancel_url === 'string' || raw.cancel_url === null ? raw.cancel_url : null,
-    return_on: raw.return_on === 'detected' ? 'detected' : 'confirmed',
-    auto_redirect_seconds:
-      typeof raw.auto_redirect_seconds === 'number' ? raw.auto_redirect_seconds : 5,
-  };
+  return { ...payment, checkout_url: toCheckoutUrl(checkoutOrigin, payment.id) };
 }
 
 /** The API runs the same check, so this one runs only on the merchant's own RPC. */

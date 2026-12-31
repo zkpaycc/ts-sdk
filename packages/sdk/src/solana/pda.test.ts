@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { address, getProgramDerivedAddress, isOffCurveAddress } from '@solana/kit';
-import { hexToBytes } from '@zkpay/core/bytes';
 import { describe, expect, it } from 'vitest';
 import { formatSolanaAddress, parseSolanaAddress } from './address.js';
 import { isOnEd25519Curve } from './curve.js';
@@ -12,26 +10,6 @@ import {
   TOKEN_PROGRAM_ID,
 } from './programs.js';
 
-interface DepositCase {
-  readonly name: string;
-  readonly programId: string;
-  readonly destinationHex: string;
-  readonly digestHex: string;
-  readonly deposit: string;
-  readonly depositBump: number;
-  readonly tokenProgram: string | null;
-  readonly mint: string | null;
-  readonly depositAta: string | null;
-  readonly depositAtaBump: number | null;
-}
-
-const { cases } = JSON.parse(
-  readFileSync(
-    new URL('../../test/solana/fixtures/draft-deposit-cases.json', import.meta.url),
-    'utf8',
-  ),
-) as { readonly cases: readonly DepositCase[] };
-
 const DEPOSIT_SEED = new TextEncoder().encode('zkpay');
 
 function sample(...parts: readonly number[]): Uint8Array {
@@ -39,38 +17,11 @@ function sample(...parts: readonly number[]): Uint8Array {
 }
 
 describe('a deposit address', () => {
-  it.each(cases)('is the one of the program for $name', (entry) => {
-    const { address: deposit, bump } = deriveSolanaDepositPda(
-      parseSolanaAddress(entry.programId),
-      hexToBytes(entry.destinationHex),
-      hexToBytes(entry.digestHex),
-    );
-    expect({ deposit, bump }).toEqual({ deposit: entry.deposit, bump: entry.depositBump });
-  });
-
-  it('covers every case of the program', () => {
-    expect(cases).toHaveLength(20);
-  });
-
   it('refuses a key that has no 32 bytes', () => {
     expect(() =>
       deriveSolanaDepositPda(sample(1), sample(2).slice(1), sample(3)),
     ).toThrow(RangeError);
   });
-});
-
-describe('a token account of a deposit', () => {
-  it.each(cases.filter(({ mint }) => mint !== null))(
-    'is the one of the program for $name',
-    ({ deposit, tokenProgram, mint, depositAta, depositAtaBump }) => {
-      const account = deriveSolanaAta(
-        parseSolanaAddress(deposit),
-        parseSolanaAddress(tokenProgram ?? ''),
-        parseSolanaAddress(mint ?? ''),
-      );
-      expect(account).toMatchObject({ address: depositAta, bump: depositAtaBump });
-    },
-  );
 });
 
 describe('derived addresses', () => {

@@ -61,7 +61,7 @@ describe('parsePayment', () => {
   });
 
   it('keeps the statuses and fields that this version does not know', () => {
-    const newer = { ...USDC, status: 'a_new_one', risk: { score: 3 } };
+    const newer = { ...USDC, status: 'a_new_one', a_new_field: { a: 1 } };
 
     expect(parsePayment(USDC.id, newer)).toEqual(newer);
   });

@@ -219,7 +219,6 @@ function generateEip155v1(options: GenerateOptions): void {
     `// Contracts commit: ${artifacts.commit}`,
     '// The contract bytes stay under the BUSL-1.1 license of zkpaycc/contracts.',
     '',
-    `export const EIP155_1_CONTRACTS_COMMIT = ${JSON.stringify(artifacts.commit)} as const;`,
     `export const EIP155_1_FACTORY_INITCODE = ${JSON.stringify(factoryInitcode)} as const;`,
   ]);
 
@@ -288,8 +287,7 @@ function generateSolanaV1(options: GenerateOptions): void {
   const build = artifacts.readBuild(['treasury', 'programHash', 'elfLength']) as SolanaBuildJson;
   const elf = artifacts.read('zkpay.so');
   assertSbpfV3Elf(elf);
-  const elfStrippedLength = strippedLength(elf);
-  const programHash = sha256Hex(elf.subarray(0, elfStrippedLength));
+  const programHash = sha256Hex(elf.subarray(0, strippedLength(elf)));
   artifacts.assertBuildField('programHash', build.programHash, programHash);
   artifacts.assertBuildField('elfLength', build.elfLength, elf.length);
 
@@ -308,7 +306,6 @@ function generateSolanaV1(options: GenerateOptions): void {
     `  treasury: ${JSON.stringify(build.treasury)},`,
     `  programHash: ${JSON.stringify(programHash)},`,
     `  elfLength: ${String(elf.length)},`,
-    `  elfStrippedLength: ${String(elfStrippedLength)},`,
     `  elfSha256: ${JSON.stringify(sha256Hex(elf))},`,
     `  sbpfVersion: "v3",`,
     '} as const);',
