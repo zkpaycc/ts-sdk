@@ -11,10 +11,28 @@ export function readText(element: HTMLElement, attribute: string): string | unde
   return text === '' ? undefined : text;
 }
 
+/** A page sets its attributes one by one. This runs `update` once, after all of them. */
+export function afterChanges(update: () => void): () => void {
+  let isWaiting = false;
+  return () => {
+    if (isWaiting) return;
+    isWaiting = true;
+    queueMicrotask(() => {
+      isWaiting = false;
+      update();
+    });
+  };
+}
+
 /** Frameworks hand the JSON of an attribute to the property of the same name when there is one. */
 export type ListProperty<T> = string | readonly T[] | undefined;
 
-export function parseList<T>(list: string | readonly T[], name: string): readonly T[] {
+export function readList<T>(
+  element: HTMLElement,
+  name: string,
+  property: ListProperty<T>,
+): readonly T[] | undefined {
+  const list = property ?? readText(element, name);
   if (typeof list !== 'string') return list;
   try {
     const parsed: unknown = JSON.parse(list);
@@ -26,10 +44,7 @@ export function parseList<T>(list: string | readonly T[], name: string): readonl
 }
 
 /** A page can set a property before the element is registered. It then hides the accessor. */
-export function adoptEarlyProperty<Name extends string>(
-  element: HTMLElement & Partial<Record<Name, unknown>>,
-  name: Name,
-): void {
+export function adoptEarlyProperty(element: HTMLElement, name: string): void {
   const early = Object.getOwnPropertyDescriptor(element, name);
   if (early === undefined) return;
   Reflect.deleteProperty(element, name);

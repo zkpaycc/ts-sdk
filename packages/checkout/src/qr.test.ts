@@ -8,12 +8,11 @@ describe('renderQrSvg', () => {
     expect(svg).toContain('role="img" aria-label="&quot;&gt;&lt;script&gt;&#39;&amp;"');
   });
 
-  it('leaves the border empty', () => {
-    const [size] = [/viewBox="0 0 (\d+) \1"/.exec(renderQrSvg('0x1111', { label: 'QR' }))?.[1]];
-    const [wide] = [
-      /viewBox="0 0 (\d+) \1"/.exec(renderQrSvg('0x1111', { label: 'QR', border: 4 }))?.[1],
-    ];
+  it('puts the border on both sides, 2 wide by default', () => {
+    const sizeOf = (svg: string) => Number(/viewBox="0 0 (\d+) \1"/.exec(svg)?.[1]);
+    const narrow = renderQrSvg('0x1111', { label: 'QR' });
+    const wide = renderQrSvg('0x1111', { label: 'QR', border: 4 });
 
-    expect(Number(wide) - Number(size)).toBe(4);
+    expect(sizeOf(wide) - sizeOf(narrow)).toBe(4);
   });
 });

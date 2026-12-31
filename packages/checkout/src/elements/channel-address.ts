@@ -14,12 +14,6 @@ import { anchorFromRegistry } from '@zkpay/sdk/mint';
 import { solanaAdapter } from '@zkpay/sdk/solana';
 import { suiAdapter } from '@zkpay/sdk/sui';
 
-export interface ChannelEntry {
-  readonly label?: string | undefined;
-  readonly paymentId: string;
-  readonly expectedDestination?: string | undefined;
-}
-
 export interface ChannelAddress {
   readonly paymentId: string;
   readonly networkName: string;
@@ -42,20 +36,18 @@ function requireServed({ caip2 }: Network, scheme: string): void {
   }
 }
 
-export async function readChannelAddress({
-  paymentId,
+export async function readChannelAddress(
+  paymentId: string,
   expectedDestination = '',
-}: ChannelEntry): Promise<ChannelAddress> {
+): Promise<ChannelAddress> {
   const decoded = decodeId(paymentId);
   const { networkRef, destination, scheme, anchor: contract } = decoded.fields;
   const adapter = adapters.forId(decoded);
   const network = getNetworkByRef(adapter.family, networkRef);
   if (network === undefined) throw new Error('zkpay does not list the network of this payment id');
   if (!decoded.payable) throw new Error('This payment id needs a newer version of zkpay');
-  if (
-    expectedDestination.trim() !== '' &&
-    !bytesEqual(adapter.parseAddress(expectedDestination.trim()), destination)
-  ) {
+  const expected = expectedDestination.trim();
+  if (expected !== '' && !bytesEqual(adapter.parseAddress(expected), destination)) {
     throw new Error('This payment id does not pay the expected wallet');
   }
 

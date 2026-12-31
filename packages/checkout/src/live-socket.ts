@@ -2,7 +2,7 @@ const PING_MS = 25_000;
 const FIRST_PAUSE_MS = 1_000;
 const LONGEST_PAUSE_MS = 30_000;
 
-export interface LiveSocketOptions {
+interface LiveSocketOptions {
   readonly url: string;
   readonly WebSocketCtor: typeof WebSocket;
   readonly onOpen: () => void;
@@ -37,8 +37,8 @@ export function keepSocketOpen({
         current.close();
         return;
       }
-      failures = 0;
       ping = setInterval(() => {
+        failures = 0;
         current.send('ping');
       }, PING_MS);
       onOpen();

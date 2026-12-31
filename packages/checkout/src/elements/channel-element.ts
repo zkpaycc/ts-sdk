@@ -1,15 +1,16 @@
 import { markedGroup } from '@zkpay/core';
-import { DEFAULT_ENDPOINTS, getAsset } from '@zkpay/registry';
+import { DEFAULT_ENDPOINTS, createRegistryClient, getSnapshot } from '@zkpay/registry';
 import { formatAssetAmount, type PayerPayment, type PaymentTransfer } from '@zkpay/sdk';
 import { escapeHtml } from '../html.js';
 import { renderQrSvg } from '../qr.js';
 import { watchZkpayPayment } from '../watch.js';
-import { readChannelAddress, type ChannelAddress, type ChannelEntry } from './channel-address.js';
+import { readChannelAddress, type ChannelAddress } from './channel-address.js';
 import {
   BaseElement,
   adoptEarlyProperty,
+  afterChanges,
   emit,
-  parseList,
+  readList,
   readText,
   type ListProperty,
 } from './element.js';
@@ -24,17 +25,25 @@ const TRANSFER_EVENTS: Readonly<Record<string, string>> = {
   confirmed: 'zkpay-transfer-confirmed',
 };
 
+const registry = createRegistryClient(getSnapshot());
+
+export interface ChannelEntry {
+  readonly label?: string | undefined;
+  readonly paymentId: string;
+  readonly expectedDestination?: string | undefined;
+}
+
 interface Money {
-  readonly amountFormatted?: string;
-  readonly assetSymbol?: string;
+  readonly amountFormatted: string;
+  readonly assetSymbol: string;
 }
 
 /** Anybody can send a worthless token with any amount, so only listed ones get a number and a name. */
-function describeMoney({ amount, network, asset }: PaymentTransfer): Money {
-  const listed = getAsset(asset);
-  if (listed === undefined) return {};
+function describeMoney({ amount, network, asset }: PaymentTransfer): Money | undefined {
+  const listed = registry.getAsset(asset);
+  if (listed === undefined) return undefined;
   return {
-    amountFormatted: formatAssetAmount(amount, network, asset),
+    amountFormatted: formatAssetAmount(amount, network, asset, registry),
     assetSymbol: listed.symbol,
   };
 }
@@ -51,7 +60,7 @@ function renderTabs(entries: readonly ChannelEntry[], active: number): string {
   if (entries.length < 2) return '';
   const tabs = entries.map(({ label = '' }, index) => {
     const text = escapeHtml(label === '' ? `Channel ${String(index + 1)}` : label);
-    return `<button type="button" class="tab" data-tab="${String(index)}" aria-pressed="${String(index === active)}">${text}</button>`;
+    return `<button type="button" class="tab" aria-pressed="${String(index === active)}">${text}</button>`;
   });
   return `<div class="tabs" role="group" aria-label="Network">${tabs.join('')}</div>`;
 }
@@ -67,7 +76,7 @@ function renderChannel(
   return `
     <div class="head">
       <span class="badge">${network} / ${coin}</span>
-      <span class="badge" role="status" data-status></span>
+      <span class="badge" role="status" data-status>${renderStatus()}</span>
     </div>
     <div class="body">
       <div class="qr">${qr}</div>
@@ -86,26 +95,29 @@ function renderChannel(
 
 function renderStatus(payment?: PayerPayment): string {
   if (payment === undefined) return '<span class="dot" aria-hidden="true"></span>Checking';
-  const isWaiting = payment.transfers.some(({ status }) => status === 'detected');
-  const [dot, label] = isWaiting ? ['confirming', 'Confirming'] : ['live', 'Live'];
+  const isConfirming = payment.transfers.some(({ status }) => status === 'detected');
+  const [dot, label] = isConfirming ? ['confirming', 'Confirming'] : ['live', 'Live'];
   return `<span class="dot ${dot}" aria-hidden="true"></span>${label}`;
 }
 
-function renderTransfer(transfer: PaymentTransfer): string {
-  const { amountFormatted, assetSymbol } = describeMoney(transfer);
-  const money =
-    amountFormatted === undefined ? 'Another token' : `+${amountFormatted} ${assetSymbol ?? ''}`;
-  const [pill, label] =
-    transfer.status === 'confirmed' ? ['ok', 'Confirmed'] : ['pending', 'Confirming'];
-  return `<div class="tx"><strong>${escapeHtml(money)}</strong><span class="pill ${pill}">${label}</span></div>`;
+function nameTransfer(transfer: PaymentTransfer, channelAsset: string): string {
+  const money = describeMoney(transfer);
+  if (money !== undefined) return `+${money.amountFormatted} ${money.assetSymbol}`;
+  return transfer.match === 'expected' ? channelAsset : 'Another token';
 }
 
-function renderTransfers({ transfers }: PayerPayment): string {
+function renderTransfer(transfer: PaymentTransfer, channelAsset: string): string {
+  const [pill, label] =
+    transfer.status === 'confirmed' ? ['ok', 'Confirmed'] : ['pending', 'Confirming'];
+  return `<div class="tx"><strong>${escapeHtml(nameTransfer(transfer, channelAsset))}</strong><span class="pill ${pill}">${label}</span></div>`;
+}
+
+function renderTransfers({ transfers }: PayerPayment, channelAsset: string): string {
   return transfers
     .filter(({ status }) => status !== 'dropped')
     .slice(-MOST_TRANSFERS)
     .toReversed()
-    .map(renderTransfer)
+    .map((transfer) => renderTransfer(transfer, channelAsset))
     .join('');
 }
 
@@ -134,7 +146,10 @@ export class ZkpayChannelElement extends BaseElement {
   private readonly root = this.attachShadow({ mode: 'open' });
   private ownChannels: ListProperty<ChannelEntry>;
   private active = 0;
-  private stopLoading: () => void = () => undefined;
+  private loading = new AbortController();
+  private readonly update = afterChanges(() => {
+    this.reload();
+  });
 
   constructor() {
     super();
@@ -148,37 +163,34 @@ export class ZkpayChannelElement extends BaseElement {
   set channels(list: ListProperty<ChannelEntry>) {
     this.ownChannels = list;
     this.active = 0;
-    this.reload();
+    this.update();
   }
 
   connectedCallback(): void {
     adoptEarlyProperty(this, 'channels');
-    this.reload();
+    this.update();
   }
 
   disconnectedCallback(): void {
-    this.stopLoading();
+    this.loading.abort();
   }
 
-  attributeChangedCallback(): void {
-    this.reload();
+  attributeChangedCallback(_name: string, before: string | null, after: string | null): void {
+    if (before !== after) this.update();
   }
 
   private readEntries(): readonly ChannelEntry[] {
-    const list = this.ownChannels ?? readText(this, 'channels');
-    if (list !== undefined) return parseList<ChannelEntry>(list, 'channels');
+    const list = readList(this, 'channels', this.ownChannels);
+    if (list !== undefined) return list;
     const paymentId = readText(this, 'payment-id');
     return paymentId === undefined ? [] : [{ paymentId }];
   }
 
   private reload(): void {
-    this.stopLoading();
+    this.loading.abort();
     if (!this.isConnected) return;
-    const loading = new AbortController();
-    this.stopLoading = () => {
-      loading.abort();
-    };
-    void this.load(loading.signal);
+    this.loading = new AbortController();
+    void this.load(this.loading.signal);
   }
 
   private async load(signal: AbortSignal): Promise<void> {
@@ -190,10 +202,10 @@ export class ZkpayChannelElement extends BaseElement {
       this.show(entries, '<p class="note">Checking the payment address...</p>');
       if (entry === undefined) return;
 
-      const channel = await readChannelAddress({
-        ...entry,
-        expectedDestination: entry.expectedDestination ?? readText(this, 'expected-destination'),
-      });
+      const channel = await readChannelAddress(
+        entry.paymentId,
+        entry.expectedDestination ?? readText(this, 'expected-destination'),
+      );
       if (signal.aborted) return;
       this.showChannel(entries, channel);
       this.watch(channel, signal);
@@ -202,21 +214,25 @@ export class ZkpayChannelElement extends BaseElement {
     }
   }
 
-  private watch({ paymentId }: ChannelAddress, signal: AbortSignal): void {
+  private watch({ paymentId, asset }: ChannelAddress, signal: AbortSignal): void {
     const stop = watchZkpayPayment({
       paymentId,
       apiBaseUrl: readText(this, 'api-base-url'),
       realtimeBaseUrl: readText(this, 'realtime-base-url'),
       onUpdate: (payment) => {
         this.fill('[data-status]', renderStatus(payment));
-        this.fill('[data-transfers]', renderTransfers(payment));
+        this.fill('[data-transfers]', renderTransfers(payment, asset));
       },
       onTransfer: (transfer, payment) => {
         const type = TRANSFER_EVENTS[transfer.status];
         if (type === undefined) return;
-        const amountSmallestUnits = transfer.amount;
-        const money = describeMoney(transfer);
-        emit(this, type, { paymentId, transfer, amountSmallestUnits, ...money, payment });
+        emit(this, type, {
+          paymentId,
+          transfer,
+          amountSmallestUnits: transfer.amount,
+          ...describeMoney(transfer),
+          payment,
+        });
       },
       onError: (error) => {
         emit(this, 'zkpay-error', { error, paymentId });
@@ -227,9 +243,10 @@ export class ZkpayChannelElement extends BaseElement {
 
   private show(entries: readonly ChannelEntry[], body: string): void {
     this.root.innerHTML = `<div class="card">${renderTabs(entries, this.active)}${body}</div>`;
-    for (const tab of this.root.querySelectorAll('[data-tab]')) {
+    for (const [index, tab] of this.root.querySelectorAll('.tab').entries()) {
       tab.addEventListener('click', () => {
-        this.active = Number(tab.getAttribute('data-tab'));
+        if (index === this.active) return;
+        this.active = index;
         this.reload();
       });
     }
@@ -240,7 +257,6 @@ export class ZkpayChannelElement extends BaseElement {
       entries,
       renderChannel(channel, readText(this, 'pay-origin') ?? DEFAULT_ENDPOINTS.pay),
     );
-    this.fill('[data-status]', renderStatus());
     const button = this.root.querySelector('[data-copy]');
     button?.addEventListener('click', () => void copyAddress(button, channel.depositAddress));
   }

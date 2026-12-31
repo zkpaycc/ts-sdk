@@ -1,23 +1,16 @@
 // @vitest-environment happy-dom
 import * as registry from '@zkpay/registry';
-import type { PayerPayment } from '@zkpay/sdk';
+import type { MintedId, Payment } from '@zkpay/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOREIGN_WALLET, WALLETS, withStatus } from '../../../sdk/test/merchant.js';
 import { FakeSocket, FakeWebSocket } from '../../test/fake-socket.js';
-import {
-  FOREIGN_WALLET,
-  WALLETS,
-  mint,
-  toPayment,
-  toTransfer,
-} from '../../test/payment.js';
+import { mint, toPayment, toTransfer } from '../../test/payment.js';
 import { ZkpayChannelElement, registerZkpayElements } from '../elements.js';
-
-type Minted = Awaited<ReturnType<typeof mint>>;
 
 registerZkpayElements();
 
 describe('<zkpay-channel>', () => {
-  let minted: Minted;
+  let minted: MintedId;
   let element: ZkpayChannelElement;
   const events: CustomEvent<Record<string, unknown>>[] = [];
 
@@ -40,8 +33,8 @@ describe('<zkpay-channel>', () => {
   const textOf = (selector: string): string | undefined =>
     element.shadowRoot?.querySelector(selector)?.textContent.trim();
   const shownAddress = (): string | undefined => textOf('.address')?.replaceAll(' ', '');
-  const receive = (payment: PayerPayment): void => {
-    FakeSocket.latest.receive({ payment });
+  const receive = (changes: Partial<Payment>): void => {
+    FakeSocket.latest.receive({ payment: toPayment(minted, changes) });
   };
 
   beforeEach(async () => {
@@ -65,7 +58,7 @@ describe('<zkpay-channel>', () => {
     ['solana-devnet', WALLETS.solana, 'Solana Devnet / USDC'],
     ['sui-testnet', WALLETS.sui, 'Sui Testnet / USDC'],
   ])('shows the address of a payment on %s', async (network, destination, badge) => {
-    const { id, deposit } = await mint(network, destination);
+    const { id, deposit } = await mint({ network, destination });
     await show({ 'payment-id': id, 'expected-destination': destination });
 
     expect(shownAddress()).toBe(deposit.address);
@@ -77,16 +70,10 @@ describe('<zkpay-channel>', () => {
 
   describe('when the contract is not open for new payments', () => {
     const setStatus = (status: string): void => {
-      const snapshot = registry.getSnapshot();
-      vi.spyOn(registry, 'getSnapshot').mockReturnValue({
-        ...snapshot,
-        schemeDeployments: snapshot.schemeDeployments.map((each) => ({ ...each, status })),
-      });
-      const find = registry.getSchemeDeployment;
-      vi.spyOn(registry, 'getSchemeDeployment').mockImplementation((caip2, scheme) => {
-        const deployment = find(caip2, scheme);
-        return deployment === undefined ? undefined : { ...deployment, status };
-      });
+      const snapshot = withStatus(registry.NETWORKS.BASE_SEPOLIA, status);
+      const { getSchemeDeployment } = registry.createRegistryClient(snapshot);
+      vi.spyOn(registry, 'getSnapshot').mockReturnValue(snapshot);
+      vi.spyOn(registry, 'getSchemeDeployment').mockImplementation(getSchemeDeployment);
     };
 
     it('still shows the address of a channel that exists', async () => {
@@ -133,10 +120,10 @@ describe('<zkpay-channel>', () => {
   });
 
   describe('with several channels', () => {
-    let other: Minted;
+    let other: MintedId;
 
     beforeEach(async () => {
-      other = await mint('solana-devnet', WALLETS.solana);
+      other = await mint({ network: 'solana-devnet', destination: WALLETS.solana });
       await show({
         channels: JSON.stringify([
           { label: 'Base', paymentId: minted.id, expectedDestination: WALLETS.evm },
@@ -164,6 +151,13 @@ describe('<zkpay-channel>', () => {
       expect(shownAddress()).toBe(other.deposit.address);
       expect(first.isClosed).toBe(true);
       expect(FakeSocket.latest.url).toContain(other.id);
+    });
+
+    it('keeps following when the customer chooses the one that is shown', async () => {
+      await choose(0);
+
+      expect(FakeSocket.opened).toHaveLength(1);
+      expect(FakeSocket.latest.isClosed).toBe(false);
     });
 
     it('keeps the tabs when one of them fails, so that the customer can leave it', async () => {
@@ -203,6 +197,8 @@ describe('<zkpay-channel>', () => {
   it('follows nothing when it left the page while it was loading', async () => {
     element = create({ 'payment-id': minted.id });
     document.body.append(element);
+    await Promise.resolve();
+    expect(textOf('.note')).toBe('Checking the payment address...');
     element.remove();
     await settle();
 
@@ -216,24 +212,37 @@ describe('<zkpay-channel>', () => {
     expect(FakeSocket.latest.isClosed).toBe(true);
   });
 
-  it('does not load again when only the theme changes', async () => {
+  it.each([
+    ['the theme changes', 'theme', () => 'dark'],
+    ['an attribute gets the value that it has', 'payment-id', () => minted.id],
+  ])('does not load again when %s', async (_, name, valueOf) => {
     await show({ 'payment-id': minted.id });
-    element.setAttribute('theme', 'dark');
+    element.setAttribute(name, valueOf());
     await settle();
 
     expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it('loads once when the page sets several attributes', async () => {
+    await show({ channels: '[{' });
+    events.length = 0;
+    element.setAttribute('expected-destination', WALLETS.evm);
+    element.setAttribute('pay-origin', 'https://pay.example');
+    await settle();
+
+    expect(events).toHaveLength(1);
   });
 
   describe('when transfers arrive', () => {
     beforeEach(() => show({ 'payment-id': minted.id, 'expected-destination': WALLETS.evm }));
 
     it('shows them and reports each', () => {
-      receive(toPayment(minted, { sequence: 1, transfers: [toTransfer()] }));
+      receive({ sequence: 1, transfers: [toTransfer()] });
       expect(textOf('[data-status]')).toBe('Confirming');
       expect(textOf('.tx')).toBe('+10.00 USDCConfirming');
 
       const transfers = [toTransfer({ status: 'confirmed' })];
-      receive(toPayment(minted, { sequence: 2, transfers }));
+      receive({ sequence: 2, transfers });
       expect(textOf('[data-status]')).toBe('Live');
       expect(textOf('.tx')).toBe('+10.00 USDCConfirmed');
       expect(events.map(({ type }) => type)).toEqual([
@@ -251,15 +260,26 @@ describe('<zkpay-channel>', () => {
     it('gives another token no amount and no name of the channel', () => {
       const asset = `eip155:84532/erc20:0x${'11'.repeat(20)}`;
       const transfers = [toTransfer({ asset, match: 'wrong_asset', amount: '999999999999' })];
-      receive(toPayment(minted, { sequence: 1, transfers }));
+      receive({ sequence: 1, transfers });
 
       expect(textOf('.tx strong')).toBe('Another token');
       expect(events[0]?.detail).not.toHaveProperty('assetSymbol');
     });
 
+    it('names the token of the channel also when this version does not list it', async () => {
+      const address = `0x${'11'.repeat(20)}`;
+      minted = await mint({ asset: { address, decimals: 6 } });
+      element.setAttribute('payment-id', minted.id);
+      await settle();
+      const asset = `eip155:84532/erc20:${address}`;
+      receive({ sequence: 1, transfers: [toTransfer({ asset })] });
+
+      expect(textOf('.tx strong')).toBe(`erc20:${address}`);
+    });
+
     it('hides a transfer that the chain dropped', () => {
       const transfers = [toTransfer({ status: 'dropped' })];
-      receive(toPayment(minted, { sequence: 1, transfers }));
+      receive({ sequence: 1, transfers });
 
       expect(textOf('.tx')).toBeUndefined();
       expect(events).toEqual([]);

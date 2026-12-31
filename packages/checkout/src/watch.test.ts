@@ -1,5 +1,5 @@
 import { IdError } from '@zkpay/core';
-import type { PayerPayment } from '@zkpay/sdk';
+import type { MintedId, PayerPayment, Payment } from '@zkpay/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket, FakeWebSocket } from '../test/fake-socket.js';
 import { mint, toPayment, toTransfer } from '../test/payment.js';
@@ -8,7 +8,7 @@ import { watchZkpayPayment, type WatchZkpayPaymentOptions } from './watch.js';
 const POLL_MS = 5_000;
 
 describe('watchZkpayPayment', () => {
-  let minted: Awaited<ReturnType<typeof mint>>;
+  let minted: MintedId;
   let answer: () => Response | Promise<Response>;
   let stop: (() => void) | undefined;
   const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(answer()));
@@ -34,12 +34,15 @@ describe('watchZkpayPayment', () => {
   const answerWith = (payment: unknown): void => {
     answer = () => Response.json(payment);
   };
+  const receive = (changes: Partial<Payment> = {}, socket = FakeSocket.latest): void => {
+    socket.receive({ payment: toPayment(minted, changes) });
+  };
   const sequences = (): number[] =>
     (listeners.onUpdate.mock.calls as [PayerPayment][]).map(([{ sequence }]) => sequence);
   const settle = () => vi.advanceTimersByTimeAsync(0);
 
   beforeEach(async () => {
-    minted = await mint('base-sepolia', undefined, '10000000');
+    minted = await mint({ amount: '10000000' });
     answerWith(toPayment(minted));
     FakeSocket.opened = [];
     vi.useFakeTimers();
@@ -86,22 +89,19 @@ describe('watchZkpayPayment', () => {
     });
 
     it('reports each state once and never goes back to an older one', () => {
-      for (const sequence of [2, 1, 2, 3]) {
-        FakeSocket.latest.receive({ payment: toPayment(minted, { sequence }) });
-      }
+      for (const sequence of [2, 1, 2, 3]) receive({ sequence });
 
       expect(sequences()).toEqual([0, 2, 3]);
     });
 
     it('reports seen and paid once each', () => {
-      const seen = { status: 'seen', sequence: 1 };
       const paid = { status: 'paid', amount_status: 'paid' };
-      FakeSocket.latest.receive({ payment: toPayment(minted, seen) });
+      receive({ status: 'seen', sequence: 1 });
       expect(listeners.onSeen).toHaveBeenCalledTimes(1);
       expect(listeners.onPaid).not.toHaveBeenCalled();
 
-      FakeSocket.latest.receive({ payment: toPayment(minted, { ...paid, sequence: 2 }) });
-      FakeSocket.latest.receive({ payment: toPayment(minted, { ...paid, sequence: 3 }) });
+      receive({ ...paid, sequence: 2 });
+      receive({ ...paid, sequence: 3 });
       expect(listeners.onSeen).toHaveBeenCalledTimes(1);
       expect(listeners.onPaid).toHaveBeenCalledTimes(1);
     });
@@ -110,8 +110,7 @@ describe('watchZkpayPayment', () => {
       const detected = toTransfer();
       const confirmed = toTransfer({ status: 'confirmed' });
       for (const [index, transfer] of [detected, detected, confirmed].entries()) {
-        const payment = toPayment(minted, { sequence: index + 1, transfers: [transfer] });
-        FakeSocket.latest.receive({ payment });
+        receive({ sequence: index + 1, transfers: [transfer] });
       }
 
       expect(listeners.onTransfer.mock.calls.map(([transfer]) => transfer as unknown)).toEqual([
@@ -143,8 +142,7 @@ describe('watchZkpayPayment', () => {
     );
 
     it('refuses a payment that disagrees with its own id', () => {
-      const amount = '1';
-      FakeSocket.latest.receive({ payment: toPayment(minted, { sequence: 1, amount }) });
+      receive({ sequence: 1, amount: '1' });
 
       expect(sequences()).toEqual([0]);
       expect(listeners.onError).toHaveBeenCalledWith(
@@ -152,21 +150,19 @@ describe('watchZkpayPayment', () => {
       );
     });
 
-    it('lets an error of the page itself through', () => {
+    it('lets an error of the page itself through', async () => {
       const failure = new Error('A bug of the page');
       listeners.onUpdate.mockImplementationOnce(() => {
         throw failure;
       });
-      const uncaught: unknown[] = [];
-      const collect = (error: unknown) => uncaught.push(error);
-      process.once('uncaughtException', collect);
-      FakeSocket.latest.receive({ payment: toPayment(minted, { sequence: 1 }) });
+      const onUncaught = vi.fn();
+      process.once('uncaughtException', onUncaught);
+      receive({ sequence: 1 });
+      await settle();
+      process.off('uncaughtException', onUncaught);
 
-      return settle().then(() => {
-        process.off('uncaughtException', collect);
-        expect(uncaught).toEqual([failure]);
-        expect(listeners.onError).not.toHaveBeenCalled();
-      });
+      expect(onUncaught).toHaveBeenCalledExactlyOnceWith(failure, 'uncaughtException');
+      expect(listeners.onError).not.toHaveBeenCalled();
     });
   });
 
@@ -232,6 +228,33 @@ describe('watchZkpayPayment', () => {
     }
   });
 
+  it('waits longer too when the server drops each connection that it accepts', async () => {
+    start();
+    for (let failures = 0; failures < 4; failures += 1) {
+      const attempts = FakeSocket.opened.length;
+      FakeSocket.latest.open();
+      FakeSocket.latest.drop();
+      await vi.advanceTimersByTimeAsync(750 * 2 ** failures);
+      expect(FakeSocket.opened).toHaveLength(attempts);
+      await vi.advanceTimersByTimeAsync(500 * 2 ** failures);
+    }
+  });
+
+  it('connects again quickly after a connection that lasted', async () => {
+    start();
+    FakeSocket.latest.drop();
+    await vi.advanceTimersByTimeAsync(1_250);
+    FakeSocket.latest.drop();
+    await vi.advanceTimersByTimeAsync(2_500);
+    FakeSocket.latest.open();
+    await vi.advanceTimersByTimeAsync(25_000);
+    const attempts = FakeSocket.opened.length;
+    FakeSocket.latest.drop();
+    await vi.advanceTimersByTimeAsync(1_250);
+
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
   it('reports a refused read and goes on', async () => {
     answer = () => new Response('{}', { status: 404 });
     start();
@@ -252,7 +275,7 @@ describe('watchZkpayPayment', () => {
     const socket = FakeSocket.latest;
     stop?.();
     resolve(Response.json(toPayment(minted)));
-    socket.receive({ payment: toPayment(minted) });
+    receive({}, socket);
     socket.drop();
     await vi.advanceTimersByTimeAsync(60_000);
 

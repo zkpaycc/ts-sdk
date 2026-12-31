@@ -49,8 +49,8 @@ function paymentIn(message: string): unknown {
 function createReporter({ onUpdate, onSeen, onPaid, onTransfer }: Callbacks) {
   const reportedTransfers = new Set<string>();
   let lastSequence = -1;
-  let isSeen = false;
-  let isPaidFor = false;
+  let hasReportedSeen = false;
+  let hasReportedPaid = false;
 
   function reportTransfer(transfer: PaymentTransfer, payment: PayerPayment): void {
     const key = [transfer.network, transfer.tx_hash, transfer.source, transfer.status].join(' ');
@@ -64,12 +64,12 @@ function createReporter({ onUpdate, onSeen, onPaid, onTransfer }: Callbacks) {
     lastSequence = payment.sequence;
     onUpdate?.(payment);
     for (const transfer of payment.transfers) reportTransfer(transfer, payment);
-    if (!isSeen && (payment.status === 'seen' || isDetectedInFull(payment))) {
-      isSeen = true;
+    if (!hasReportedSeen && (payment.status === 'seen' || isDetectedInFull(payment))) {
+      hasReportedSeen = true;
       onSeen?.(payment);
     }
-    if (!isPaidFor && isPaid(payment)) {
-      isPaidFor = true;
+    if (!hasReportedPaid && isPaid(payment)) {
+      hasReportedPaid = true;
       onPaid?.(payment);
     }
   };
@@ -110,7 +110,7 @@ export function watchZkpayPayment({
     throw new TransportError(`HTTP ${String(response.status)} from ${new URL(url).origin}`);
   }
 
-  async function readOnce(): Promise<void> {
+  async function read(): Promise<void> {
     let answer: unknown;
     try {
       answer = await ask();
@@ -121,15 +121,14 @@ export function watchZkpayPayment({
     if (!stopping.signal.aborted) reportAnswer(answer);
   }
 
-  function read(): Promise<void> {
-    reading ??= readOnce().finally(() => {
+  function readUnlessReading(): void {
+    reading ??= read().finally(() => {
       reading = undefined;
     });
-    return reading;
   }
 
   function startPolling(): void {
-    polling ??= setInterval(() => void read(), pollIntervalMs);
+    polling ??= setInterval(readUnlessReading, pollIntervalMs);
   }
 
   function stopPolling(): void {
@@ -143,7 +142,7 @@ export function watchZkpayPayment({
     /** The socket only tells what is new, so whatever changed before it opened has to be read. */
     onOpen: () => {
       stopPolling();
-      void Promise.resolve(reading).then(read);
+      void Promise.resolve(reading).then(readUnlessReading);
     },
     onMessage: (data) => {
       const payment = paymentIn(data);
@@ -152,7 +151,7 @@ export function watchZkpayPayment({
     onClose: startPolling,
   });
   startPolling();
-  void read();
+  readUnlessReading();
 
   return () => {
     stopping.abort();

@@ -1,19 +1,17 @@
 import { escapeHtml } from '../html.js';
-import { openZkpayCheckout } from '../popup.js';
+import { openZkpayCheckout, type OpenZkpayCheckoutOptions } from '../popup.js';
 import {
   BaseElement,
   adoptEarlyProperty,
+  afterChanges,
   emit,
-  parseList,
+  readList,
   readText,
   type ListProperty,
 } from './element.js';
 import { applyStyles } from './styles.js';
 
-interface CheckoutLink {
-  readonly checkoutUrl?: string | undefined;
-  readonly paymentId?: string | undefined;
-}
+type CheckoutLink = Pick<OpenZkpayCheckoutOptions, 'checkoutUrl' | 'paymentId'>;
 
 export interface PayOption extends CheckoutLink {
   readonly id: string;
@@ -34,6 +32,9 @@ export class ZkpayPayButtonElement extends BaseElement {
   private readonly root = this.attachShadow({ mode: 'open' });
   private ownOptions: ListProperty<PayOption>;
   private isBusy = false;
+  private readonly update = afterChanges(() => {
+    this.render();
+  });
 
   constructor() {
     super();
@@ -46,19 +47,19 @@ export class ZkpayPayButtonElement extends BaseElement {
 
   set options(list: ListProperty<PayOption>) {
     this.ownOptions = list;
-    this.render();
+    this.update();
   }
 
   connectedCallback(): void {
     adoptEarlyProperty(this, 'options');
-    this.render();
+    this.update();
   }
 
-  attributeChangedCallback(): void {
-    this.render();
+  attributeChangedCallback(_name: string, before: string | null, after: string | null): void {
+    if (before !== after) this.update();
   }
 
-  private get label(): string {
+  private describe(): string {
     if (this.isBusy) return 'Opening checkout...';
     const amount = readText(this, 'display-amount');
     const asset = readText(this, 'asset');
@@ -68,7 +69,7 @@ export class ZkpayPayButtonElement extends BaseElement {
 
   private readOptions(): readonly PayOption[] {
     try {
-      return parseList<PayOption>(this.ownOptions ?? readText(this, 'options') ?? [], 'options');
+      return readList(this, 'options', this.ownOptions) ?? [];
     } catch (error: unknown) {
       this.report(error);
       return [];
@@ -80,7 +81,7 @@ export class ZkpayPayButtonElement extends BaseElement {
     const options = this.readOptions();
     const disabled = this.isBusy || this.hasAttribute('disabled') ? 'disabled' : '';
     this.root.innerHTML = `
-      <button type="button" class="btn" data-pay ${disabled}>${escapeHtml(this.label)}</button>
+      <button type="button" class="btn" data-pay ${disabled}>${escapeHtml(this.describe())}</button>
       <dialog aria-label="Choose network">
         <div class="dialog-head">
           <h2 class="dialog-title">Choose network</h2>

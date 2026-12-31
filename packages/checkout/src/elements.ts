@@ -1,7 +1,7 @@
 import { ZkpayChannelElement } from './elements/channel-element.js';
 import { ZkpayPayButtonElement } from './elements/pay-button-element.js';
 
-export type { ChannelEntry } from './elements/channel-address.js';
+export type { ChannelEntry } from './elements/channel-element.js';
 export type { PayOption } from './elements/pay-button-element.js';
 export { ZkpayChannelElement, ZkpayPayButtonElement };
 
