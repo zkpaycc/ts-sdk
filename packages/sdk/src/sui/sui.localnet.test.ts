@@ -57,11 +57,6 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
   });
 
   describe('an anchor', () => {
-    function publishPackage(transaction: Transaction): TransactionObjectArgument {
-      const { modules, dependencies } = COMPILED;
-      return transaction.publish({ modules: [...modules], dependencies: [...dependencies] });
-    }
-
     function storeInBag(transaction: Transaction, cap: TransactionObjectArgument): void {
       const bag = transaction.moveCall({ target: '0x2::bag::new' });
       transaction.moveCall({
@@ -96,20 +91,20 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       [
         'transfers the UpgradeCap',
         (transaction) => {
-          transaction.transferObjects([publishPackage(transaction)], network.bank.toSuiAddress());
+          transaction.transferObjects([transaction.publish(COMPILED)], network.bank.toSuiAddress());
         },
       ],
       [
         'stores the UpgradeCap in another object',
         (transaction) => {
-          storeInBag(transaction, publishPackage(transaction));
+          storeInBag(transaction, transaction.publish(COMPILED));
         },
       ],
       [
         'publishes two packages and gives up only one UpgradeCap',
         (transaction) => {
-          const cap = publishPackage(transaction);
-          storeInBag(transaction, publishPackage(transaction));
+          const cap = transaction.publish(COMPILED);
+          storeInBag(transaction, transaction.publish(COMPILED));
           transaction.moveCall({ target: '0x2::package::make_immutable', arguments: [cap] });
         },
       ],

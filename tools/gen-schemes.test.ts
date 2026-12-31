@@ -53,6 +53,11 @@ async function readFactoryInitcode(root: string): Promise<Hex> {
   return ((await import(file)) as { EIP155_1_FACTORY_INITCODE: Hex }).EIP155_1_FACTORY_INITCODE;
 }
 
+async function readPublishKind(root: string): Promise<string> {
+  const file = path.join(schemesDir(root, 'sui-1'), 'sui-1.publish.gen.ts');
+  return ((await import(file)) as { SUI_1_PUBLISH_KIND_BASE64: string }).SUI_1_PUBLISH_KIND_BASE64;
+}
+
 function writeContractsFile(relativePath: string, content: string | Uint8Array): void {
   const file = path.join(contractsDir, relativePath);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -137,7 +142,7 @@ async function writeSolanaArtifacts(): Promise<void> {
 async function writeSuiArtifacts(): Promise<void> {
   const sui = await readConstants(REPO_ROOT, 'sui-1');
   const digest = Buffer.from((sui['packageDigestHex'] as string).slice(2), 'hex');
-  const [command] = Transaction.fromKind(sui['publishKindBase64'] as string).getData().commands;
+  const [command] = Transaction.fromKind(await readPublishKind(REPO_ROOT)).getData().commands;
   writeContractsFile(
     'artifacts/sui-1/build.json',
     JSON.stringify({ status: sui['status'] }),
@@ -248,6 +253,12 @@ describe('generateScheme', () => {
     expect(() => {
       generate('eip155-1');
     }).toThrow('artifacts/eip155-1/build.json');
+  });
+
+  it('writes the Sui publish to its own module', async () => {
+    generate('sui-1');
+
+    expect(await readPublishKind(workspaceRoot)).toBe(await readPublishKind(REPO_ROOT));
   });
 
   it('copies the Solana IDL and program next to the SDK tests', () => {

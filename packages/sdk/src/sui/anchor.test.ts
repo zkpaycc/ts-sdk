@@ -11,27 +11,27 @@ import {
   OBJECT_DIGEST,
   createdId,
   publishContract,
-  type CompiledPackage,
 } from '../../test/sui/publish.js';
 import { checkAnchor } from './anchor.js';
+import { buildImmutablePublishTx } from './deploy.js';
 import { createSuiGrpcReader } from './grpc.js';
 import { createSuiGraphqlReader } from './reader.js';
 
 const OTHER_ID = `0x${'33'.repeat(32)}`;
 const [CODE = ''] = COMPILED.modules;
+const COPY = await publishContract(buildImmutablePublishTx(OTHER_ID));
 
 function changeOneByte(code: string): string {
   const bytes = fromBase64(code);
   return toBase64(bytes.with(-10, (bytes.at(-10) ?? 0) ^ 1));
 }
 
-function publishOnly({ modules, dependencies }: CompiledPackage = COMPILED): {
+function publishOnly(change: Partial<typeof COMPILED> = {}): {
   readonly tx: Transaction;
   readonly cap: TransactionObjectArgument;
 } {
   const tx = new Transaction();
-  const cap = tx.publish({ modules: [...modules], dependencies: [...dependencies] });
-  return { tx, cap };
+  return { tx, cap: tx.publish({ ...COMPILED, ...change }) };
 }
 
 function makeImmutable(tx: Transaction, cap: TransactionObjectArgument): Transaction {
@@ -39,8 +39,8 @@ function makeImmutable(tx: Transaction, cap: TransactionObjectArgument): Transac
   return tx;
 }
 
-function publishImmutable(change: Partial<CompiledPackage>): Transaction {
-  const { tx, cap } = publishOnly({ ...COMPILED, ...change });
+function publishImmutable(change: Partial<typeof COMPILED>): Transaction {
+  const { tx, cap } = publishOnly(change);
   return makeImmutable(tx, cap);
 }
 
@@ -73,7 +73,7 @@ describe.each([
   });
 
   it('is verified when an address balance paid for the publish', async () => {
-    const contract = await publishContract(undefined, { gasFrom: 'an address balance' });
+    const contract = await publishContract(undefined, 'an address balance');
     node.chain.showContract(contract);
     const { packageId, registryId } = contract;
     await expect(check(makeSuiId({ registry: registryId }))).resolves.toMatchObject({
@@ -82,18 +82,12 @@ describe.each([
     });
   });
 
-  it.each<[string, () => Promise<ShownContract>]>([
-    ["somebody else's copy of the contract", () => publishContract(undefined, { sender: OTHER_ID })],
-    ['another package', () => Promise.resolve({ ...CONTRACT, packageId: OTHER_ID })],
-    [
-      'another publish transaction',
-      async () => ({
-        ...(await publishContract(undefined, { sender: OTHER_ID })),
-        packageId: PACKAGE_ID,
-      }),
-    ],
+  it.each<[string, ShownContract]>([
+    ["somebody else's copy of the contract", COPY],
+    ['another package', { ...CONTRACT, packageId: OTHER_ID }],
+    ['another publish transaction', { ...COPY, packageId: PACKAGE_ID }],
   ])('is refused when the node names %s', async (_case, lie) => {
-    node.chain.showContract(await lie());
+    node.chain.showContract(lie);
     await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'anchor-mismatch' });
   });
 
@@ -112,7 +106,7 @@ describe.each([
   ] as const)(
     'is refused when the id names the %s and the node calls the %s a package',
     async (_named, _shown, gasFrom, number) => {
-      const contract = await publishContract(undefined, { gasFrom });
+      const contract = await publishContract(undefined, gasFrom);
       node.chain.showContract({ ...contract, packageId: createdId(contract.digest, number - 1) });
       const id = makeSuiId({ registry: createdId(contract.digest, number) });
       await expect(check(id)).resolves.toEqual({

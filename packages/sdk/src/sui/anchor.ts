@@ -9,7 +9,7 @@ import {
 } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
-import { formatSuiAddress, normalizeSuiAddress, parseSuiAddress } from './address.js';
+import { formatSuiAddress, normalizeSuiAddress } from './address.js';
 import { chainIdentifierToNetworkRef } from './network.js';
 import { findPublishFailure } from './publish.js';
 import { schemeConstants } from './scheme.js';
@@ -54,10 +54,7 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
 
   const publish = await reader.getPublishTransaction(packageId);
   if (publish === null) return unsupported('not-deployed');
-  const failure = findPublishFailure(publish, {
-    packageId: parseSuiAddress(packageId),
-    registryId: anchor,
-  });
+  const failure = findPublishFailure(publish, { packageId, registryId });
   if (failure !== undefined) return unsupported(failure);
 
   const verified = issueVerifiedAnchor({

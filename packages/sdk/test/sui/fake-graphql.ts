@@ -44,13 +44,9 @@ function toPage<Node>(nodes: readonly Node[], { first, after }: PageArguments) {
 function toPackage(chain: FakeSuiChain) {
   if (chain.packageRead === null) return null;
   if (chain.packageRead !== undefined) failRead(chain.packageRead);
-  const { packageId, publishDigest, publish } = chain;
+  const { publishDigest, publish } = chain;
   const transactionBcs = publish === 'pruned' ? null : toBase64(publish);
-  return {
-    address: packageId,
-    previousTransaction:
-      publishDigest === undefined ? null : { digest: publishDigest, transactionBcs },
-  };
+  return { previousTransaction: publishDigest === undefined ? null : { transactionBcs } };
 }
 
 function toRegistry({ registry }: FakeSuiChain, address: string) {
