@@ -23,12 +23,12 @@ describe('unified lazy @zkpay/sdk/pay', () => {
 
     const res = await pay(unified, {
       from: FUNDED_WALLET.address,
-      chainId: 31_337,
       provider: {
         request: ({ method }: { readonly method: string }) => {
           if (method === 'wallet_sendCalls') {
             return Promise.reject(Object.assign(new Error('not supported'), { code: 5700 }));
           }
+          if (method === 'eth_chainId') return Promise.resolve('0x7a69');
           if (method === 'eth_sendTransaction') {
             return Promise.resolve(`0x${'11'.repeat(32)}`);
           }

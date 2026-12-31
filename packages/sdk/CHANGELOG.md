@@ -19,9 +19,19 @@
   - `findProgramAddressSync` from `/solana`.
   - `keyModeMismatch` from `API_ERROR_CODES`. The API sends `forbidden` with `key_mode_mismatch` in `details.reason`.
   - The defaults for `cancel_url`, `return_on` and `auto_redirect_seconds` of a payment. The API always sends them, and an answer without them is a `TransportError`.
+- `sendEvmPayment` takes the network from the payment: `EvmPaymentPlan` has a `chainId`, and the option `chainId` is gone. A single transaction names that network and goes out only while the wallet is on it, otherwise you get a `WrongNetworkError`.
+- Sending a payment on EVM or Sui has two new errors:
+  
+  - After a `PaymentFailedError` nothing was paid, so you can send the payment again. You get it when the wallet gave a batch up, when it shows the receipt of a batch that was reverted, and for a failed transaction on Sui. There `cause` has the reason.
+  - A `PaymentUnconfirmedError` means that the wallet took the payment but doesn't name its transaction, for a batch within about a minute. The payment can still arrive, so don't send it again.
 
 ### Patch Changes
 
+- `sendEvmPayment` doesn't pay twice any more. When the wallet took a batch but can't tell its state, no other transaction follows, and viem repeats nothing that the payer signs. A `walletClient` with several transports is an `SdkConfigError`, because viem hands a payment on to the next one after an error.
+- `sendEvmPayment` reports a batch that was reverted as failed, instead of returning its transaction.
+- `sendEvmPayment` also falls back to a plain transfer when the wallet can't batch on this network (error 5710), can't run a batch as a whole (5760) or doesn't support the method (-32004).
+- `sendEvmPayment` works with a viem `walletClient` that signs with its own key.
+- A wallet that never answers doesn't hold up a payment for good. After 10 seconds `detectEvmAtomicCapability` answers `unsupported`, and `sendEvmPayment` asks again or stops with an error.
 - Updated dependencies
   - @zkpay/core@2.11.0
   - @zkpay/registry@2.11.0

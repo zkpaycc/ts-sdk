@@ -8,6 +8,7 @@ import {
   type SuiCoinObject,
   type VerifiedAnchor,
 } from '@zkpay/core';
+import { PaymentFailedError, PaymentUnconfirmedError } from '../errors.js';
 import { formatSuiAddress, normalizeSuiAddress, parseSuiAddress } from './address.js';
 import { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType } from './coin-type.js';
 import { deriveDeposit } from './deposit.js';
@@ -131,19 +132,16 @@ export async function sendSuiPayment({
         readonly digest?: string;
         readonly status?: { readonly error?: { readonly message?: string } | null };
       };
-      readonly digest?: string;
     }>;
   };
 }): Promise<{ readonly digest: string; readonly executionMode: SuiExecutionMode }> {
   const result = await client.signAndExecuteTransaction({ signer, transaction: plan.transaction });
   if (result.FailedTransaction !== undefined) {
     const cause = result.FailedTransaction.status?.error;
-    throw new Error(cause?.message ?? 'Sui payment transaction failed', { cause });
+    throw new PaymentFailedError(cause?.message ?? 'its transaction failed', { cause });
   }
-  const txDigest = result.Transaction?.digest ?? result.digest;
-  if (txDigest === undefined) {
-    throw new Error('Sui client did not return a transaction digest');
-  }
+  const txDigest = result.Transaction?.digest;
+  if (txDigest === undefined) throw new PaymentUnconfirmedError(undefined);
   return { digest: txDigest, executionMode: plan.executionMode };
 }
 

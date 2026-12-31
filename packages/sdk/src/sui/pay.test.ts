@@ -2,32 +2,43 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import { makeSuiPayment } from '../../test/sui/payment.js';
-import { buildSuiPaymentTransaction, sendSuiPayment } from './pay.js';
+import { buildSuiPaymentTransaction, sendSuiPayment, type SuiPaymentPlan } from './pay.js';
 import { createSuiGraphqlReader } from './reader.js';
 
 describe('sendSuiPayment', () => {
+  const signer = Ed25519Keypair.generate();
   let node: FakeSuiNode;
+  let plan: SuiPaymentPlan;
 
   beforeEach(async () => {
     node = await FakeSuiNode.start();
+    const { id, anchor } = await makeSuiPayment(createSuiGraphqlReader(node.graphqlUrl));
+    const sender = signer.toSuiAddress();
+    plan = buildSuiPaymentTransaction({ id, anchor, sender, amount: 2_000_000n });
   });
   afterEach(() => {
     node.close();
   });
 
-  it('says why Sui cancelled a payment, so that the caller knows whether to send another one', async () => {
-    const signer = Ed25519Keypair.generate();
-    const { id, anchor } = await makeSuiPayment(createSuiGraphqlReader(node.graphqlUrl));
-    const sender = signer.toSuiAddress();
-    const plan = buildSuiPaymentTransaction({ id, anchor, sender, amount: 2_000_000n });
+  function send(answer: object) {
+    const client = { signAndExecuteTransaction: () => Promise.resolve(answer) };
+    return sendSuiPayment({ plan, signer, client });
+  }
+
+  it('says why Sui cancelled a payment, and that nothing was paid', async () => {
     const error = { $kind: 'CongestedObjects', message: 'CongestedObjects' };
-    const client = {
-      signAndExecuteTransaction: () =>
-        Promise.resolve({ FailedTransaction: { status: { error } } }),
-    };
 
-    const sent = sendSuiPayment({ plan, signer, client });
+    await expect(send({ FailedTransaction: { status: { error } } })).rejects.toMatchObject({
+      name: 'PaymentFailedError',
+      code: 'PAYMENT_FAILED',
+      cause: error,
+    });
+  });
 
-    await expect(sent).rejects.toMatchObject({ message: 'CongestedObjects', cause: error });
+  it('does not know the outcome when the client names no transaction', async () => {
+    await expect(send({})).rejects.toMatchObject({
+      name: 'PaymentUnconfirmedError',
+      code: 'PAYMENT_UNCONFIRMED',
+    });
   });
 });
