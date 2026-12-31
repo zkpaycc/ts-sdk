@@ -99,10 +99,19 @@ export class PaymentRefusedError extends ZkpayError {
   }
 }
 
+/** The payment was tried and moved no money, so it can be sent again. */
+export class PaymentFailedError extends ZkpayError {
+  override readonly name = 'PaymentFailedError';
+
+  constructor(detail: string, options?: ErrorOptions) {
+    super('PAYMENT_FAILED', `The payment failed and moved no money: ${detail}`, options);
+  }
+}
+
 /** The wallet took the payment, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
-  /** For `wallet_getCallsStatus`, if the wallet named one. */
+  /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
 
   constructor(batchId: string | undefined, options?: ErrorOptions) {

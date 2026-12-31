@@ -200,11 +200,12 @@ Every error extends `ZkpayError` and has a `code`.
 | `UnsupportedAnchorError` | The network is not open for payments |
 | `DestinationRefusedError` | Your wallet can't take the network's own coin. Only checked when you set an RPC for the network |
 | `ZkpayApiError` | The API refused the request. It has `status`, `code`, `param` and `requestId` |
-| `TransportError` | No usable answer came back, from the API or from an RPC |
+| `TransportError` | No usable answer came back, from the API, an RPC or the payer's wallet |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
-| `PaymentUnconfirmedError` | The payer's wallet took an EVM payment as a batch, but it doesn't say whether it went through. The payment can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived, and the wallet may answer `wallet_getCallsStatus` for the `batchId` later |
+| `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Sui, `cause` has the reason |
+| `PaymentUnconfirmedError` | The payer's wallet took a payment but doesn't say whether it went through. The payment can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later |
 | `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
@@ -230,7 +231,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. An app that Vite or esbuild bundles takes the network's own `/pay` import from that table instead, because a bundler doesn't find the parts that this one loads. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails with `error.cause.$kind` set to `CongestedObjects` when too many payments use the contract at the same moment. That costs only gas: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. An app that Vite or esbuild bundles takes the network's own `/pay` import from that table instead, because a bundler doesn't find the parts that this one loads. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. After a `PaymentFailedError` from `pay` nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 

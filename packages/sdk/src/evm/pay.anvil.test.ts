@@ -1,5 +1,7 @@
 import { createWalletClient, http, type Address, type Hex, type Log } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { waitForTransactionReceipt } from 'viem/actions';
+import { mainnet } from 'viem/chains';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Anvil, FUNDED_ACCOUNT, FUNDED_WALLET, HAS_ANVIL } from '../../test/evm/anvil.js';
 import { MERCHANT, makeEvmPayment, tokenAsset } from '../../test/evm/payment.js';
@@ -106,16 +108,28 @@ describe.skipIf(!HAS_ANVIL)('EVM atomic pay on Anvil', () => {
     expect(await chain.tokenBalance(token, payment.deposit.address)).toBe(amount);
   });
 
-  it('pays from a viem client that signs with its own key', async () => {
-    const payer = privateKeyToAccount(generatePrivateKey());
+  it.each([
+    ['signs with its own key', { account: privateKeyToAccount(generatePrivateKey()) }],
+    [
+      'signs with its own key and is set to another chain',
+      { account: privateKeyToAccount(generatePrivateKey()), chain: mainnet },
+    ],
+    ['leaves the signing to a wallet', { account: FUNDED_ACCOUNT }],
+    [
+      'leaves the signing to a wallet and is set to another chain',
+      { account: FUNDED_ACCOUNT, chain: mainnet },
+    ],
+  ])('pays from a viem client that %s', async (_, options) => {
+    const walletClient = createWalletClient({ ...options, transport: http(chain.url) });
+    const payer = walletClient.account.address;
     const amount = 100_000n;
-    await chain.transact({ to: payer.address, value: 10n ** 18n });
+    await chain.transact({ to: payer, value: 10n ** 18n });
     const destBefore = await chain.coinBalance(MERCHANT);
     const payment = await newEvmPayment();
     const plan = planEvmPayment({ id: payment.id, anchor: payment.anchor, amount });
-    const walletClient = createWalletClient({ account: payer, transport: http(chain.url) });
 
-    const { kind } = await sendEvmPayment({ plan, from: payer.address, walletClient });
+    const { hash, kind } = await sendEvmPayment({ plan, from: payer, walletClient });
+    await waitForTransactionReceipt(walletClient, { hash });
 
     expect(kind).toBe('direct-native');
     expect((await chain.coinBalance(MERCHANT)) - destBefore).toBe(amount - amount / 200n);

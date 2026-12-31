@@ -4,6 +4,7 @@ import {
   encodeFunctionData,
   erc20Abi,
   isAddressEqual,
+  isHash,
   parseEventLogs,
   zeroAddress,
   type Address,
@@ -13,7 +14,13 @@ import {
   type RpcLog,
   type WalletClient,
 } from 'viem';
-import { PaymentUnconfirmedError, WrongNetworkError } from '../errors.js';
+import {
+  PaymentFailedError,
+  PaymentUnconfirmedError,
+  SdkConfigError,
+  TransportError,
+  WrongNetworkError,
+} from '../errors.js';
 import { ZKPAY_DEPOSIT_FACTORY_ABI } from './abi.js';
 import { formatEip55Address } from './address.js';
 import { deriveDeposit } from './deposit.js';
@@ -58,9 +65,11 @@ export interface PlanEvmPaymentParams {
 export interface SendEvmPaymentOptions {
   readonly plan: EvmPaymentPlan;
   readonly from: Address;
+  /** Not used when there is a `walletClient`. */
   readonly provider?: Eip1193Like;
   readonly walletClient?: WalletClient;
   readonly pollIntervalMs?: number;
+  /** How long to ask what became of a batch. The default is a minute. */
   readonly pollTimeoutMs?: number;
   readonly onSubmitted?: (() => void) | undefined;
 }
@@ -85,12 +94,29 @@ export interface DecodedEvmPaymentReceipt {
   readonly settlements: readonly DecodedEvmReceiptSettlement[];
 }
 
-const UNKNOWN_METHOD_CODES: readonly (number | undefined)[] = [4200, -32601];
+const UNKNOWN_METHOD_CODES: readonly (number | undefined)[] = [4200, -32601, -32004];
 /** From EIP-5792, EIP-1193 and JSON-RPC: the wallet can't send this batch, and has sent nothing. */
 const BATCH_REFUSAL_CODES = [5700, 5710, 5740, 5750, 5760, ...UNKNOWN_METHOD_CODES];
 const DEFAULT_POLL_INTERVAL_MS = 400;
 const DEFAULT_POLL_TIMEOUT_MS = 60_000;
+/** How long a wallet may take for a question that needs no payer. An answer from a phone can get lost. */
+const ANSWER_MS = 10_000;
+/** viem gives this code to an error without one, and keeps the wallet's own error in `cause`. */
+const VIEM_UNKNOWN_CODE = -1;
 const EIP7708_SYSTEM = '0xfffffffffffffffffffffffffffffffffffffffe' as Address;
+
+/** `undefined` when the wallet stays silent. */
+async function answerInTime(answer: Promise<unknown>): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, ANSWER_MS, undefined);
+  });
+  try {
+    return await Promise.race([answer, silence]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function detectEvmAtomicCapability(
   provider: Eip1193Like,
@@ -99,10 +125,8 @@ export async function detectEvmAtomicCapability(
 ): Promise<EvmAtomicCapability> {
   const chainHex = `0x${chainId.toString(16)}`;
   try {
-    const raw = await provider.request({
-      method: 'wallet_getCapabilities',
-      params: [account, [chainHex]],
-    });
+    const question = { method: 'wallet_getCapabilities', params: [account, [chainHex]] };
+    const raw = await answerInTime(provider.request(question));
     if (typeof raw !== 'object' || raw === null) return 'unsupported';
     const byChain = raw as Record<string, Record<string, { status?: unknown } | undefined> | undefined>;
     const entry = byChain[chainHex] ?? byChain[chainHex.toLowerCase()] ?? byChain[chainHex.toUpperCase()];
@@ -190,9 +214,9 @@ function transferCall(asset: Address | null, to: Address, amount: bigint): EvmCa
 function errorCodeOf(err: unknown): number | undefined {
   let current: unknown = err;
   for (let depth = 0; depth <= 3 && typeof current === 'object' && current !== null; depth += 1) {
-    const record = current as { readonly code?: unknown; readonly cause?: unknown };
-    if (typeof record.code === 'number') return record.code;
-    current = record.cause;
+    const { code, cause } = current as { readonly code?: unknown; readonly cause?: unknown };
+    if (typeof code === 'number' && code !== VIEM_UNKNOWN_CODE) return code;
+    current = cause;
   }
   return undefined;
 }
@@ -201,9 +225,19 @@ function toHexQuantity(value: bigint | number): Hex {
   return `0x${value.toString(16)}`;
 }
 
+function toRpcCall({ to, data, value }: EvmCallSpec) {
+  return { to, data, ...(value > 0n ? { value: toHexQuantity(value) } : {}) };
+}
+
+type WalletRequest = Eip1193Like['request'];
+
 interface PayerWallet {
-  readonly request: Eip1193Like['request'];
-  readonly send: (call: EvmCallSpec) => Promise<Hex>;
+  /** For questions. viem repeats them after an error. */
+  readonly ask: WalletRequest;
+  /** For what the payer has to sign. Nothing repeats it, because that could pay twice. */
+  readonly submit: WalletRequest;
+  /** For a viem client that has the key of the payer. */
+  readonly signAndSend?: (call: EvmCallSpec) => Promise<Hex>;
 }
 
 function openWallet(
@@ -211,36 +245,57 @@ function openWallet(
   { provider, walletClient }: Pick<SendEvmPaymentOptions, 'provider' | 'walletClient'>,
 ): PayerWallet {
   if (walletClient !== undefined) {
-    const { account, chain = null } = walletClient;
+    const { account, transport } = walletClient;
     const request = walletClient.request as EIP1193RequestFn;
-    const isOwnAccount = account !== undefined && isAddressEqual(account.address, from);
-    return {
-      // viem repeats a request that failed, and every `wallet_sendCalls` is another batch.
-      request: (args) => request(args, { retryCount: 0 }),
-      send: (call) =>
-        walletClient.sendTransaction({ account: isOwnAccount ? account : from, chain, ...call }),
+    const wallet: PayerWallet = {
+      ask: (args) => request(args),
+      submit: (args) => request(args, { retryCount: 0 }),
     };
+    const hasKey = account?.type === 'local' && isAddressEqual(account.address, from);
+    if (hasKey) {
+      return {
+        ...wallet,
+        signAndSend: (call) => walletClient.sendTransaction({ account, chain: null, ...call }),
+      };
+    }
+    if (transport.type === 'fallback') {
+      throw new SdkConfigError(
+        'sendEvmPayment needs a walletClient whose only transport is the wallet. After an error, viem hands a payment on to the next one, and that could pay twice',
+      );
+    }
+    return wallet;
   }
   if (provider !== undefined) {
-    return {
-      request: (args) => provider.request(args),
-      send: (call) => sendTransaction(provider, from, call),
-    };
+    const request: WalletRequest = (args) => provider.request(args);
+    return { ask: request, submit: request };
   }
-  throw new Error('sendEvmPayment requires either an EIP-1193 provider or a viem walletClient');
+  throw new SdkConfigError('sendEvmPayment needs a provider or a walletClient');
 }
 
-async function sendTransaction(
-  provider: Eip1193Like,
-  from: Address,
-  { to, data, value }: EvmCallSpec,
+async function sendSingle(
+  wallet: PayerWallet,
+  call: EvmCallSpec,
+  { from, chainId }: { readonly from: Address; readonly chainId: number },
 ): Promise<Hex> {
-  const transaction = { from, to, data, ...(value > 0n ? { value: toHexQuantity(value) } : {}) };
-  const hash = await provider.request({ method: 'eth_sendTransaction', params: [transaction] });
-  if (typeof hash !== 'string' || !hash.startsWith('0x')) {
-    throw new Error('Wallet did not return a transaction hash');
-  }
-  return hash as Hex;
+  await assertOnNetwork(wallet, chainId);
+  if (wallet.signAndSend !== undefined) return wallet.signAndSend(call);
+  const transaction = { chainId: toHexQuantity(chainId), from, ...toRpcCall(call) };
+  const hash = await wallet.submit({ method: 'eth_sendTransaction', params: [transaction] });
+  if (typeof hash === 'string' && isHash(hash)) return hash;
+  throw new PaymentUnconfirmedError(undefined);
+}
+
+async function assertOnNetwork(wallet: PayerWallet, chainId: number): Promise<void> {
+  const answer = await answerInTime(wallet.ask({ method: 'eth_chainId' }));
+  if (answer === undefined) throw new TransportError('The wallet does not say which network it is on');
+  const walletChainId = Number(answer);
+  if (walletChainId === chainId) return;
+  const [expected, actual] = [`eip155:${String(chainId)}`, `eip155:${String(walletChainId)}`];
+  throw new WrongNetworkError('The wallet', expected, actual);
+}
+
+interface SubmittedBatch {
+  readonly id: string | undefined;
 }
 
 /** `undefined` means that the wallet refused the batch, so a single transaction can't pay twice. */
@@ -248,34 +303,34 @@ async function submitBatch(
   wallet: PayerWallet,
   { chainId, calls }: EvmPaymentPlan,
   from: Address,
-): Promise<string | undefined> {
+): Promise<SubmittedBatch | undefined> {
   const batch = {
     version: '2.0.0',
     chainId: toHexQuantity(chainId),
     from,
     atomicRequired: true,
-    calls: calls.map(({ to, data, value }) => ({
-      to,
-      data,
-      ...(value > 0n ? { value: toHexQuantity(value) } : {}),
-    })),
+    calls: calls.map(toRpcCall),
   };
   let response: unknown;
   try {
-    response = await wallet.request({ method: 'wallet_sendCalls', params: [batch] });
+    response = await wallet.submit({ method: 'wallet_sendCalls', params: [batch] });
   } catch (err: unknown) {
     if (BATCH_REFUSAL_CODES.includes(errorCodeOf(err))) return undefined;
     throw err;
   }
-  const batchId =
-    typeof response === 'string' ? response : (response as { readonly id?: string } | null)?.id;
-  if (typeof batchId !== 'string') throw new PaymentUnconfirmedError(undefined);
-  return batchId;
+  const id =
+    typeof response === 'string' ? response : (response as { readonly id?: unknown } | null)?.id;
+  return { id: typeof id === 'string' ? id : undefined };
+}
+
+interface CallsReceipt {
+  readonly status?: Hex;
+  readonly transactionHash?: Hex;
 }
 
 interface CallsStatus {
   readonly status?: number;
-  readonly receipts?: readonly { readonly status?: Hex; readonly transactionHash?: Hex }[];
+  readonly receipts?: readonly CallsReceipt[] | null;
 }
 
 interface CallsStatusAnswer {
@@ -283,62 +338,46 @@ interface CallsStatusAnswer {
   readonly error?: unknown;
 }
 
-/** The answer is `undefined` when the wallet stays silent. */
-async function askCallsStatus(
-  wallet: PayerWallet,
-  batchId: string,
-  timeoutMs: number,
-): Promise<CallsStatusAnswer> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const silence = new Promise<undefined>((resolve) => {
-    timer = setTimeout(resolve, timeoutMs, undefined);
-  });
+async function askCallsStatus(wallet: PayerWallet, batchId: string): Promise<CallsStatusAnswer> {
+  const question = { method: 'wallet_getCallsStatus', params: [batchId] };
   try {
-    const request = wallet.request({ method: 'wallet_getCallsStatus', params: [batchId] });
-    return { answer: (await Promise.race([request, silence])) as CallsStatusAnswer['answer'] };
+    return { answer: (await answerInTime(wallet.ask(question))) as CallsStatusAnswer['answer'] };
   } catch (error: unknown) {
     return { error };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
-/** `undefined` while the batch is in no block. */
+/** `undefined` while the wallet names no transaction. */
 function readBatchHash(answer: CallsStatusAnswer['answer'], batchId: string): Hex | undefined {
-  const { status = 0, receipts = [] } = answer ?? {};
-  const [receipt] = receipts;
-  const isPartlyReverted = status >= 600;
-  if (isPartlyReverted) throw new PaymentUnconfirmedError(batchId);
-  if (status >= 400 || receipt?.status === '0x0') {
-    throw new Error(`Batched wallet call failed with status ${String(status)}`);
-  }
-  const hash = receipt?.transactionHash;
-  return typeof hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(hash) ? hash : undefined;
+  const status = answer?.status ?? 0;
+  const receipt = answer?.receipts?.[0];
+  if (receipt?.status === '0x0') throw new PaymentFailedError('the batch was reverted');
+  const wasNeverSent = status >= 400 && status < 500;
+  if (wasNeverSent) throw new PaymentFailedError('the wallet gave the batch up');
+  // Without a receipt it proves nothing: MetaMask says 500 also for a batch that the payer sped up.
+  if (status >= 500) throw new PaymentUnconfirmedError(batchId);
+  const hash = receipt?.transactionHash ?? '';
+  return isHash(hash) ? hash : undefined;
 }
 
 async function waitForBatch(
   wallet: PayerWallet,
-  batchId: string,
+  { id }: SubmittedBatch,
   { pollIntervalMs, pollTimeoutMs }: { readonly pollIntervalMs: number; readonly pollTimeoutMs: number },
 ): Promise<Hex> {
+  if (id === undefined) throw new PaymentUnconfirmedError(undefined);
   const deadline = Date.now() + pollTimeoutMs;
-  let cause: unknown;
-  do {
-    const { answer, error } = await askCallsStatus(wallet, batchId, deadline - Date.now());
-    const hash = readBatchHash(answer, batchId);
+  for (;;) {
+    // A phone stops the page while its owner is in the wallet, so look once more after the deadline.
+    const isLastLook = Date.now() >= deadline;
+    const { answer, error } = await askCallsStatus(wallet, id);
+    const hash = readBatchHash(answer, id);
     if (hash !== undefined) return hash;
-    cause = error;
-    if (UNKNOWN_METHOD_CODES.includes(errorCodeOf(error))) break;
+    if (isLastLook || UNKNOWN_METHOD_CODES.includes(errorCodeOf(error))) {
+      throw new PaymentUnconfirmedError(id, { cause: error });
+    }
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-  } while (Date.now() < deadline);
-  throw new PaymentUnconfirmedError(batchId, { cause });
-}
-
-async function assertOnNetwork(wallet: PayerWallet, chainId: number): Promise<void> {
-  const walletChainId = Number(await wallet.request({ method: 'eth_chainId' }));
-  if (walletChainId === chainId) return;
-  const [expected, actual] = [`eip155:${String(chainId)}`, `eip155:${String(walletChainId)}`];
-  throw new WrongNetworkError('The wallet', expected, actual);
+  }
 }
 
 export async function sendEvmPayment({
@@ -350,22 +389,18 @@ export async function sendEvmPayment({
   ...client
 }: SendEvmPaymentOptions): Promise<{ readonly hash: Hex; readonly kind: EvmPaymentPlan['kind'] }> {
   const wallet = openWallet(from, client);
-  const sendSingle = async (call: EvmCallSpec): Promise<Hex> => {
-    await assertOnNetwork(wallet, plan.chainId);
-    return wallet.send(call);
-  };
-
+  const payment = { from, chainId: plan.chainId };
   if (plan.kind !== 'eip5792-batch') {
     const [call] = plan.calls;
     if (call === undefined) throw new Error('Payment plan has no calls');
-    return { hash: await sendSingle(call), kind: plan.kind };
+    return { hash: await sendSingle(wallet, call, payment), kind: plan.kind };
   }
-  const batchId = await submitBatch(wallet, plan, from);
-  if (batchId === undefined) {
-    return { hash: await sendSingle(plan.fallback), kind: 'plain-transfer' };
+  const submitted = await submitBatch(wallet, plan, from);
+  if (submitted === undefined) {
+    return { hash: await sendSingle(wallet, plan.fallback, payment), kind: 'plain-transfer' };
   }
   onSubmitted?.();
-  const hash = await waitForBatch(wallet, batchId, { pollIntervalMs, pollTimeoutMs });
+  const hash = await waitForBatch(wallet, submitted, { pollIntervalMs, pollTimeoutMs });
   return { hash, kind: 'eip5792-batch' };
 }
 
