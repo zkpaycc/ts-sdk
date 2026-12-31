@@ -291,7 +291,7 @@ async function askCallsStatus(
 ): Promise<CallsStatusAnswer> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silence = new Promise<undefined>((resolve) => {
-    timer = setTimeout(resolve, timeoutMs);
+    timer = setTimeout(resolve, timeoutMs, undefined);
   });
   try {
     const request = wallet.request({ method: 'wallet_getCallsStatus', params: [batchId] });

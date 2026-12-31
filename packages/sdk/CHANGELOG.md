@@ -13,13 +13,15 @@
   - `buildCreateRegistryTx` from `/sui/sweep`. The transaction of `buildImmutablePublishTx` creates the `Registry` too.
   - `treasury` and `freezeListObjectId` from the `schemeConstants()` of `/sui`.
   - `contents` from `SuiObjectMetadata`.
-- `sendEvmPayment` throws the new `PaymentUnconfirmedError` when the wallet took the payment as a batch and doesn't name its transaction within 30 seconds. The payment can still arrive, so don't send it again.
+- `sendEvmPayment` takes the network from the payment: `EvmPaymentPlan` has a `chainId`, and the option `chainId` is gone. A single transaction goes out only while the wallet is on that network, otherwise you get a `WrongNetworkError`.
+- `sendEvmPayment` throws the new `PaymentUnconfirmedError` when the wallet took the payment as a batch and doesn't say within a minute what became of it. The payment can still arrive, so don't send it again.
 
 ### Patch Changes
 
-- `sendEvmPayment` doesn't pay twice any more when a wallet takes a batch but doesn't know `wallet_getCallsStatus`.
-- `sendEvmPayment` sends a single transaction only while the wallet is on the network of the payment, and otherwise throws a `WrongNetworkError`.
-- `sendEvmPayment` also falls back to a plain transfer when the wallet can't run a batch as a whole (error 5760).
+- `sendEvmPayment` doesn't pay twice any more. When the wallet took a batch but can't tell its state, no other transaction follows, and a viem `walletClient` is asked only once to take a batch.
+- `sendEvmPayment` reports a batch that was reverted as failed, instead of returning its transaction.
+- `sendEvmPayment` also falls back to a plain transfer when the wallet can't batch on this network (error 5710) or can't run a batch as a whole (error 5760).
+- `sendEvmPayment` works with a viem `walletClient` that signs with its own key.
 - Updated dependencies
   - @zkpay/core@2.11.0
   - @zkpay/registry@2.11.0
