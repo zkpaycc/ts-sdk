@@ -3,6 +3,7 @@ import {
   address,
   createNoopSigner,
   getBase64EncodedWireTransaction,
+  getSignatureFromTransaction,
   getTransactionMessageSize,
   signTransactionMessageWithSigners,
   type Address,
@@ -11,9 +12,12 @@ import {
   type TransactionSigner,
 } from '@solana/kit';
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
-import { hexToBytes } from '@zkpay/core/bytes';
-import { PaymentRefusedError } from '../errors.js';
-import { decodeSolanaPubkeyRaw } from './address.js';
+import {
+  PaymentFailedError,
+  PaymentRefusedError,
+  PaymentUnconfirmedError,
+  SdkConfigError,
+} from '../errors.js';
 import { getPayTokenInstruction } from './generated/instructions/index.js';
 import {
   getCreateAssociatedTokenIdempotentInstruction,
@@ -23,7 +27,6 @@ import {
   getTransferSolInstruction,
 } from './instructions.js';
 import { parseSolanaLogLines } from './logs.js';
-import { deriveSolanaDepositPda } from './pda.js';
 import { toAccountInfo, type RpcAccount } from './reader.js';
 import { requireSuccess } from './refusal.js';
 import type { SolanaRpcLike } from './rpc.js';
@@ -44,6 +47,14 @@ import {
   type SolanaTransactionLifetime,
 } from './transaction.js';
 
+export {
+  decodeSolanaPaymentReceipt,
+  type DecodedSolanaPaymentReceipt,
+  type DecodedSolanaReceiptCredit,
+  type DecodedSolanaReceiptSettlement,
+  type SolanaReceiptInput,
+  type SolanaReceiptTokenBalance,
+} from './receipt.js';
 export type { SolanaRpcLike } from './rpc.js';
 
 export type SolanaExecutionMode = 'direct-settle' | 'plain-transfer';
@@ -89,28 +100,6 @@ export interface PrepareSolanaPaymentParams {
   readonly computeUnitLimit?: number;
   readonly computeUnitPriceMicroLamports?: bigint;
   readonly priorDepositTokenAccount?: string;
-}
-
-export interface DecodedSolanaReceiptCredit {
-  readonly to: string;
-  readonly mint: string | null;
-  readonly amount: bigint;
-}
-
-export interface DecodedSolanaReceiptSettlement {
-  readonly kind: 'swept' | 'deferred';
-  readonly deposit: string;
-  readonly destination: string;
-  readonly mint: string | null;
-  readonly merchantAmount: bigint;
-  readonly feeAmount: bigint;
-  readonly feeTo?: 'treasury' | 'destination';
-  readonly reason?: string;
-}
-
-export interface DecodedSolanaPaymentReceipt {
-  readonly credits: readonly DecodedSolanaReceiptCredit[];
-  readonly settlements: readonly DecodedSolanaReceiptSettlement[];
 }
 
 const MAX_COMPUTE_UNITS = 1_400_000;
@@ -390,6 +379,42 @@ async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactionLifeti
   };
 }
 
+interface TransactionStatus {
+  readonly err: unknown;
+}
+
+/** `undefined` when the network does not have the transaction, or nobody can say. */
+async function readStatus(
+  rpc: SolanaRpcLike,
+  signature: string,
+): Promise<TransactionStatus | undefined> {
+  try {
+    const { value } = (await rpc.request({
+      method: 'getSignatureStatuses',
+      params: [[signature]],
+    })) as { readonly value: readonly (TransactionStatus | null)[] };
+    return value[0] ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An error proves nothing: a node can pass the transaction on and then fail to answer. */
+async function submit(rpc: SolanaRpcLike, wire: string, signature: string): Promise<void> {
+  try {
+    await rpc.request({
+      method: 'sendTransaction',
+      params: [wire, { encoding: 'base64', preflightCommitment: 'confirmed' }],
+    });
+  } catch (cause: unknown) {
+    const status = await readStatus(rpc, signature);
+    if (status === undefined) throw new PaymentUnconfirmedError(undefined, { cause, signature });
+    if (status.err !== null) {
+      throw new PaymentFailedError(`its transaction ${signature} failed`, { cause: status.err });
+    }
+  }
+}
+
 export async function sendSolanaPayment({
   plan,
   signer,
@@ -406,121 +431,14 @@ export async function sendSolanaPayment({
   const { executionMode, instructions } = plan;
   if (signAndSend !== undefined) return { signature: await signAndSend(plan), executionMode };
   if (signer === undefined || rpc === undefined) {
-    throw new Error('sendSolanaPayment requires either signAndSend or signer + rpc');
+    throw new SdkConfigError('sendSolanaPayment needs signAndSend, or a signer and an rpc');
   }
   const message = composeTransactionMessage(
     { feePayer: signer, instructions },
     lifetime ?? (await readLifetime(rpc)),
   );
   const signed = await signTransactionMessageWithSigners(message);
-  const signature = (await rpc.request({
-    method: 'sendTransaction',
-    params: [
-      getBase64EncodedWireTransaction(signed),
-      { encoding: 'base64', preflightCommitment: 'confirmed' },
-    ],
-  })) as string;
+  const signature = getSignatureFromTransaction(signed);
+  await submit(rpc, getBase64EncodedWireTransaction(signed), signature);
   return { signature, executionMode };
-}
-
-export interface SolanaReceiptTokenBalance {
-  readonly accountIndex: number;
-  readonly mint: string;
-  readonly owner?: string;
-  readonly uiTokenAmount: { readonly amount: string };
-}
-
-export function decodeSolanaPaymentReceipt(
-  input: {
-    readonly logs: readonly string[];
-    readonly accountKeys?: readonly string[];
-    readonly preBalances?: readonly number[];
-    readonly postBalances?: readonly number[];
-    readonly preTokenBalances?: readonly SolanaReceiptTokenBalance[];
-    readonly postTokenBalances?: readonly SolanaReceiptTokenBalance[];
-  },
-  context: {
-    readonly programId: string;
-    readonly deposit?: string;
-  },
-): DecodedSolanaPaymentReceipt {
-  const programBytes = decodeSolanaPubkeyRaw(context.programId);
-  const parsed = parseSolanaLogLines(input.logs, context.programId);
-  const settlements: DecodedSolanaReceiptSettlement[] = [];
-  for (const entry of parsed) {
-    const derivedDeposit = deriveSolanaDepositPda(
-      programBytes,
-      decodeSolanaPubkeyRaw(entry.destination),
-      hexToBytes(entry.digestHex),
-    ).address;
-    if (context.deposit !== undefined && derivedDeposit !== context.deposit) continue;
-    settlements.push(
-      entry.kind === 'swept'
-        ? {
-            kind: 'swept' as const,
-            deposit: derivedDeposit,
-            destination: entry.destination,
-            mint: entry.isNative ? null : entry.mint,
-            merchantAmount: entry.merchantAmount,
-            feeAmount: entry.fee,
-            feeTo: entry.feeTo,
-          }
-        : {
-            kind: 'deferred' as const,
-            deposit: derivedDeposit,
-            destination: entry.destination,
-            mint: entry.isNative ? null : entry.mint,
-            merchantAmount: entry.amountHeld,
-            feeAmount: 0n,
-            reason: entry.reason,
-          },
-    );
-  }
-
-  const gains = new Map<string, { readonly to: string; readonly mint: string | null; readonly amount: bigint }>();
-  const addGain = (to: string, mint: string | null, delta: bigint): void => {
-    if (delta === 0n) return;
-    const key = `${to} ${mint ?? 'native'}`;
-    gains.set(key, { to, mint, amount: (gains.get(key)?.amount ?? 0n) + delta });
-  };
-
-  if (input.accountKeys && input.preBalances && input.postBalances) {
-    for (let i = 0; i < input.accountKeys.length; i++) {
-      const key = input.accountKeys[i];
-      if (key === undefined) continue;
-      if (context.deposit !== undefined && key !== context.deposit) continue;
-      const delta = BigInt(input.postBalances[i] ?? 0) - BigInt(input.preBalances[i] ?? 0);
-      addGain(key, null, delta);
-    }
-  }
-
-  if (input.preTokenBalances || input.postTokenBalances) {
-    const pre = new Map<string, bigint>();
-    for (const row of input.preTokenBalances ?? []) {
-      if (row.owner === undefined) continue;
-      if (context.deposit !== undefined && row.owner !== context.deposit) continue;
-      const k = `${row.owner} ${row.mint}`;
-      pre.set(k, (pre.get(k) ?? 0n) + BigInt(row.uiTokenAmount.amount));
-    }
-    const post = new Map<string, bigint>();
-    for (const row of input.postTokenBalances ?? []) {
-      if (row.owner === undefined) continue;
-      if (context.deposit !== undefined && row.owner !== context.deposit) continue;
-      const k = `${row.owner} ${row.mint}`;
-      post.set(k, (post.get(k) ?? 0n) + BigInt(row.uiTokenAmount.amount));
-    }
-    const keys = new Set([...pre.keys(), ...post.keys()]);
-    for (const k of keys) {
-      const [owner = '', mint = ''] = k.split(' ');
-      addGain(owner, mint, (post.get(k) ?? 0n) - (pre.get(k) ?? 0n));
-    }
-  }
-
-  for (const s of settlements) {
-    if (s.kind !== 'swept') continue;
-    addGain(s.deposit, s.mint, s.merchantAmount + s.feeAmount);
-  }
-
-  const credits = [...gains.values()].filter(({ amount }) => amount > 0n);
-  return { credits, settlements };
 }

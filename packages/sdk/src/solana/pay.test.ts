@@ -12,6 +12,7 @@ import {
   HOOK_EXTENSIONS,
   HOOK_PROGRAM,
   readTokenAmount,
+  writeAccount,
   writeClassicMint,
   writeToken2022Mint,
   writeTokenAccount,
@@ -26,7 +27,7 @@ import {
   tokenAccountOf,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
-import { PaymentRefusedError, type PaymentRefusalReason } from '../errors.js';
+import { PaymentRefusedError, TransportError, type PaymentRefusalReason } from '../errors.js';
 import { formatSolanaAddress } from './address.js';
 import { encodeSolanaAssetTerm, type SolanaTokenProgramKind } from './asset-term.js';
 import {
@@ -153,6 +154,64 @@ describe('a Solana payment', () => {
       expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
       expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
       expect(cluster.coinBalance(TREASURY)).toBe(rent + 10_000n);
+    });
+
+    describe('when the answer to the transaction is lost', () => {
+      const lost = new TransportError('No answer from the RPC');
+      const sendAndLose = async (plan: SolanaPaymentPlan, { isDelivered = true } = {}) => {
+        const request: FetchSolanaReader['request'] = async (call) => {
+          if (call.method !== 'sendTransaction') return rpc.request(call);
+          if (isDelivered) await rpc.request(call);
+          throw lost;
+        };
+        return sendSolanaPayment({ plan, signer: payer, rpc: { request } });
+      };
+
+      it('finds the payment that arrived', async () => {
+        const { signature } = await sendAndLose(await prepare(payment, 2_000_000n));
+
+        expect((await readReceipt(signature)).logMessages).not.toEqual([]);
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      it('says that a payment failed when the network has it as failed', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        cluster.beforeLanding = () => {
+          writeAccount(cluster.svm, payer.address, SYSTEM_PROGRAM_ID, new Uint8Array());
+          cluster.give(payer.address, 1_000_000n);
+        };
+
+        await expect(sendAndLose(plan)).rejects.toMatchObject({ name: 'PaymentFailedError' });
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent);
+      });
+
+      it('names the signature of a payment that can still arrive', async () => {
+        const sent = sendAndLose(await prepare(payment, 2_000_000n), { isDelivered: false });
+
+        await expect(sent).rejects.toMatchObject({
+          name: 'PaymentUnconfirmedError',
+          signature: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/) as string,
+          cause: lost,
+        });
+      });
+
+      it('names the signature too when nobody can say what became of it', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const request: FetchSolanaReader['request'] = (call) =>
+          call.method === 'getLatestBlockhash' ? rpc.request(call) : Promise.reject(lost);
+
+        await expect(
+          sendSolanaPayment({ plan, signer: payer, rpc: { request } }),
+        ).rejects.toMatchObject({ name: 'PaymentUnconfirmedError', cause: lost });
+      });
+    });
+
+    it('needs a signer and an RPC, or somebody else to send it', async () => {
+      const plan = await prepare(payment, 2_000_000n);
+
+      await expect(sendSolanaPayment({ plan, signer: payer })).rejects.toMatchObject({
+        name: 'SdkConfigError',
+      });
     });
 
     it('takes along what already waits in the deposit', async () => {

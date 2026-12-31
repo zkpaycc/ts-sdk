@@ -107,19 +107,25 @@ export class PaymentFailedError extends ZkpayError {
   }
 }
 
-/** The wallet took the payment, so it can still arrive. Sending it again can pay twice. */
+/** The payment went out, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
+  /** Of the transaction on Solana, to look it up. */
+  readonly signature: string | undefined;
 
-  constructor(batchId: string | undefined, options?: ErrorOptions) {
+  constructor(
+    batchId: string | undefined,
+    options: ErrorOptions & { readonly signature?: string } = {},
+  ) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The wallet took the payment, but it does not say whether it went through. Don't send it again before you know that it failed",
+      "The payment went out, but nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
     this.batchId = batchId;
+    this.signature = options.signature;
   }
 }
 

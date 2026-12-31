@@ -28,8 +28,7 @@ export {
   type FetchEip155Reader,
 };
 
-/** Sends the transfer logs of EIP-7708. In lower case, as nodes return it. */
-export const EIP7708_SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
+export { EIP7708_SYSTEM_ADDRESS } from './system-address.js';
 
 function toReaderOptions({ network, finality }: ReaderOptions): Eip155ReaderOptions {
   if (typeof finality === 'object') {
