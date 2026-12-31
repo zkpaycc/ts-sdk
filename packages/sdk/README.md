@@ -175,7 +175,7 @@ Everything is optional in `createZkpay()`. A mistake in an option throws right t
 
 An exchange deposit address works as a destination only if the exchange needs no memo or tag.
 
-To change your destination wallet, update it in the dashboard. New payments go to the new wallet right away. Older orders and payment channels keep paying their original wallet and keep working without any code change.
+To change your destination wallet, update it in the dashboard. New payments go to the new wallet right away. Older payments and payment channels keep paying their original wallet and keep working without any code change.
 
 ## Check things yourself
 
