@@ -42,6 +42,7 @@ const TAKES_COIN = '0x60006000a000';
 const ANSWERS_TWO_WORDS = '0x60406000f3';
 const TOKEN_THAT_TAKES_COIN = '0x60206000f3';
 const TOKEN_THAT_REFUSES_COIN = '0x34156008575f5ffd5b60206000f3';
+const REFUSES_ALL_BUT_COIN_WITH_ONE_WORD = '0x3460095760206000fd5b00';
 const WRITES_60_SLOTS = '0x61003c5b808055600190038060035700';
 const NICK_PROXY_CODE_HASH = '0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989';
 
@@ -156,6 +157,7 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
     ['accepts a contract wallet', TAKES_COIN, undefined],
     ['accepts a wallet that delegates to one', '0xef01000000000000000000000000000000000000005afe', undefined],
     ['accepts a contract that answers every call with two words', ANSWERS_TWO_WORDS, undefined],
+    ['accepts a wallet that refuses anything else with one word', REFUSES_ALL_BUT_COIN_WITH_ONE_WORD, undefined],
     ['refuses a contract that takes no coin', REFUSES_COIN, REJECTS_NATIVE],
     ['refuses a wallet that delegates to one', '0xef0100000000000000000000000000000000000000dead', REJECTS_NATIVE],
     ['refuses a token that takes the coin, as WETH does', TOKEN_THAT_TAKES_COIN, IS_TOKEN],
@@ -171,6 +173,12 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
     ).resolves.toEqual(
       refusal === undefined ? { status: 'accepted' } : { status: 'refused', code: refusal },
     );
+  });
+
+  it('refuses a token that somebody deployed as a destination', async () => {
+    await expect(
+      eip155Adapter.checkDestination(parseEip55Address(token), new Uint8Array(), reader),
+    ).resolves.toEqual({ status: 'refused', code: IS_TOKEN });
   });
 
   it('derives 1,000 deposits like the factory', async () => {
