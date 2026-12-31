@@ -137,9 +137,8 @@ export async function sendSuiPayment({
 }): Promise<{ readonly digest: string; readonly executionMode: SuiExecutionMode }> {
   const result = await client.signAndExecuteTransaction({ signer, transaction: plan.transaction });
   if (result.FailedTransaction !== undefined) {
-    throw new Error(
-      result.FailedTransaction.status?.error?.message ?? 'Sui payment transaction failed',
-    );
+    const cause = result.FailedTransaction.status?.error;
+    throw new Error(cause?.message ?? 'Sui payment transaction failed', { cause });
   }
   const txDigest = result.Transaction?.digest ?? result.digest;
   if (txDigest === undefined) {

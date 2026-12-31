@@ -162,21 +162,6 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     });
   });
 
-  it('sweeps a coin while its issuer blocks whoever collects the fees', async () => {
-    const coin = await TestCoin.issueOn(network);
-    await newPayment(coin.type);
-    await network.pay({ to: deposit, coins: [10_000n], balance: 10_000n, coin });
-    await coin.freeze(network.bank.toSuiAddress());
-
-    const { exitCode } = await sweep();
-
-    expect(exitCode).toBe(0);
-    await expect(network.readBalance(merchant, coin.type)).resolves.toBe(19_900n);
-    await expect(network.collectFees(network.bank, coin.type)).rejects.toThrow(
-      /AddressDeniedForCoin|Frozen/,
-    );
-  });
-
   it('ignores a coin sent as a party object and sweeps the normal coin', async () => {
     await network.pay({ to: deposit, coins: [5_000n], partyCoins: [7_000n] });
 

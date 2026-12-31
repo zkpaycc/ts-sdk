@@ -94,7 +94,7 @@ describe.skipIf(!HAS_SUI)(
       it('the fees wait until another address has the cap', async () => {
         await send(sweepBalance);
         await expect(network.collectFees(collector, coin.type)).rejects.toThrow(
-          /AddressDeniedForCoin|Frozen/,
+          'AddressDeniedForCoin',
         );
 
         const next = await network.createWallet();

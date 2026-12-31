@@ -230,7 +230,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails when too many payments use the contract at the same moment. That costs only gas: pay again, or send the coins straight to the payment address |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails with `error.cause.$kind` set to `CongestedObjects` when too many payments use the contract at the same moment. That costs only gas: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 
@@ -243,6 +243,8 @@ Wallets, explorers and recovery tools use these. The main imports load no chain 
 | Sui | `@zkpay/sdk/sui` | `/sui/pay`, `/sui/sweep`, `/sui/grpc` | `@mysten/sui` |
 
 Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), helpers for addresses and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
+
+To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. `adapter.checkAnchor(id, reader)` reads it from the chain, so it also works for a contract that isn't listed. On Sui it takes your RPC's word for which package a `Registry` belongs to, so use `anchorFromRegistry` when you pay.
 
 Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds.
 
