@@ -7,7 +7,8 @@
 - The packages use a new zkpay contract on Sui testnet, `0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788`. The fees stay in the contract, so the issuer of a coin can't stop a payment to a merchant by blocking the address that gets them.
   
   - This version refuses Sui payments that were made for the earlier test contract. `zkpay-recover@2.10.0` still sweeps them.
-  - Older versions still use the earlier contract, so on Sui testnet their `createPayment` fails with `unsupported_anchor`, or with a `DestinationMismatchError` if you set an `apiKey`. Update if you use Sui testnet.
+  - Older versions of `@zkpay/sdk` don't know the new contract, so on Sui testnet their `createPayment` fails. A fresh install of 2.2.0 to 2.10.0 also gets this version of `@zkpay/registry`, and then making a payment for Sui testnet ends in a `TypeError`. In 2.8.0 to 2.10.0 so does `listPayments` when a page has one. Update `@zkpay/sdk` if you use Sui testnet.
+  - Every payment that goes straight to the contract now changes its shared `Registry`. When too many of them arrive at the same moment, Sui cancels some. That costs only gas and moves no money: pay again, or send the coins to the payment address, which has no such limit.
 
 ### Patch Changes
 
