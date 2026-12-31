@@ -60,10 +60,32 @@ export function createSweeper(
     );
   }
 
+  async function retryAfterConflict(
+    sweep: UnsignedSweep,
+    sender: string,
+  ): Promise<UnsignedSweep | null> {
+    const asset = sweep.summary.assets[0]?.asset;
+    if (asset === undefined) return null;
+    const coinType = decodeSuiAssetCoinType(asset.raw);
+    const [freshCoins, { addressBalance }] = await Promise.all([
+      reader.listCoins(deposit.address, coinType),
+      reader.getBalance(deposit.address, coinType),
+    ]);
+    const [largest] = pickSuiSweepCoins(freshCoins);
+    const coins = largest !== undefined && largest.balance > 1n ? [largest] : [];
+    if (coins.length === 0 && addressBalance <= 1n) return null;
+    return buildSweep(id, anchor, [asset], {
+      sender,
+      coinsByAsset: { [asset.caip19]: coins },
+      addressBalancesByAsset: { [asset.caip19]: addressBalance },
+    });
+  }
+
   return {
     plan: async (holdings, sender) =>
       (await Promise.all(holdings.map((holding) => planAsset(holding, sender)))).flat(),
     simulate: (sweep) => simulateSweep(sweep, reader),
+    retryAfterConflict,
     /** Only one, because each names the exact version of the coin that pays for the gas. */
     exportUnsigned: (sweeps) =>
       Promise.all(sweeps.slice(0, 1).map((sweep) => exportSweep(sweep, reader))),

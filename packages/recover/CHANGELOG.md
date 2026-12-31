@@ -1,5 +1,20 @@
 # zkpay-recover
 
+## 2.10.0
+
+### Minor Changes
+
+- Recover from Sui coin-version churn and deleted-coin conflicts (`SWP-19`):
+  - Detect both `MoveAbort(3)` (`0x2::transfer`) and stale `Receiving` ref errors (`isSuiReceiveRefConflict`) across simulation, signing (`ReceiveConflictError`), and execution status.
+  - Re-list fresh `AddressOwner` coins and `addressBalance` via `retryAfterConflict` and retry with only the largest coin `> 1n` (up to 3 retries) without failing the sweep.
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/sdk@2.10.0
+  - @zkpay/core@2.10.0
+  - @zkpay/registry@2.10.0
+
 ## 2.9.0
 
 ### Minor Changes

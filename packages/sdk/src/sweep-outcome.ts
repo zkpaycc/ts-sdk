@@ -13,7 +13,7 @@ export type SweepSimulation =
       /** `null` when the network accepts the sweep but does not show what it would move. */
       readonly outcome: SweepOutcome | null;
     }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string; readonly conflict?: boolean };
 
 export type AssetRecord = Pick<SweepAssetSummary, 'merchant' | 'fee'> | UnconfirmedReason;
 

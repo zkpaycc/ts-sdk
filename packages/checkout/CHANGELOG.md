@@ -1,5 +1,18 @@
 # @zkpay/checkout
 
+## 2.10.0
+
+### Minor Changes
+
+- Synchronized release with `@zkpay/sdk` and `zkpay-recover` for Sui party-object exclusion and receive-conflict recovery (`SWP-19`).
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/sdk@2.10.0
+  - @zkpay/core@2.10.0
+  - @zkpay/registry@2.10.0
+
 ## 2.9.0
 
 ### Minor Changes

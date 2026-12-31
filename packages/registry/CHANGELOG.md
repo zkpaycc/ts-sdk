@@ -1,5 +1,11 @@
 # @zkpay/registry
 
+## 2.10.0
+
+### Minor Changes
+
+- Synchronized release with `@zkpay/sdk` and `zkpay-recover` for Sui party-object exclusion and receive-conflict recovery (`SWP-19`).
+
 ## 2.9.0
 
 ### Minor Changes

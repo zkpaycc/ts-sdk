@@ -5,7 +5,13 @@ import { MERCHANT, PACKAGE_ID, REGISTRY_ID, USDC_TYPE } from '../../test/sui/pay
 import { WrongNetworkError } from '../errors.js';
 import { createSuiGraphqlReader } from './reader.js';
 
-const coin = { address: REGISTRY_ID, version: 1, digest: 'x', contents: { bcs: 'AAAA' } };
+const coin = {
+  address: REGISTRY_ID,
+  version: 1,
+  digest: 'x',
+  owner: { __typename: 'AddressOwner' },
+  contents: { bcs: 'AAAA' },
+};
 const lastPage = { hasNextPage: false, endCursor: null };
 
 describe('a Sui GraphQL endpoint', () => {
@@ -45,6 +51,14 @@ describe('a Sui GraphQL endpoint', () => {
     [
       'a coin without its version',
       { address: { objects: { pageInfo: lastPage, nodes: [{ ...coin, version: null }] } } },
+    ],
+    [
+      'a coin without its owner',
+      { address: { objects: { pageInfo: lastPage, nodes: [{ ...coin, owner: null }] } } },
+    ],
+    [
+      'a coin without its owner kind',
+      { address: { objects: { pageInfo: lastPage, nodes: [{ ...coin, owner: {} }] } } },
     ],
     [
       'more pages but no cursor',

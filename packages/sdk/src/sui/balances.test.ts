@@ -39,10 +39,32 @@ describe.each([
     ]);
   });
 
-  it('are zero for an empty deposit', async () => {
+  it('are zero for an empty deposit without listing coins', async () => {
     node.chain.coins = [];
     node.chain.addressBalance = 0n;
+    const before = node.requests.length;
     expect((await read()).map(({ amount }) => amount)).toEqual([0n, 0n, 0n, 0n]);
+    expect(node.requests.length - before).toBe(2);
+  });
+
+  it('leaves party-object coins out of coin-objects while keeping address-balance', async () => {
+    node.chain.coins = [
+      { coinObjectId: MERCHANT, version: '7', digest: OBJECT_DIGEST, balance: 10_000n },
+      {
+        coinObjectId: `0x${'ab'.repeat(32)}`,
+        version: '8',
+        digest: OBJECT_DIGEST,
+        balance: 50_000n,
+        owner: 'ConsensusAddressOwner',
+      },
+    ];
+    node.chain.addressBalance = 20_000n;
+    await expect(read()).resolves.toEqual([
+      { asset: SUI, amount: 10_000n, form: 'coin-objects' },
+      { asset: SUI, amount: 20_000n, form: 'address-balance' },
+      { asset: USDC, amount: 10_000n, form: 'coin-objects' },
+      { asset: USDC, amount: 20_000n, form: 'address-balance' },
+    ]);
   });
 
   it('are not known when one read fails', async () => {

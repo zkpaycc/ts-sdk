@@ -1,7 +1,7 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
-import { encodeId } from '@zkpay/core';
+import { decodeId, digest, encodeId } from '@zkpay/core';
 import { createSuiGrpcReader, type SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -9,9 +9,12 @@ import {
   START_TIMEOUT_MS,
   SuiNetwork,
 } from '../../../../sdk/test/sui/local-network.js';
-import { makeSuiPayment } from '../../../../sdk/test/sui/payment.js';
+import { makeSuiPayment, SUI } from '../../../../sdk/test/sui/payment.js';
 import { TestCoin } from '../../../../sdk/test/sui/test-coin.js';
 import { FAST_CLOCK, runCli, type Person } from '../../../test/io.js';
+import { planSweep } from '../../sweep/plan.js';
+import { sendSweeps } from '../../sweep/send.js';
+import { createSweeper } from './sweeper.js';
 
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -154,6 +157,160 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
       expect(json.txHashes).toHaveLength(1);
       await expect(network.readBalance(deposit, coin.type)).resolves.toBe(10_000n);
     });
+  });
+
+  it('ignores a coin sent as a party object and sweeps the normal coin', async () => {
+    await network.pay({ to: deposit, coins: [5_000n], partyCoins: [7_000n] });
+
+    const before = await run('balances', []);
+    expect(before.json).toMatchObject({
+      balances: [
+        { form: 'coin-objects', amount: '5000' },
+        { form: 'address-balance', amount: '0' },
+      ],
+    });
+
+    const { exitCode, json } = await sweep();
+    expect(exitCode).toBe(0);
+    expect(json).toMatchObject({
+      assets: [{ amount: '5000', merchant: '4975', fee: '25' }],
+      unconfirmed: [],
+    });
+    await expect(network.readBalance(merchant)).resolves.toBe(4_975n);
+    await expect(network.readBalance(deposit)).resolves.toBe(7_000n);
+  });
+
+  it('recovers deterministically when a stranger bumps the 1-unit coin version before signing and simulation', async () => {
+    const payment = await makeSuiPayment(reader, {
+      networkRef: network.networkRef,
+      registry: network.registryId,
+      destination: merchant,
+    });
+    const payDeposit = payment.deposit.address;
+    await network.pay({ to: payDeposit, coins: [100_000n, 1n] });
+
+    const stranger = await network.createWallet();
+    const paymentDigest = [...digest(payment.id.payload)];
+    const churnDust = async () => {
+      const listed = await reader.listCoins(payDeposit, '0x2::sui::SUI');
+      const dust = listed.find(({ balance }) => balance === 1n);
+      if (dust === undefined) throw new Error('expected 1-unit coin');
+      const tx = new Transaction();
+      const received = tx.makeMoveVec({
+        type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
+        elements: [
+          tx.receivingRef({
+            objectId: dust.coinObjectId,
+            version: dust.version,
+            digest: dust.digest,
+          }),
+        ],
+      });
+      tx.moveCall({
+        target: `${network.packageId}::deposit::sweep_coins`,
+        typeArguments: ['0x2::sui::SUI'],
+        arguments: [
+          tx.object(network.registryId),
+          tx.object('0xcf'),
+          received,
+          tx.pure.address(merchant),
+          tx.pure.vector('u8', paymentDigest),
+        ],
+      });
+      await network.run(tx, stranger);
+    };
+
+    const sweeper = createSweeper(payment, reader);
+    const holdings = [
+      {
+        asset: SUI,
+        balances: [
+          { asset: SUI, amount: 100_001n, form: 'coin-objects' },
+          { asset: SUI, amount: 0n, form: 'address-balance' },
+        ],
+      },
+    ];
+    const [stale] = await sweeper.plan(holdings, wallet.toSuiAddress());
+    if (stale === undefined) throw new Error('expected initial sweep');
+
+    // Churn once before `planSweep` (simulate conflict) and once before `sendSweeps` (signSweep conflict).
+    await churnDust();
+    let retries = 0;
+    const retryAfterConflict = async (sweep: typeof stale, sender: string) => {
+      retries += 1;
+      return sweeper.retryAfterConflict?.(sweep, sender) ?? null;
+    };
+    const plan = await planSweep(
+      { ...sweeper, plan: () => Promise.resolve([stale]), retryAfterConflict },
+      holdings,
+      wallet.toSuiAddress(),
+    );
+    expect(plan.leftOut).toEqual([]);
+    expect(plan.steps).toHaveLength(1);
+    expect(retries).toBe(1);
+
+    const [freshWithDust] = await sweeper.plan(holdings, wallet.toSuiAddress());
+    if (freshWithDust === undefined) throw new Error('expected second stale sweep');
+    await churnDust();
+    const signer = await sweeper.parseKey(wallet.getSecretKey());
+    const sent = await sendSweeps(
+      [{ sweep: freshWithDust, expected: { swept: freshWithDust.summary.assets, open: [] } }],
+      signer,
+      { stderr: () => undefined, clock: FAST_CLOCK },
+      retryAfterConflict,
+    );
+    expect(sent.problem).toBeUndefined();
+    expect(retries).toBe(2);
+    expect(sent.result.swept).toMatchObject([{ amount: 100_000n, merchant: 99_500n, fee: 500n }]);
+    await expect(network.readBalance(merchant)).resolves.toBe(99_500n);
+    await expect(network.readBalance(payDeposit)).resolves.toBe(1n);
+  });
+
+  it('still sweeps the largest coin while a stranger keeps sweeping a 1-unit coin', async () => {
+    await network.pay({ to: deposit, coins: [100_000n, 1n] });
+    const stranger = await network.createWallet();
+    const paymentDigest = [...digest(decodeId(id).payload)];
+    const stop = new AbortController();
+    const churn = (async () => {
+      for (let i = 0; i < 50 && !stop.signal.aborted; i += 1) {
+        const listed = await reader.listCoins(deposit, '0x2::sui::SUI');
+        const dust = listed.find(({ balance }) => balance === 1n);
+        if (dust === undefined) break;
+        const tx = new Transaction();
+        const received = tx.makeMoveVec({
+          type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
+          elements: [
+            tx.receivingRef({
+              objectId: dust.coinObjectId,
+              version: dust.version,
+              digest: dust.digest,
+            }),
+          ],
+        });
+        tx.moveCall({
+          target: `${network.packageId}::deposit::sweep_coins`,
+          typeArguments: ['0x2::sui::SUI'],
+          arguments: [
+            tx.object(network.registryId),
+            tx.object('0xcf'),
+            received,
+            tx.pure.address(merchant),
+            tx.pure.vector('u8', paymentDigest),
+          ],
+        });
+        await network.run(tx, stranger).catch(() => undefined);
+      }
+    })();
+
+    try {
+      const { exitCode, json } = await sweep();
+      expect(exitCode).toBe(0);
+      expect(json.txHashes.length).toBeGreaterThanOrEqual(1);
+      await expect(network.readBalance(merchant)).resolves.toBe(99_500n);
+    } finally {
+      stop.abort();
+      await churn;
+    }
   });
 
   it('sends nothing when the wallet cannot pay for the gas', async () => {

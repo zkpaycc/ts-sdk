@@ -17,7 +17,8 @@ export async function listCoins(
   let cursor: string | null = null;
   do {
     const page: Awaited<ReturnType<typeof readPage>> = await readPage(cursor);
-    for (const { objectId, version, digest, balance } of page.objects) {
+    for (const { objectId, version, digest, balance, owner } of page.objects) {
+      if (owner.$kind !== 'AddressOwner') continue;
       coins.push({
         coinObjectId: normalizeSuiAddress(objectId),
         version,

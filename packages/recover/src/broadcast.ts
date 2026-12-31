@@ -5,7 +5,7 @@ import type { Clock } from './io.js';
 export type TransactionStatus<T> =
   | { readonly state: 'unknown' | 'pending' }
   | { readonly state: 'landed'; readonly result: T }
-  | { readonly state: 'failed'; readonly reason: string }
+  | { readonly state: 'failed'; readonly reason: string; readonly conflict?: boolean }
   | { readonly state: 'lost'; readonly reason: string };
 
 export interface SignedTransaction<T> {
@@ -19,6 +19,7 @@ export interface SignedTransaction<T> {
 export interface FailedDelivery {
   readonly kind: 'refused' | 'failed' | 'unknown';
   readonly reason: string;
+  readonly conflict?: boolean;
 }
 
 export type Delivery<T> = { readonly kind: 'landed'; readonly result: T } | FailedDelivery;
@@ -70,7 +71,13 @@ export async function deliver<T>(
     mayBeSent ||= sending.kind !== 'refused';
     const status = await readStatus(transaction);
     if (status.state === 'landed') return { kind: 'landed', result: status.result };
-    if (status.state === 'failed') return { kind: 'failed', reason: status.reason };
+    if (status.state === 'failed') {
+      return {
+        kind: 'failed',
+        reason: status.reason,
+        ...(status.conflict ? { conflict: true } : {}),
+      };
+    }
 
     isKnown = status.state === 'pending';
     const isRefused = sending.kind === 'refused' && !mayBeSent && status.state === 'unknown';

@@ -8,8 +8,12 @@ async function readBalance(
 ): Promise<readonly Balance[]> {
   const coinType = decodeSuiAssetCoinType(asset.raw);
   const { coinObjectsBalance, addressBalance } = await reader.getBalance(address, coinType);
+  const receivableCoins =
+    coinObjectsBalance === 0n
+      ? 0n
+      : (await reader.listCoins(address, coinType)).reduce((sum, { balance }) => sum + balance, 0n);
   return [
-    { asset, amount: coinObjectsBalance, form: 'coin-objects' },
+    { asset, amount: receivableCoins, form: 'coin-objects' },
     { asset, amount: addressBalance, form: 'address-balance' },
   ];
 }

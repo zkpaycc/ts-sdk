@@ -43,6 +43,10 @@ export async function buildBytes(transaction: Transaction): Promise<Uint8Array> 
 export const digestOf = (bytes: Uint8Array): string =>
   TransactionDataBuilder.getDigestFromBytes(bytes);
 
+export interface FakeSuiCoin extends SuiCoinObject {
+  readonly owner?: 'AddressOwner' | 'ConsensusAddressOwner';
+}
+
 export class FakeSuiChain {
   chainIdentifier = TESTNET_CHAIN_ID;
   registry: FakeRegistry | ReadFailure | null = {
@@ -60,7 +64,7 @@ export class FakeSuiChain {
   linkage: readonly string[] = ['0x1', '0x2'];
   publishDigest: string | undefined;
   publish: FakeTransaction = 'genesis';
-  coins: readonly SuiCoinObject[] = [];
+  coins: readonly FakeSuiCoin[] = [];
   addressBalance = 0n;
 
   static async create(): Promise<FakeSuiChain> {
