@@ -32,14 +32,14 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
   const wallet = chooseWallet(args, familyOf(decodePayment(args.id)), io);
   const payment = await openPayment(args);
   const sweeper = await payment.connection.openSweeper(payment);
-  const { holdings, unread } = await findMoney(payment, args);
+  const money = await findMoney(payment, args);
   const signer = 'key' in wallet ? await sweeper.parseKey(await readSecret(wallet.key, io)) : wallet;
   const sender = 'address' in signer ? signer.address : signer.sender;
   const planner = createPlanner(sweeper, sender, (assets) => readMoney(payment, assets));
-  const { steps, leftOut } = await planner.plan(holdings);
+  const { steps, leftOut } = await planner.plan(money);
 
   const report = createSweepReporter(payment, args);
-  const notTried: SweepResult = { swept: [], open: [...leftOut, ...unread] };
+  const notTried: SweepResult = { swept: [], open: leftOut };
   const expected = combineResults([...steps.map((step) => step.expected), notTried]);
   if (steps.length === 0) {
     const message = 'Nothing was sent, because the dry run shows that nothing would be forwarded.';

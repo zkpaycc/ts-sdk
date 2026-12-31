@@ -1,13 +1,10 @@
 import type { AssetRef, UnsignedSweep } from '@zkpay/core';
+import { coinAsset } from '../../sdk/test/sui/payment.js';
 import type { Holding } from '../src/families/family.js';
 import type { Step } from '../src/sweep/plan.js';
 
-function makeAsset(name: string): AssetRef {
-  return { caip19: `sui:testnet/coin:${name}`, raw: null, decimals: 6 };
-}
-
-export const USDC = makeAsset('usdc');
-export const USDT = makeAsset('usdt');
+export const USDC = coinAsset('usdc');
+export const USDT = coinAsset('usdt');
 
 export function makeSweep(amount: bigint, ...assets: readonly AssetRef[]): UnsignedSweep {
   return {
