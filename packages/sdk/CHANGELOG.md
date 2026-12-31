@@ -29,6 +29,7 @@
 ### Patch Changes
 
 - `checkAnchor` on Sui doesn't take the RPC's word any more for which package a `Registry` belongs to. A dishonest RPC could name a package of its own there, and a payment that goes straight to the contract then went to that package. Now the `Registry` id in the payment id proves the package and its code.
+- The code of the Sui contract is only in `/sui/sweep` now, so everything else that checks a Sui payment is almost 3 kB smaller.
 - `sendEvmPayment` doesn't pay twice any more. When the wallet took a batch but can't tell its state, no other transaction follows, and viem repeats nothing that the payer signs. A `walletClient` with several transports is an `SdkConfigError`, because viem hands a payment on to the next one after an error.
 - `sendEvmPayment` reports a batch that was reverted as failed, instead of returning its transaction.
 - `sendEvmPayment` also falls back to a plain transfer when the wallet can't batch on this network (error 5710), can't run a batch as a whole (5760) or doesn't support the method (-32004).
