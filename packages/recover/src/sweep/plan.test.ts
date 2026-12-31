@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { USDC, USDT, makeHolding, makeSweep, toStep } from '../../test/sweeps.js';
 import type { Holding } from '../families/family.js';
 import type { Money } from './money.js';
-import { MOST_CONFLICTS, createPlanner } from './plan.js';
+import { MOST_CONFLICTS, createPlanner, touches } from './plan.js';
 
 const CONFLICT: SweepSimulation = { ok: false, error: 'abort 3', conflict: true };
 const FAILURE: SweepSimulation = { ok: false, error: 'frozen' };
@@ -75,6 +75,19 @@ describe('createPlanner', () => {
         steps: [toStep(makeSweep(100n, USDT)), toStep(makeSweep(75n, USDC))],
         leftOut: [],
       });
+    });
+
+    it('reads an asset again only once when several of its sweeps are out of date', async () => {
+      const left = { holdings: [makeHolding(USDC, 75n)], unread: [] };
+      const isLeft = ({ summary }: UnsignedSweep) => summary.assets[0]?.amount === 75n;
+      const { plan, readMoney } = await planWith(
+        firstInTwoParts,
+        (sweep) => (touches(sweep, [USDT]) || isLeft(sweep) ? SUCCESS : CONFLICT),
+        left,
+      );
+
+      expect(readMoney).toHaveBeenCalledExactlyOnceWith([USDC]);
+      expect(plan.steps).toEqual([toStep(makeSweep(100n, USDT)), toStep(makeSweep(75n, USDC))]);
     });
 
     it('needs no sweep for an asset that is gone', async () => {

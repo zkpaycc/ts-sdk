@@ -43,7 +43,7 @@ function combinePlans(plans: readonly Plan[]): Plan {
   };
 }
 
-function hasConflict({ simulation }: Trial): boolean {
+function isConflict(simulation: SweepSimulation): boolean {
   return !simulation.ok && simulation.conflict === true;
 }
 
@@ -54,11 +54,13 @@ export function createPlanner(
 ): Planner {
   async function plan(holdings: readonly Holding[], conflictsLeft: number): Promise<Plan> {
     const trials: Trial[] = [];
+    const changed: AssetRef[] = [];
     for (const sweep of await sweeper.plan(holdings, sender)) {
-      trials.push({ sweep, simulation: await sweeper.simulate(sweep) });
+      if (touches(sweep, changed)) continue;
+      const simulation = await sweeper.simulate(sweep);
+      if (conflictsLeft > 0 && isConflict(simulation)) changed.push(...assetsOf(sweep));
+      else trials.push({ sweep, simulation });
     }
-    const changed =
-      conflictsLeft > 0 ? trials.filter(hasConflict).flatMap(({ sweep }) => assetsOf(sweep)) : [];
     const plans: Plan[] = [];
     for (const trial of trials) {
       if (!touches(trial.sweep, changed)) plans.push(await judge(trial, holdings, conflictsLeft));
