@@ -1,4 +1,5 @@
-import { ZkpayError, decodeId, digestHex } from '@zkpay/core';
+import { ZkpayError, decodeId, digestHex, type AnyFamilyAdapter, type AssetRef } from '@zkpay/core';
+import type { Network } from '@zkpay/registry';
 import { toAtomicAmount } from './amounts.js';
 import { anchorForNewPayment } from './anchors.js';
 import { isTemporary, type ApiClient, type SdkLogger } from './api/client.js';
@@ -15,7 +16,7 @@ import {
 import type { Merchant } from './merchant.js';
 import { resolveNetwork } from './networks.js';
 import { assertValidPayment } from './own-ids.js';
-import { isSameId } from './payment-check.js';
+import { isSameId, isSameTime } from './payment-check.js';
 import { toCheckoutUrl, type MintParams, type MintedId } from './payment-ids.js';
 import { asPayment } from './payment-shape.js';
 import { assertNotPast, toUnixSeconds } from './quote-expiry.js';
@@ -62,6 +63,11 @@ export interface CreatePaymentParams extends MintParams, PaymentDetails {
    */
   readonly destination?: string;
   readonly kind?: 'single' | 'per_customer' | (string & {});
+  /**
+   * Needs an `apiKey`. Any text of your own, such as an order number. For 24 hours, a call with the
+   * same key and the same options returns the same payment.
+   */
+  readonly idempotencyKey?: string;
 }
 
 export interface CreatePaymentIdParams extends MintParams {
@@ -109,23 +115,24 @@ export interface PaymentsContext {
 
 type OrUndefined<T> = { readonly [K in keyof T]: T[K] | undefined };
 
-function toRequestBody(
-  { id, deposit }: MintedId,
-  {
-    kind,
-    metadata,
-    referenceId,
-    redirectUrl,
-    cancelUrl,
-    returnOn,
-    autoRedirectSeconds,
-    webhookUrl,
-  }: CreatePaymentParams,
-): Omit<OrUndefined<RegisterPaymentRequest>, 'kind'> & { readonly kind: CreatePaymentParams['kind'] } {
+type RequestBody = Omit<OrUndefined<RegisterPaymentRequest>, 'kind'> & {
+  readonly kind: CreatePaymentParams['kind'];
+};
+
+type Terms = Pick<RequestBody, 'network' | 'asset' | 'amount' | 'quote_expiry' | 'kind'>;
+
+const IDEMPOTENCY_KEY_RE = /^[\x20-\x7e]{1,255}$/;
+
+function toDetails({
+  metadata,
+  referenceId,
+  redirectUrl,
+  cancelUrl,
+  returnOn,
+  autoRedirectSeconds,
+  webhookUrl,
+}: PaymentDetails): Partial<RequestBody> {
   return {
-    id,
-    deposit_address: deposit.address,
-    kind,
     metadata,
     reference_id: referenceId,
     redirect_url: redirectUrl,
@@ -143,6 +150,21 @@ function readId(answer: unknown): string | undefined {
 
 function toRfc3339UtcSeconds(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
+}
+
+function resolveTerms(
+  params: Pick<MintParams, 'network'> & { readonly asset: MintParams['asset'] },
+  { chains }: Merchant,
+): { readonly network: Network; readonly adapter: AnyFamilyAdapter; readonly asset: AssetRef } {
+  const network = resolveNetwork(chains.registry, params.network);
+  const adapter = adapterOn(chains, network);
+  return { network, adapter, asset: resolveAsset(params.asset, network, chains.registry, adapter) };
+}
+
+function readIdempotencyKey({ idempotencyKey }: CreatePaymentParams): string {
+  if (idempotencyKey === undefined) return globalThis.crypto.randomUUID();
+  if (IDEMPOTENCY_KEY_RE.test(idempotencyKey)) return idempotencyKey;
+  throw new SdkConfigError('idempotencyKey must have 1 to 255 printable ASCII characters');
 }
 
 async function verifyPayment(
@@ -170,6 +192,24 @@ async function refuseBadDestination(
   }
 }
 
+/** The id proves the payment only against itself, so the API could still answer with another one. */
+function assertAsAsked(payment: Payment, asked: Terms, askedExpiry?: number): void {
+  const isAsAsked = {
+    network: payment.network === asked.network,
+    asset: isSameId(payment.asset, asked.asset ?? null),
+    amount: payment.amount === (asked.amount ?? null),
+    quote_expiry: isSameTime(payment.quote_expiry, askedExpiry),
+    kind: asked.kind === undefined || payment.kind === asked.kind,
+  };
+  const field = Object.entries(isAsAsked).find(([, isSame]) => !isSame)?.[0];
+  if (field === undefined) return;
+  throw new DestinationMismatchError(field, `The API returned a payment with another ${field}`);
+}
+
+function logWarnings({ warnings = [] }: Payment, { logger }: PaymentsContext): void {
+  for (const { code, message } of warnings) logger?.warn(message, { code });
+}
+
 export async function createPaymentWithTerms(
   params: CreatePaymentParams,
   context: PaymentsContext,
@@ -179,61 +219,32 @@ export async function createPaymentWithTerms(
       'destination cannot be passed when apiKey is set. Your account uses its active destination from the dashboard - remove destination from this call, or leave apiKey out for anonymous payments',
     );
   }
-  const { chains, anchorOverrides } = context.merchant;
+  const idempotencyKey = readIdempotencyKey(params);
   assertNotPast(params.quoteExpiry);
-  const network = resolveNetwork(chains.registry, params.network);
-  const adapter = adapterOn(chains, network);
+  const { chains, anchorOverrides } = context.merchant;
+  const { network, adapter, asset } = resolveTerms(params, context.merchant);
   if (anchorOverrides.get(network.caip2) === undefined) {
     anchorForNewPayment(chains, network, adapter);
   }
-  const asset = resolveAsset(params.asset, network, chains.registry, adapter);
-  const expectedAmount =
-    params.amount === undefined ? null : toAtomicAmount(params.amount).toString();
-  const expirySeconds =
-    params.quoteExpiry === undefined ? undefined : toUnixSeconds(params.quoteExpiry);
+  const { amount, quoteExpiry, kind } = params;
+  const expiry = quoteExpiry === undefined ? undefined : toUnixSeconds(quoteExpiry);
+  const terms: Terms = {
+    network: network.caip2,
+    asset: asset.caip19,
+    amount: amount === undefined ? undefined : toAtomicAmount(amount).toString(),
+    quote_expiry: expiry === undefined ? undefined : toRfc3339UtcSeconds(expiry),
+    kind,
+  };
 
   const answer = await context.api.request({
     method: 'POST',
     path: '/v2/payments',
-    body: {
-      network: network.caip2,
-      asset: asset.caip19,
-      ...(expectedAmount === null ? {} : { amount: expectedAmount }),
-      ...(expirySeconds === undefined ? {} : { quote_expiry: toRfc3339UtcSeconds(expirySeconds) }),
-      ...(params.kind === undefined ? {} : { kind: params.kind }),
-      ...(params.metadata === undefined ? {} : { metadata: params.metadata }),
-      ...(params.referenceId === undefined ? {} : { reference_id: params.referenceId }),
-      ...(params.redirectUrl === undefined ? {} : { redirect_url: params.redirectUrl }),
-      ...(params.cancelUrl === undefined ? {} : { cancel_url: params.cancelUrl }),
-      ...(params.returnOn === undefined ? {} : { return_on: params.returnOn }),
-      ...(params.autoRedirectSeconds === undefined
-        ? {}
-        : { auto_redirect_seconds: params.autoRedirectSeconds }),
-      ...(params.webhookUrl === undefined ? {} : { webhook_url: params.webhookUrl }),
-    },
-    idempotencyKey: globalThis.crypto.randomUUID(),
+    body: { ...terms, ...toDetails(params) },
+    idempotencyKey,
   });
   const payment = await verifyPayment(answer, context);
-  if (payment.network !== network.caip2) {
-    throw new DestinationMismatchError('network', 'The API returned a payment on another network');
-  }
-  if (!isSameId(payment.asset, asset.caip19)) {
-    throw new DestinationMismatchError('asset', 'The API returned a payment for another asset');
-  }
-  if (payment.amount !== expectedAmount) {
-    throw new DestinationMismatchError('amount', 'The API returned a payment with another amount');
-  }
-  if (expirySeconds !== undefined) {
-    const actualExpiry =
-      payment.quote_expiry === null ? Number.NaN : Math.floor(Date.parse(payment.quote_expiry) / 1000);
-    if (actualExpiry !== expirySeconds) {
-      throw new DestinationMismatchError(
-        'quote_expiry',
-        'The API returned a payment with another quote_expiry',
-      );
-    }
-  }
-  for (const { code, message } of payment.warnings ?? []) context.logger?.warn(message, { code });
+  assertAsAsked(payment, terms, expiry);
+  logWarnings(payment, context);
   return { payment, checkoutUrl: payment.checkout_url };
 }
 
@@ -246,15 +257,24 @@ export async function registerPayment(
   if (typeof destination !== 'string' || destination.trim() === '') {
     throw new SdkConfigError('destination is required when apiKey is not set');
   }
-  const { api, logger } = context;
+  if (params.idempotencyKey !== undefined) {
+    throw new SdkConfigError(
+      'idempotencyKey needs an apiKey. Without one, every call creates a new payment id',
+    );
+  }
   const minted = await mint(destination);
   await refuseBadDestination(params.network, destination, context);
   let answer: unknown;
   try {
-    answer = await api.request({
+    answer = await context.api.request({
       method: 'POST',
       path: '/v2/payments',
-      body: toRequestBody(minted, params),
+      body: {
+        id: minted.id,
+        deposit_address: minted.deposit.address,
+        kind: params.kind,
+        ...toDetails(params),
+      },
       idempotencyKey: minted.digest,
     });
   } catch (err: unknown) {
@@ -268,7 +288,7 @@ export async function registerPayment(
   if (payment.id !== minted.id) {
     throw new DestinationMismatchError('id', 'The API returned another payment than the new one');
   }
-  for (const { code, message } of payment.warnings ?? []) logger?.warn(message, { code });
+  logWarnings(payment, context);
   return { payment, checkoutUrl: minted.checkoutUrl };
 }
 
@@ -279,41 +299,23 @@ export async function getOrCreateChannel(
   if (typeof params.referenceId !== 'string' || params.referenceId.trim() === '') {
     throw new SdkConfigError('getOrCreateChannel requires a non-empty referenceId');
   }
-  const { chains } = context.merchant;
-  const network = resolveNetwork(chains.registry, params.network);
-  const adapter = adapterOn(chains, network);
-  const asset = resolveAsset(params.asset, network, chains.registry, adapter);
+  const { network, asset } = resolveTerms(params, context.merchant);
+  const terms = { network: network.caip2, asset: asset.caip19, kind: 'per_customer' };
   const answer = await context.api.request({
     method: 'POST',
     path: '/v2/payments',
-    body: {
-      network: network.caip2,
-      asset: asset.caip19,
-      kind: 'per_customer',
-      reuse_channel: true,
-      reference_id: params.referenceId,
-      ...(params.redirectUrl === undefined ? {} : { redirect_url: params.redirectUrl }),
-      ...(params.cancelUrl === undefined ? {} : { cancel_url: params.cancelUrl }),
-      ...(params.metadata === undefined ? {} : { metadata: params.metadata }),
-      ...(params.webhookUrl === undefined ? {} : { webhook_url: params.webhookUrl }),
-    },
+    body: { ...terms, reuse_channel: true, ...toDetails(params) },
+    idempotencyKey: globalThis.crypto.randomUUID(),
   });
   const payment = await verifyPayment(answer, context);
-  if (payment.network !== network.caip2) {
-    throw new DestinationMismatchError('network', 'The API returned a channel on another network');
-  }
-  if (!isSameId(payment.asset, asset.caip19)) {
-    throw new DestinationMismatchError('asset', 'The API returned a channel for another asset');
-  }
-  if (payment.kind !== 'per_customer') {
-    throw new DestinationMismatchError('kind', 'The API returned a non-channel payment');
-  }
-  if (payment.owner !== undefined && payment.owner.reference_id !== params.referenceId) {
+  assertAsAsked(payment, terms);
+  if (payment.owner?.reference_id !== params.referenceId) {
     throw new DestinationMismatchError(
       'reference_id',
       'The API returned a channel with another reference_id',
     );
   }
+  logWarnings(payment, context);
   return {
     payment,
     checkoutUrl: payment.checkout_url,

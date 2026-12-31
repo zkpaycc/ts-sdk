@@ -57,6 +57,18 @@ describe('createChainReaders', () => {
     });
   });
 
+  it.each([
+    { kind: 'depth', value: 'TBD-1' },
+    { kind: 'tag', value: 'justified' },
+  ])('refuses to guess what is final with the unknown rule %j', (rule) => {
+    const base = resolveNetwork(registry, 'base');
+    const network = { ...base, finality: { ...base.finality, ...rule } };
+
+    expect(() => createChainReaders(undefined, registry).readerOn(network, adapter)).toThrow(
+      `This version of @zkpay/sdk cannot tell when a payment on Base is final`,
+    );
+  });
+
   it('refuses an RPC that serves another network', async () => {
     const node = await startNode({ chainId: 137 });
     const reader = readerOn('base-sepolia', { 'base-sepolia': node.url });

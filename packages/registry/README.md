@@ -30,6 +30,7 @@ getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 | `listNetworks`, `listWebhookSigners` | All entries, or those that match a filter |
 | `isOpen`, `isServed`, `isDeployed` | What the status of a contract means: it takes new payments, its payments are still forwarded automatically, it exists |
 | `getSnapshot` | All data at once, frozen |
+| `bundledRegistry` | All of these lookups as one object, for code that takes a registry client |
 | `createRegistryClient(snapshot)` | The same lookups over other data, such as a snapshot with your local chain |
 | `NETWORKS`, `SUI_NETWORK_REF_MAP` | CAIP-2 ids as constants, and by Sui chain identifier |
 | `SNAPSHOT_SHA256`, `SPEC_REF` | The hash of the data, and the spec release it comes from |

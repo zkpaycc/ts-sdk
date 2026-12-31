@@ -21,6 +21,7 @@ const USDC: CreatePaymentParams = {
   asset: 'USDC',
   amount: '25000000',
 };
+const EXPIRY = new Date('2036-01-31T12:00:00Z');
 const AT_ONCE = { 'retry-after': '0' };
 
 describe('payments', () => {
@@ -187,6 +188,35 @@ describe('payments', () => {
       );
     });
 
+    it('sends the idempotency key of the merchant', async () => {
+      await zkpay.createPayment({ ...USDC, idempotencyKey: 'ORD-4411' });
+
+      expect(api.requests).toHaveLength(1);
+      expect(api.requests[0]?.headers['idempotency-key']).toBe('ORD-4411');
+      expect(api.requests[0]?.body).not.toHaveProperty('idempotencyKey');
+    });
+
+    it.each(['', 'a'.repeat(256), 'Größe', 'two\nlines'])(
+      'refuses the idempotency key %j before it asks the API',
+      async (idempotencyKey) => {
+        await expect(zkpay.createPayment({ ...USDC, idempotencyKey })).rejects.toMatchObject({
+          name: 'SdkConfigError',
+          message: 'idempotencyKey must have 1 to 255 printable ASCII characters',
+        });
+        expect(api.requests).toEqual([]);
+      },
+    );
+
+    it('refuses an idempotency key without an account, because each call mints another id', async () => {
+      const params = { ...USDC, destination: WALLETS.evm, idempotencyKey: 'ORD-4411' };
+
+      await expect(connectAnon().createPayment(params)).rejects.toMatchObject({
+        name: 'SdkConfigError',
+        message: expect.stringContaining('idempotencyKey needs an apiKey') as string,
+      });
+      expect(api.requests).toEqual([]);
+    });
+
     it("passes the API's refusal on as it is", async () => {
       api.intercept = () => refusal(422, 'scheme_issuance_closed');
 
@@ -215,36 +245,29 @@ describe('payments', () => {
       });
     });
 
-    it('refuses a terms-mode payment whose returned network, asset, amount, or quote_expiry differs', async () => {
-      const wrongAmount = await mint({ ...USDC, amount: '1' });
-      api.tamper = () => wrongAmount;
-      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
-        name: 'DestinationMismatchError',
-        field: 'amount',
-      });
+    it.each<[string, Partial<CreatePaymentParams>, Partial<CreatePaymentParams>]>([
+      ['network', {}, { network: 'sepolia' }],
+      ['asset', {}, { asset: 'ETH' }],
+      ['amount', {}, { amount: '1' }],
+      ['quote_expiry', { quoteExpiry: EXPIRY }, { quoteExpiry: new Date('2036-02-01T12:00:00Z') }],
+      ['quote_expiry', { quoteExpiry: EXPIRY }, {}],
+      ['quote_expiry', {}, { quoteExpiry: EXPIRY }],
+    ])('refuses a payment with another %s than asked for: %j became %j', async (field, asked, got) => {
+      const other = await mint({ ...USDC, ...got });
+      api.tamper = () => other;
 
-      const wrongAsset = await mint({ ...USDC, asset: 'ETH' });
-      api.tamper = () => wrongAsset;
-      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
+      await expect(zkpay.createPayment({ ...USDC, ...asked })).rejects.toMatchObject({
         name: 'DestinationMismatchError',
-        field: 'asset',
+        field,
       });
+    });
 
-      const wrongNetwork = await mint({ ...USDC, network: 'sepolia' });
-      api.tamper = () => wrongNetwork;
-      await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({
-        name: 'DestinationMismatchError',
-        field: 'network',
-      });
+    it('refuses a payment of another kind than asked for', async () => {
+      api.tamper = (payment) => ({ ...payment, kind: 'single' });
 
-      const wrongExpiry = await mint({ ...USDC, quoteExpiry: new Date('2036-02-01T12:00:00Z') });
-      api.tamper = () => wrongExpiry;
       await expect(
-        zkpay.createPayment({ ...USDC, quoteExpiry: new Date('2036-01-31T12:00:00Z') }),
-      ).rejects.toMatchObject({
-        name: 'DestinationMismatchError',
-        field: 'quote_expiry',
-      });
+        zkpay.createPayment({ ...USDC, kind: 'per_customer' }),
+      ).rejects.toMatchObject({ name: 'DestinationMismatchError', field: 'kind' });
     });
 
     it('logs what the API warns about', async () => {
