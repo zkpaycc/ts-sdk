@@ -212,7 +212,7 @@ export interface SchemeDeployment {
   status: string;
   anchor: string;
   /**
-   * Optional published package ID when distinct from anchor (e.g. sui/1 where anchor is the shared Registry object ID and packageId is the immutable Move package ID).
+   * The published package. Required on Sui, where the anchor is the shared `Registry` that the package created.
    */
   packageId?: string;
   deployTx: string;
