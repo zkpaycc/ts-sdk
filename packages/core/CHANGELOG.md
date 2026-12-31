@@ -8,7 +8,7 @@
   
   - This version refuses Sui payments that were made for the earlier test contract. `zkpay-recover@2.10.0` still sweeps them.
   - Older versions still use the earlier contract, so on Sui testnet their `createPayment` fails with `unsupported_anchor`, or with a `DestinationMismatchError` if you set an `apiKey`. Update if you use Sui testnet.
-- `ListedDeployment.treasury` is optional, because a Sui contract has none. `defineAdapterConformanceSuite` also runs without an `unknownDeployment`.
+- `ListedDeployment.treasury` is optional, because a Sui contract has none.
 
 ## 2.10.0
 

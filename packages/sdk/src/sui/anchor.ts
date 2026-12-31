@@ -1,5 +1,6 @@
 import {
   FAMILY_CODES,
+  UnsupportedAnchorError,
   type AnchorCheck,
   type AnchorFailure,
   type DecodedId,
@@ -18,7 +19,18 @@ export interface SuiObjectMetadata {
   readonly ownerType: string;
 }
 
-export function deploymentConstants({ anchor, packageId }: ListedDeployment): SchemeConstants {
+/** The fees stay in the contract, so a listing with a treasury is for another one. */
+export function deploymentConstants({
+  anchor,
+  packageId,
+  treasury,
+}: ListedDeployment): SchemeConstants {
+  if (treasury !== undefined) {
+    throw new UnsupportedAnchorError(
+      `This version of @zkpay/sdk does not know the contract ${anchor}. Update @zkpay/sdk to the latest version.`,
+      'anchor-mismatch',
+    );
+  }
   return {
     ...schemeConstants(),
     registryId: anchor,

@@ -52,7 +52,7 @@ Every error of the `@zkpay/*` packages extends `ZkpayError` and has a `code` tha
 | `AddressError` | `ADDRESS_SHAPE`, `ADDRESS_CHECKSUM`, `ADDRESS_ZERO` | An adapter refuses an address or a token |
 | `UnsupportedFamilyError` | `UNSUPPORTED_FAMILY` | No adapter is there for the chain of the id |
 | `UnsupportedSchemeError` | `UNSUPPORTED_SCHEME` | The adapter doesn't know this version of the zkpay contract |
-| `UnsupportedAnchorError` | `UNSUPPORTED_ANCHOR` | The contract is not the zkpay one, or nobody verified it for this id |
+| `UnsupportedAnchorError` | `UNSUPPORTED_ANCHOR` | The contract is not one that this version knows, or nobody verified it for this id |
 
 ## Refused destinations
 

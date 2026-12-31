@@ -229,7 +229,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails when too many payments use the contract at the same moment. That costs only gas: pay again, or send the coins straight to the payment address |
 
 ### Chain adapters
 
@@ -247,7 +247,7 @@ Each `/sweep` builds the call that makes the contract forward the money. `buildS
 
 - `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
 - `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one. A token sweep also opens the merchant's token account if there is none, and whoever sends it pays the rent for that, even when nothing is there to forward. So send it only when `simulateSweep` answers with something in `outcome.swept`. If you build the instructions yourself, `getCreateAssociatedTokenIdempotentInstruction` opens the account.
-- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest. All assets go into one transaction, so if the issuer of one coin has blocked the payment address or the merchant, none of them moves. Sweep the others without it.
+- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest. All assets go into one transaction, so one coin that can't move, for example because its issuer has blocked the merchant, stops the others too. Sweep them without it.
 - `createSuiGrpcReader` from `/sui/grpc` takes a `historyUrl`, a Sui GraphQL URL. Full nodes drop old transactions, and `checkAnchor` needs the one that published the contract. The answer is checked against the full node's digest, so that URL doesn't have to be trusted.
 
 ## Docs

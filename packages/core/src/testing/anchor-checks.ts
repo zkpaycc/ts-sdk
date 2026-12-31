@@ -38,13 +38,9 @@ export function anchorChecks<F extends FamilyName, R, E extends Record<string, u
       const expected = await adapter.deriveDeposit(validId, verified);
       assert(address === expected.address, `it is ${address} instead of ${expected.address}`);
     }),
-    ...(unknownDeployment === undefined
-      ? []
-      : [
-          check('refuses a listed contract that it does not know', async () => {
-            const error = await errorOf(() => adapter.deploymentConstants(unknownDeployment));
-            assert(error instanceof UnsupportedAnchorError, `it throws ${String(error)}`);
-          }),
-        ]),
+    check('refuses a listed contract that it does not know', async () => {
+      const error = await errorOf(() => adapter.deploymentConstants(unknownDeployment));
+      assert(error instanceof UnsupportedAnchorError, `it throws ${String(error)}`);
+    }),
   ];
 }

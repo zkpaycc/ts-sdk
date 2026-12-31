@@ -81,13 +81,14 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
     });
 
     it('is verified for a copy of the contract that somebody else published', async () => {
-      const copy = await network.run(buildImmutablePublishTx(sweeper.toSuiAddress()), sweeper);
-      const [registry = ''] = copy.listChanged(/::deposit::Registry$/);
+      const publish = buildImmutablePublishTx(sweeper.toSuiAddress());
+      const { findChanged } = await network.run(publish, sweeper);
+      const registry = findChanged(/::deposit::Registry$/);
       await expect(
         suiAdapter.checkAnchor(makeSuiId(idOptions({ registry })), { reader }),
       ).resolves.toMatchObject({
         status: 'verified',
-        anchor: { constants: { packageId: copy.packageId, registryId: registry } },
+        anchor: { constants: { packageId: findChanged(/^package$/), registryId: registry } },
       });
     });
 

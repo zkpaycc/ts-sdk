@@ -13,8 +13,8 @@ interface Issued {
 async function issueCoins(network: SuiNetwork): Promise<Issued> {
   const transaction = new Transaction();
   transaction.transferObjects([transaction.publish(compiled)], network.bank.toSuiAddress());
-  const { packageId, listChanged } = await network.run(transaction);
-  return { packageId, find: (type) => listChanged(type)[0] ?? '' };
+  const { findChanged } = await network.run(transaction);
+  return { packageId: findChanged(/^package$/), find: findChanged };
 }
 
 class IssuedCoin {

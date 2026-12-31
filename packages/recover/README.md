@@ -29,7 +29,7 @@ npx zkpay-recover sweep <id> --rpc <url> --key prompt
 | Command | What it does |
 | --- | --- |
 | `show <id>` | Shows everything the id holds. Works offline, also for a network or contract that this version does not know. |
-| `address <id> [--rpc <url>]` | Proves that the contract is the zkpay one and shows the payment address. Only EVM payments work without `--rpc`. |
+| `address <id> [--rpc <url>]` | Proves that the contract runs the code of zkpay and shows the payment address. Only EVM payments work without `--rpc`. |
 | `balances <id> --rpc <url> [--asset <asset>]...` | Shows what the payment address holds. |
 | `sweep <id> --rpc <url> --key <source> [--asset <asset>]... [--yes]` | Forwards the money to the merchant. Tries every transaction in a dry run, shows the amounts and asks before it sends. |
 | `sweep <id> --rpc <url> --print-unsigned [--sender <address>]` | Prints the transactions for another wallet to sign, and sends nothing. |

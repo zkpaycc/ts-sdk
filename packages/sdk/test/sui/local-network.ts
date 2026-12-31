@@ -90,7 +90,8 @@ export class SuiNetwork {
     if (shared === undefined) return SuiNetwork.start();
     const { url, bankSecretKeys } = JSON.parse(shared) as SharedSuiNetwork;
     const worker = Number(process.env['VITEST_POOL_ID'] ?? '1') - 1;
-    const secretKey = bankSecretKeys[worker % bankSecretKeys.length] ?? '';
+    const secretKey = bankSecretKeys[worker % bankSecretKeys.length];
+    if (secretKey === undefined) throw new Error(`There is no bank for worker ${String(worker)}`);
     const network = new SuiNetwork(url, Ed25519Keypair.fromSecretKey(secretKey));
     await network.deployContract();
     return network;
@@ -131,18 +132,19 @@ export class SuiNetwork {
     const result = await this.client.signAndExecuteTransaction({
       signer,
       transaction,
-      include: { effects: true, events: true, objectTypes: true },
+      include: { events: true, objectTypes: true },
     });
-    const { digest, status, effects, events, objectTypes } =
-      result.Transaction ?? result.FailedTransaction;
+    const { digest, status, events, objectTypes } = result.Transaction ?? result.FailedTransaction;
     if (!status.success) throw new Error(`The transaction failed: ${status.error.message}`);
     await this.waitFor(digest);
     const listChanged = (type: RegExp): string[] =>
       Object.keys(objectTypes).filter((id) => type.test(objectTypes[id] ?? ''));
-    const published = effects.changedObjects.find(
-      ({ outputState }) => outputState === 'PackageWrite',
-    );
-    return { events, packageId: published?.objectId ?? '', listChanged };
+    const findChanged = (type: RegExp): string => {
+      const [id] = listChanged(type);
+      if (id === undefined) throw new Error(`The transaction changed no object like ${type.source}`);
+      return id;
+    };
+    return { events, listChanged, findChanged };
   }
 
   async waitFor(digest: string): Promise<void> {
@@ -246,9 +248,10 @@ export class SuiNetwork {
   private async deployContract(): Promise<void> {
     const { chainIdentifier } = await this.client.getChainIdentifier();
     this.networkRef = chainIdentifierToNetworkRef(chainIdentifier);
-    const published = await this.run(buildImmutablePublishTx(this.bank.toSuiAddress()));
-    this.packageId = published.packageId;
-    this.registryId = published.listChanged(/::deposit::Registry$/)[0] ?? '';
-    this.feeCollectorCapId = published.listChanged(/::deposit::FeeCollectorCap$/)[0] ?? '';
+    const publish = buildImmutablePublishTx(this.bank.toSuiAddress());
+    const { findChanged } = await this.run(publish);
+    this.packageId = findChanged(/^package$/);
+    this.registryId = findChanged(/::deposit::Registry$/);
+    this.feeCollectorCapId = findChanged(/::deposit::FeeCollectorCap$/);
   }
 }

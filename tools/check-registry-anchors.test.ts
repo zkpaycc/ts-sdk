@@ -72,7 +72,14 @@ describe('checkActiveDeployments', () => {
   });
 
   describe('on Sui', () => {
-    const sui = { caip2: NETWORKS.SUI_TESTNET, scheme: 'sui/1', anchor: REGISTRY_ID };
+    const onSuiTestnet: SchemeDeployment = {
+      caip2: NETWORKS.SUI_TESTNET,
+      scheme: 'sui/1',
+      status: 'active',
+      anchor: REGISTRY_ID,
+      deployTx: '9C5FuHmE5y8FKRy9tew4u3e8oqZU5AspqXjioMqSMi54',
+      deployBlock: 424_167_036,
+    };
 
     beforeEach(async () => {
       const node = await FakeSuiNode.start();
@@ -85,14 +92,14 @@ describe('checkActiveDeployments', () => {
     });
 
     it('accepts the package that the Registry belongs to', async () => {
-      expect(await check({ ...onBaseSepolia, ...sui, packageId: PACKAGE_ID })).toEqual([undefined]);
+      expect(await check({ ...onSuiTestnet, packageId: PACKAGE_ID })).toEqual([undefined]);
     });
 
     it.each([
       ['another package', { packageId: REGISTRY_ID }],
       ['no package', {}],
     ])('refuses a list that names %s', async (_, named) => {
-      const problems = await check({ ...onBaseSepolia, ...sui, ...named });
+      const problems = await check({ ...onSuiTestnet, ...named });
       expect(problems).toEqual([`the package on the chain is ${PACKAGE_ID}`]);
     });
   });

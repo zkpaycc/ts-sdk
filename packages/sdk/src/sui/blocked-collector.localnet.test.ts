@@ -99,8 +99,11 @@ describe.skipIf(!HAS_SUI)(
 
         const next = await network.createWallet();
         await giveCap(collector, next);
-        await network.collectFees(next, coin.type);
-        await giveCap(next, collector);
+        try {
+          await network.collectFees(next, coin.type);
+        } finally {
+          await giveCap(next, collector);
+        }
 
         const collected = await network.readBalance(next.toSuiAddress(), coin.type);
         expect(collected).toBeGreaterThanOrEqual(50n);
