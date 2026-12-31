@@ -11,20 +11,11 @@ interface Part {
   readonly addressBalance: bigint;
 }
 
-function sumOf(coins: readonly SuiCoinObject[]): bigint {
-  return coins.reduce((sum, { balance }) => sum + balance, 0n);
-}
-
-/** The contract leaves a batch alone that is worth at most one unit. */
 function toBatches(coins: readonly SuiCoinObject[]): readonly (readonly SuiCoinObject[])[] {
-  const batches: (readonly SuiCoinObject[])[] = [];
-  let rest = coins;
-  while (rest.length > 0) {
-    const batch = new Set(pickSuiSweepCoins(rest));
-    if (sumOf([...batch]) > 1n) batches.push([...batch]);
-    rest = rest.filter((coin) => !batch.has(coin));
-  }
-  return batches;
+  const batch = pickSuiSweepCoins(coins);
+  if (batch.length === 0) return [];
+  const picked = new Set(batch);
+  return [batch, ...toBatches(coins.filter((coin) => !picked.has(coin)))];
 }
 
 function amountIn(form: string, { balances }: Holding): bigint {
@@ -40,8 +31,9 @@ export function createSweeper(
     const coinType = decodeSuiAssetCoinType(holding.asset.raw);
     const coins = hasCoins ? await reader.listCoins(deposit.address, coinType) : [];
     const [first = [], ...others] = toBatches(coins);
+    const addressBalance = amountIn('address-balance', holding);
     return [
-      { coins: first, addressBalance: amountIn('address-balance', holding) },
+      ...(first.length > 0 || addressBalance > 1n ? [{ coins: first, addressBalance }] : []),
       ...others.map((batch) => ({ coins: batch, addressBalance: 0n })),
     ];
   }
@@ -60,32 +52,10 @@ export function createSweeper(
     );
   }
 
-  async function retryAfterConflict(
-    sweep: UnsignedSweep,
-    sender: string,
-  ): Promise<UnsignedSweep | null> {
-    const asset = sweep.summary.assets[0]?.asset;
-    if (asset === undefined) return null;
-    const coinType = decodeSuiAssetCoinType(asset.raw);
-    const [freshCoins, { addressBalance }] = await Promise.all([
-      reader.listCoins(deposit.address, coinType),
-      reader.getBalance(deposit.address, coinType),
-    ]);
-    const [largest] = pickSuiSweepCoins(freshCoins);
-    const coins = largest !== undefined && largest.balance > 1n ? [largest] : [];
-    if (coins.length === 0 && addressBalance <= 1n) return null;
-    return buildSweep(id, anchor, [asset], {
-      sender,
-      coinsByAsset: { [asset.caip19]: coins },
-      addressBalancesByAsset: { [asset.caip19]: addressBalance },
-    });
-  }
-
   return {
     plan: async (holdings, sender) =>
       (await Promise.all(holdings.map((holding) => planAsset(holding, sender)))).flat(),
     simulate: (sweep) => simulateSweep(sweep, reader),
-    retryAfterConflict,
     /** Only one, because each names the exact version of the coin that pays for the gas. */
     exportUnsigned: (sweeps) =>
       Promise.all(sweeps.slice(0, 1).map((sweep) => exportSweep(sweep, reader))),

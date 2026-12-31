@@ -1,12 +1,10 @@
 import type { UnsignedSweep } from '@zkpay/core';
 import { deliver, describeFailure } from '../broadcast.js';
-import { messageOf } from '../errors.js';
+import { SweepConflictError, messageOf } from '../errors.js';
 import type { Signer } from '../families/family.js';
 import type { Io } from '../io.js';
-import type { Step } from './plan.js';
+import { MOST_CONFLICTS, assetsOf, touches, type Plan, type Planner, type Step } from './plan.js';
 import { combineResults, toResult, type OpenAsset, type SweepResult } from './result.js';
-
-const MAX_CONFLICT_RETRIES = 3;
 
 export interface SentSweep {
   readonly result: SweepResult;
@@ -14,9 +12,50 @@ export interface SentSweep {
   readonly problem?: string;
 }
 
+type Attempt =
+  | { readonly kind: 'landed'; readonly result: SweepResult }
+  | {
+      readonly kind: 'conflict' | 'stopped';
+      readonly reason: OpenAsset['reason'];
+      readonly problem: string;
+    };
+
+interface Waiting extends Step {
+  readonly conflictsLeft: number;
+}
+
 function leaveOpen(steps: readonly Step[], reason: OpenAsset['reason']): SweepResult {
   const assets = steps.flatMap(({ expected }) => expected.swept.map(({ asset }) => asset));
   return { swept: [], open: [...new Set(assets)].map((asset) => ({ asset, reason })) };
+}
+
+function couldNotPrepare(err: unknown): string {
+  return `The next transaction could not be prepared: ${messageOf(err)}`;
+}
+
+async function sendOne(
+  sweep: UnsignedSweep,
+  signer: Signer,
+  clock: Io['clock'],
+  onSending: (id: string) => void,
+): Promise<Attempt> {
+  try {
+    const transaction = await signer.sign(sweep);
+    onSending(transaction.id);
+    const delivery = await deliver(transaction, clock);
+    if (delivery.kind === 'landed') return { kind: 'landed', result: toResult(delivery.result) };
+    return {
+      kind: delivery.conflict === true ? 'conflict' : 'stopped',
+      reason: `transaction-${delivery.kind}`,
+      problem: describeFailure(transaction.id, delivery),
+    };
+  } catch (err: unknown) {
+    return {
+      kind: err instanceof SweepConflictError ? 'conflict' : 'stopped',
+      reason: 'not-sent',
+      problem: couldNotPrepare(err),
+    };
+  }
 }
 
 /** Must not throw once something was sent, because an error means that nothing was. */
@@ -24,67 +63,50 @@ export async function sendSweeps(
   steps: readonly Step[],
   signer: Signer,
   { stderr, clock }: Pick<Io, 'stderr' | 'clock'>,
-  retryAfterConflict?: (sweep: UnsignedSweep, sender: string) => Promise<UnsignedSweep | null>,
+  planAgain: Planner['planAgain'],
 ): Promise<SentSweep> {
   const results: SweepResult[] = [];
   const txHashes: string[] = [];
-  const stop = (index: number, reason: OpenAsset['reason'], problem: string): SentSweep => ({
+  let waiting: readonly Waiting[] = steps.map((step) => ({ ...step, conflictsLeft: MOST_CONFLICTS }));
+
+  const stop = (reason: OpenAsset['reason'], problem: string): SentSweep => ({
     result: combineResults([
       ...results,
-      leaveOpen(steps.slice(index, index + 1), reason),
-      leaveOpen(steps.slice(index + 1), 'not-sent'),
+      leaveOpen(waiting.slice(0, 1), reason),
+      leaveOpen(waiting.slice(1), 'not-sent'),
     ]),
     txHashes,
     problem,
   });
 
-  for (const [index, { sweep }] of steps.entries()) {
-    let current = sweep;
-    for (let retries = 0; ; retries += 1) {
-      try {
-        const transaction = await signer.sign(current);
-        stderr(`Sending ${transaction.id}`);
-        txHashes.push(transaction.id);
-        const delivery = await deliver(transaction, clock);
-        if (delivery.kind === 'landed') {
-          results.push(toResult(delivery.result));
-          break;
-        }
-        if (
-          delivery.kind === 'failed' &&
-          delivery.conflict &&
-          retryAfterConflict !== undefined &&
-          retries < MAX_CONFLICT_RETRIES
-        ) {
-          const next = await retryAfterConflict(current, signer.address);
-          if (next === null) break;
-          current = next;
-          continue;
-        }
-        return stop(
-          index,
-          `transaction-${delivery.kind}`,
-          describeFailure(transaction.id, delivery),
-        );
-      } catch (err: unknown) {
-        if (
-          err instanceof Error &&
-          err.name === 'ReceiveConflictError' &&
-          retryAfterConflict !== undefined &&
-          retries < MAX_CONFLICT_RETRIES
-        ) {
-          const next = await retryAfterConflict(current, signer.address);
-          if (next === null) break;
-          current = next;
-          continue;
-        }
-        return stop(
-          index,
-          'not-sent',
-          `The next transaction could not be prepared: ${messageOf(err)}`,
-        );
-      }
+  for (let [next] = waiting; next !== undefined; [next] = waiting) {
+    const { sweep, conflictsLeft } = next;
+    const attempt = await sendOne(sweep, signer, clock, (id) => {
+      stderr(`Sending ${id}`);
+      txHashes.push(id);
+    });
+    if (attempt.kind === 'landed') {
+      results.push(attempt.result);
+      waiting = waiting.slice(1);
+      continue;
     }
+    if (attempt.kind === 'stopped' || conflictsLeft === 0) {
+      return stop(attempt.reason, attempt.problem);
+    }
+
+    stderr('Somebody else forwarded a part of this payment. Checking what is left.');
+    const assets = assetsOf(sweep);
+    let rest: Plan;
+    try {
+      rest = await planAgain(assets);
+    } catch (err: unknown) {
+      return stop('not-sent', couldNotPrepare(err));
+    }
+    results.push({ swept: [], open: rest.leftOut });
+    waiting = [
+      ...rest.steps.map((step) => ({ ...step, conflictsLeft: conflictsLeft - 1 })),
+      ...waiting.filter((step) => !touches(step.sweep, assets)),
+    ];
   }
   return { result: combineResults(results), txHashes };
 }

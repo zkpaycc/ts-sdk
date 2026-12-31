@@ -10,11 +10,7 @@ import {
   type SuiUnsignedSweepPayload,
 } from '@zkpay/sdk/sui/sweep';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
-import { messageOf } from '../../errors.js';
-
-export class ReceiveConflictError extends Error {
-  override readonly name = 'ReceiveConflictError';
-}
+import { SweepConflictError, messageOf } from '../../errors.js';
 
 type Call = SuiGrpcReader['call'];
 
@@ -69,7 +65,7 @@ export async function signSweep(
       (err instanceof SimulationError && isSuiReceiveAbort(err.executionError)) ||
       isSuiReceiveRefConflict(err, transaction)
     ) {
-      throw new ReceiveConflictError(messageOf(err), { cause: err });
+      throw new SweepConflictError(messageOf(err), { cause: err });
     }
     throw err;
   }

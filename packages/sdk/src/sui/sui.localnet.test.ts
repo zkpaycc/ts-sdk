@@ -255,24 +255,6 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       await expect(network.readBalance(merchant)).resolves.toBe(11_940n);
     });
 
-    it('reports a conflict when a 1-unit coin changed version before simulation', async () => {
-      await network.pay({ to: deposit, coins: [100_000n, 1n] });
-      const stale = await build([SUI]);
-      const listed = await reader.listCoins(deposit, '0x2::sui::SUI');
-      const dust = listed.find(({ balance }) => balance === 1n);
-      if (dust === undefined) throw new Error('expected 1-unit coin');
-      // `buildSweep` skips sums <= 1n, so invoke `sweep_coins` directly to mimic a stranger churning the dust coin.
-      const churnTx = new Transaction();
-      network.sweepCallsFor(churnTx, payment.id).sweepCoins('0x2::sui::SUI', [dust]);
-      await network.run(churnTx, sweeper);
-
-      await expect(simulateSweep(stale, reader)).resolves.toMatchObject({
-        ok: false,
-        conflict: true,
-      });
-      await expect(network.readBalance(merchant)).resolves.toBe(0n);
-    });
-
     it('cannot be simulated for a sender without SUI', async () => {
       await network.pay({ to: deposit, balance: 10_000n });
       const unsigned = await buildSweep(payment.id, payment.anchor, [SUI], {

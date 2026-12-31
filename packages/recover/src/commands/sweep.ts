@@ -5,8 +5,8 @@ import type { Io } from '../io.js';
 import { readSecret } from '../keys.js';
 import type { Report } from '../output.js';
 import { decodePayment, openPayment } from '../payment.js';
-import { findMoney } from '../sweep/money.js';
-import { planSweep } from '../sweep/plan.js';
+import { findMoney, readMoney } from '../sweep/money.js';
+import { createPlanner } from '../sweep/plan.js';
 import { createSweepReporter, describeUnsignedSweeps } from '../sweep/report.js';
 import { combineResults, type SweepResult } from '../sweep/result.js';
 import { sendSweeps, type SentSweep } from '../sweep/send.js';
@@ -35,7 +35,8 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
   const { holdings, unread } = await findMoney(payment, args);
   const signer = 'key' in wallet ? await sweeper.parseKey(await readSecret(wallet.key, io)) : wallet;
   const sender = 'address' in signer ? signer.address : signer.sender;
-  const { steps, leftOut } = await planSweep(sweeper, holdings, sender);
+  const planner = createPlanner(sweeper, sender, (assets) => readMoney(payment, assets));
+  const { steps, leftOut } = await planner.plan(holdings);
 
   const report = createSweepReporter(payment, args);
   const notTried: SweepResult = { swept: [], open: [...leftOut, ...unread] };
@@ -52,7 +53,7 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
     const { data } = report(expected, { data: { aborted: true } });
     return { data, lines: ['Stopped. Nothing was sent.'] };
   }
-  const sent = await sendSweeps(steps, signer, io, sweeper.retryAfterConflict);
+  const sent = await sendSweeps(steps, signer, io, planner.planAgain);
   const result = combineResults([sent.result, notTried]);
   return report(result, {
     data: { txHashes: sent.txHashes },
