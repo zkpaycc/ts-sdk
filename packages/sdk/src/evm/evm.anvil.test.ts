@@ -81,21 +81,10 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
     return readSweepOutcome(unsigned, logs as Parameters<typeof readSweepOutcome>[1]);
   }
 
-  it('moves the coin and a token to the merchant', async () => {
+  it('moves the coin and a token to the merchant and matches the summary and dry run', async () => {
     const payment = await newPayment();
     await fund(payment, ONE_COIN, 100_000_001n);
     const before = await chain.coinBalance(MERCHANT);
-
-    await send(await build(payment, [COIN, TOKEN]));
-
-    expect((await chain.coinBalance(MERCHANT)) - before).toBe(995_000_000_000_000_000n);
-    expect(await chain.tokenBalance(token, MERCHANT)).toBe(99_500_000n);
-    expect(await chain.tokenBalance(token, schemeConstants().treasury)).toBe(500_001n);
-  });
-
-  it('reports what the summary promised and the dry run showed', async () => {
-    const payment = await newPayment();
-    await fund(payment, ONE_COIN, 100_000_001n);
     const unsigned = await build(payment, [COIN, TOKEN]);
 
     const simulation = await simulateSweep(unsigned, reader);
@@ -103,6 +92,9 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
 
     expect(outcome).toEqual({ swept: unsigned.summary.assets, unconfirmed: [] });
     expect(simulation).toEqual({ ok: true, outcome });
+    expect((await chain.coinBalance(MERCHANT)) - before).toBe(995_000_000_000_000_000n);
+    expect(await chain.tokenBalance(token, MERCHANT)).toBe(99_500_000n);
+    expect(await chain.tokenBalance(token, schemeConstants().treasury)).toBe(500_001n);
   });
 
   it('shows before and after sending that a destination refuses the coin', async () => {
@@ -212,12 +204,10 @@ describe.skipIf(!HAS_ANVIL)('a dry run on a chain that is not ready', () => {
     return simulateSweep(unsigned, createEip155Reader(chain.url));
   }
 
-  it('has the deployer that the factory needs', async () => {
+  it('has the deployer that the factory needs and reports when the factory is missing', async () => {
     const code = await createEip155Reader(chain.url).getCode(schemeConstants().nickProxy);
     expect(toPrefixedHex(keccak_256(code))).toBe(NICK_PROXY_CODE_HASH);
-  });
 
-  it('says that the factory is missing', async () => {
     const error = `There is no zkpay factory at ${schemeConstants().factory} on this chain`;
     await expect(simulate()).resolves.toEqual({ ok: false, error });
 

@@ -57,6 +57,14 @@ async function readFirstKey(directory: string): Promise<Ed25519Keypair> {
   return Ed25519Keypair.fromSecretKey(Buffer.from(first, 'base64').subarray(1));
 }
 
+export interface SuiConnectionInfo {
+  readonly url: string;
+  readonly bankSecretKey: string;
+  readonly networkRefHex: string;
+  readonly packageId: string;
+  readonly registryId: string;
+}
+
 export class SuiNetwork {
   readonly url: string;
   readonly client: SuiGrpcClient;
@@ -70,6 +78,19 @@ export class SuiNetwork {
     this.url = url;
     this.bank = bank;
     this.client = new SuiGrpcClient({ baseUrl: url, network: 'localnet' });
+  }
+
+  static async connectOrStart(options?: { readonly epochMs?: number }): Promise<SuiNetwork> {
+    const shared = process.env['ZKPAY_SUI_LOCALNET'];
+    if (options?.epochMs === undefined && shared !== undefined) {
+      const info = JSON.parse(shared) as SuiConnectionInfo;
+      const network = new SuiNetwork(info.url, Ed25519Keypair.fromSecretKey(info.bankSecretKey));
+      network.networkRef = Uint8Array.from(Buffer.from(info.networkRefHex, 'hex'));
+      network.packageId = info.packageId;
+      network.registryId = info.registryId;
+      return network;
+    }
+    return SuiNetwork.start(options);
   }
 
   static async start({ epochMs = DAY_MS } = {}): Promise<SuiNetwork> {
@@ -91,6 +112,16 @@ export class SuiNetwork {
     await network.deployContract();
     network.resources = resources.move();
     return network;
+  }
+
+  connectionInfo(): SuiConnectionInfo {
+    return {
+      url: this.url,
+      bankSecretKey: this.bank.getSecretKey(),
+      networkRefHex: Buffer.from(this.networkRef).toString('hex'),
+      packageId: this.packageId,
+      registryId: this.registryId,
+    };
   }
 
   async stop(): Promise<void> {

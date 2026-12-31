@@ -9,7 +9,7 @@ import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
 import { schemeConstants } from './index.js';
 import { createSweepCalls, type SweepCalls } from './sweep-calls.js';
 
-const EPOCH_MS = 10_000;
+const EPOCH_MS = 2_000;
 const { treasury } = schemeConstants();
 
 describe.skipIf(!HAS_SUI)('while the issuer of a coin denies the treasury', () => {

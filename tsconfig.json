@@ -5,5 +5,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["tools/**/*.ts", "vitest.config.ts"]
+  "include": ["tools/**/*.ts", "vitest.config.ts", "vitest.localnet.config.ts"]
 }
