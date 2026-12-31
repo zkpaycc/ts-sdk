@@ -1,4 +1,5 @@
 import { encode } from 'uqr';
+import { escapeHtml } from './html.js';
 
 function rowToPath(row: readonly boolean[], y: number): string {
   let path = '';
@@ -23,10 +24,5 @@ export function renderQrSvg(
     border: options.border ?? 2,
   });
   const path = data.map(rowToPath).join('');
-  const label = options.label
-    .replaceAll('&', '&amp;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(size)} ${String(size)}" role="img" aria-label="${label}" shape-rendering="crispEdges"><rect width="${String(size)}" height="${String(size)}" fill="#ffffff"/><path d="${path}" fill="#0a0a0a"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(size)} ${String(size)}" role="img" aria-label="${escapeHtml(options.label)}" shape-rendering="crispEdges"><rect width="${String(size)}" height="${String(size)}" fill="#ffffff"/><path d="${path}" fill="#0a0a0a"/></svg>`;
 }

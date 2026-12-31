@@ -121,7 +121,10 @@ export function anchorFromRegistry(
   }
   const adapter = adapterOn(chains, network);
   if (!adapter.schemes.includes(scheme)) throw new UnsupportedSchemeError(family, scheme);
-  const deployment = findOpenDeployment(chains, network, scheme);
-  if (deployment === undefined) throw notOpenError(chains, network);
-  return toAnchor(adapter, network, scheme, deployment);
+  const anchor = anchorOfPayment(chains, network, adapter, scheme);
+  if (anchor !== undefined) return anchor;
+  throw new UnsupportedAnchorError(
+    `zkpay has no ${family}/${String(scheme)} contract on ${network.name}`,
+    'not-deployed',
+  );
 }

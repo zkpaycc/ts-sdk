@@ -15,6 +15,8 @@ export interface CheckoutEventMessage {
   readonly sequence?: number;
 }
 
+type Listener = ((event: CheckoutEventMessage) => void) | undefined;
+
 export interface OpenZkpayCheckoutOptions {
   readonly checkoutUrl?: string | undefined;
   readonly paymentId?: string | undefined;
@@ -22,176 +24,155 @@ export interface OpenZkpayCheckoutOptions {
   readonly mode?: CheckoutMode | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
-  readonly onReady?: ((event: CheckoutEventMessage) => void) | undefined;
-  readonly onSeen?: ((event: CheckoutEventMessage) => void) | undefined;
-  readonly onPaid?: ((event: CheckoutEventMessage) => void) | undefined;
-  readonly onDone?: ((event: CheckoutEventMessage) => void) | undefined;
-  readonly onCancel?: ((event: CheckoutEventMessage) => void) | undefined;
+  readonly onReady?: Listener;
+  readonly onSeen?: Listener;
+  readonly onPaid?: Listener;
+  readonly onDone?: Listener;
+  readonly onCancel?: Listener;
   readonly onClose?: (() => void) | undefined;
 }
 
 export interface CheckoutHandle {
-  readonly mode: 'popup' | 'redirect';
+  readonly mode: CheckoutMode;
   readonly paymentId: string;
   readonly checkoutUrl: string;
   readonly close: () => void;
   readonly closed: Promise<void>;
 }
 
-const DEFAULT_PAY_ORIGIN = DEFAULT_ENDPOINTS.pay;
+interface CheckoutTarget {
+  readonly paymentId: string;
+  readonly url: URL;
+}
+
 const DEFAULT_WIDTH = 480;
 const DEFAULT_HEIGHT = 760;
 const MOBILE_BREAKPOINT = 640;
 const CLOSE_POLL_MS = 300;
-const PAYMENT_PATH_RE = /\/p\/(zkpay1[0-9a-z]+)/i;
+const PAYMENT_PATH = /\/p\/(zkpay1[0-9a-z]+)/i;
 
-function resolveCheckoutTarget(options: OpenZkpayCheckoutOptions): {
-  readonly paymentId: string;
-  readonly url: URL;
-} {
-  const baseOrigin = options.payOrigin ?? DEFAULT_PAY_ORIGIN;
-  if (options.checkoutUrl !== undefined) {
-    const url = new URL(options.checkoutUrl, baseOrigin);
-    const matched = PAYMENT_PATH_RE.exec(url.pathname) ?? PAYMENT_PATH_RE.exec(url.hash);
-    const paymentId = options.paymentId ?? matched?.[1]?.toLowerCase() ?? '';
-    return { paymentId, url };
-  }
-  if (options.paymentId !== undefined && options.paymentId.trim() !== '') {
-    const paymentId = options.paymentId.trim().toLowerCase();
-    const url = new URL(`/p/${paymentId}`, baseOrigin);
-    return { paymentId, url };
-  }
-  throw new Error('openZkpayCheckout requires checkoutUrl or paymentId');
+function toCheckoutPage(link: string, payOrigin: string): URL {
+  const url = new URL(link, payOrigin);
+  if (url.protocol === 'https:' || url.protocol === 'http:') return url;
+  throw new Error('openZkpayCheckout opens only https:// and http:// links');
 }
 
-function withPopupFragment(url: URL, openerOrigin: string): string {
-  const next = new URL(url.href);
-  const existing = next.hash.startsWith('#') ? next.hash.slice(1) : '';
-  if (existing.startsWith('/')) {
-    const [route = '', query = ''] = existing.split('?');
-    const params = new URLSearchParams(query);
-    params.set('mode', 'popup');
-    params.set('opener', openerOrigin);
-    next.hash = `#${route}?${params.toString()}`;
-  } else {
-    const params = new URLSearchParams(existing);
-    params.set('mode', 'popup');
-    params.set('opener', openerOrigin);
-    next.hash = `#${params.toString()}`;
+function resolveTarget({
+  checkoutUrl,
+  paymentId = '',
+  payOrigin = DEFAULT_ENDPOINTS.pay,
+}: OpenZkpayCheckoutOptions): CheckoutTarget {
+  const url = toCheckoutPage(checkoutUrl ?? `/p/${paymentId.trim().toLowerCase()}`, payOrigin);
+  const [, shownId] = PAYMENT_PATH.exec(url.pathname) ?? PAYMENT_PATH.exec(url.hash) ?? [];
+  if (shownId === undefined) {
+    throw new Error('openZkpayCheckout needs the checkoutUrl or the paymentId of a payment');
   }
-  return next.href;
+  return { paymentId: shownId.toLowerCase(), url };
 }
 
-const KNOWN_MESSAGE_TYPES = new Set<string>([
-  'zkpay:checkout:ready',
-  'zkpay:checkout:seen',
-  'zkpay:checkout:paid',
-  'zkpay:checkout:done',
-  'zkpay:checkout:cancelled',
-]);
+/** The settings go behind the `#`, so that no server sees them. A route there keeps its place. */
+function toPopupUrl({ href, hash }: URL, opener: string): string {
+  const fragment = hash.slice(1);
+  const [route = '', query = ''] = fragment.startsWith('/') ? fragment.split('?') : ['', fragment];
+  const settings = new URLSearchParams(query);
+  settings.set('mode', 'popup');
+  settings.set('opener', opener);
+  const url = new URL(href);
+  url.hash = route === '' ? settings.toString() : `${route}?${settings.toString()}`;
+  return url.href;
+}
 
-function isCheckoutMessage(data: unknown): data is CheckoutEventMessage {
+function openWindow(url: string, width: number, height: number): Window | null {
+  const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+  const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+  const size = `width=${String(width)},height=${String(height)}`;
+  const features = `popup=yes,${size},left=${String(left)},top=${String(top)}`;
+  return window.open(url, 'zkpay_checkout', features);
+}
+
+function redirectTo({ paymentId, url: { href } }: CheckoutTarget): CheckoutHandle {
+  window.location.assign(href);
+  return {
+    mode: 'redirect',
+    paymentId,
+    checkoutUrl: href,
+    close: () => undefined,
+    closed: Promise.resolve(),
+  };
+}
+
+function isMessageAbout(paymentId: string, data: unknown): data is CheckoutEventMessage {
   if (typeof data !== 'object' || data === null) return false;
-  const candidate = data as { readonly type?: unknown; readonly paymentId?: unknown };
-  return (
-    typeof candidate.type === 'string' &&
-    typeof candidate.paymentId === 'string' &&
-    KNOWN_MESSAGE_TYPES.has(candidate.type)
+  const { type, paymentId: id } = data as Partial<Record<keyof CheckoutEventMessage, unknown>>;
+  return typeof type === 'string' && typeof id === 'string' && id.toLowerCase() === paymentId;
+}
+
+function followPopup(
+  popup: Window,
+  { paymentId, url: { origin } }: CheckoutTarget,
+  { onReady, onSeen, onPaid, onDone, onCancel, onClose }: OpenZkpayCheckoutOptions,
+): Pick<CheckoutHandle, 'close' | 'closed'> {
+  const { promise: closed, resolve } = Promise.withResolvers<undefined>();
+  const following = new AbortController();
+
+  function finish(): void {
+    if (following.signal.aborted) return;
+    following.abort();
+    clearInterval(timer);
+    onClose?.();
+    resolve(undefined);
+  }
+
+  function close(): void {
+    popup.close();
+    finish();
+  }
+
+  const timer = setInterval(() => {
+    if (popup.closed) finish();
+  }, CLOSE_POLL_MS);
+
+  window.addEventListener(
+    'message',
+    ({ data, origin: sender, source }: MessageEvent<unknown>) => {
+      if (sender !== origin || source !== popup || !isMessageAbout(paymentId, data)) return;
+      switch (data.type) {
+        case 'zkpay:checkout:ready':
+          onReady?.(data);
+          break;
+        case 'zkpay:checkout:seen':
+          onSeen?.(data);
+          break;
+        case 'zkpay:checkout:paid':
+          onPaid?.(data);
+          break;
+        case 'zkpay:checkout:done':
+          onDone?.(data);
+          close();
+          break;
+        case 'zkpay:checkout:cancelled':
+          onCancel?.(data);
+          close();
+          break;
+      }
+    },
+    { signal: following.signal },
   );
+  return { close, closed };
 }
 
 export function openZkpayCheckout(options: OpenZkpayCheckoutOptions): CheckoutHandle {
-  const { paymentId, url } = resolveCheckoutTarget(options);
-  const requestedMode = options.mode ?? 'redirect';
-  const useRedirect = requestedMode === 'redirect' || window.innerWidth < MOBILE_BREAKPOINT;
+  const { mode = 'redirect', width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT } = options;
+  const target = resolveTarget(options);
+  if (mode === 'redirect' || window.innerWidth < MOBILE_BREAKPOINT) return redirectTo(target);
 
-  if (useRedirect) {
-    window.location.assign(url.href);
-    return {
-      mode: 'redirect',
-      paymentId,
-      checkoutUrl: url.href,
-      close: () => undefined,
-      closed: Promise.resolve(),
-    };
-  }
-
-  const width = options.width ?? DEFAULT_WIDTH;
-  const height = options.height ?? DEFAULT_HEIGHT;
-  const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-  const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-  const popupUrl = withPopupFragment(url, window.location.origin);
-  const features = `popup=yes,width=${String(width)},height=${String(height)},left=${String(left)},top=${String(top)}`;
-  const popup = window.open(popupUrl, 'zkpay_checkout', features);
-
-  if (popup === null) {
-    window.location.assign(url.href);
-    return {
-      mode: 'redirect',
-      paymentId,
-      checkoutUrl: url.href,
-      close: () => undefined,
-      closed: Promise.resolve(),
-    };
-  }
-
-  const expectedOrigin = url.origin;
-  let cleanedUp = false;
-  let resolveClosed!: () => void;
-  const closed = new Promise<void>((resolve) => {
-    resolveClosed = resolve;
-  });
-
-  const cleanup = (): void => {
-    if (cleanedUp) return;
-    cleanedUp = true;
-    window.removeEventListener('message', onMessage);
-    window.clearInterval(timer);
-    options.onClose?.();
-    resolveClosed();
-  };
-
-  const onMessage = (event: MessageEvent): void => {
-    if (event.origin !== expectedOrigin) return;
-    if (!isCheckoutMessage(event.data)) return;
-    if (paymentId !== '' && event.data.paymentId.toLowerCase() !== paymentId) return;
-    switch (event.data.type) {
-      case 'zkpay:checkout:ready':
-        options.onReady?.(event.data);
-        break;
-      case 'zkpay:checkout:seen':
-        options.onSeen?.(event.data);
-        break;
-      case 'zkpay:checkout:paid':
-        options.onPaid?.(event.data);
-        break;
-      case 'zkpay:checkout:done':
-        options.onDone?.(event.data);
-        if (!popup.closed) popup.close();
-        cleanup();
-        break;
-      case 'zkpay:checkout:cancelled':
-        options.onCancel?.(event.data);
-        if (!popup.closed) popup.close();
-        cleanup();
-        break;
-    }
-  };
-
-  const timer = window.setInterval(() => {
-    if (popup.closed) cleanup();
-  }, CLOSE_POLL_MS);
-
-  window.addEventListener('message', onMessage);
-
+  const checkoutUrl = toPopupUrl(target.url, window.location.origin);
+  const popup = openWindow(checkoutUrl, width, height);
+  if (popup === null) return redirectTo(target);
   return {
     mode: 'popup',
-    paymentId,
-    checkoutUrl: popupUrl,
-    close: () => {
-      if (!popup.closed) popup.close();
-      cleanup();
-    },
-    closed,
+    paymentId: target.paymentId,
+    checkoutUrl,
+    ...followPopup(popup, target, options),
   };
 }

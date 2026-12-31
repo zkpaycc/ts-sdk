@@ -52,7 +52,7 @@ A popup can't report back if your page sends `Cross-Origin-Opener-Policy: same-o
 
 ## Follow a payment
 
-`watchZkpayPayment` listens over a WebSocket and polls the API when that fails. It returns a function that stops it.
+`watchZkpayPayment` listens over a WebSocket, and polls the API whenever that is not connected. It returns a function that stops it.
 
 ```ts
 import { watchZkpayPayment } from '@zkpay/checkout';
@@ -65,7 +65,7 @@ const stop = watchZkpayPayment({
 });
 ```
 
-`onUpdate` gets every change, and `onTransfer` each transfer. `pollIntervalMs` is 5000 by default.
+`onUpdate` gets every change, and `onTransfer` each transfer. `onError` gets every answer that failed or that disagrees with the payment id, and the watcher goes on. `pollIntervalMs` is 5000 by default.
 
 ## Elements
 
@@ -96,14 +96,14 @@ registerZkpayElements();
 ></zkpay-channel>
 ```
 
-It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet.
+It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet. A channel keeps working after its contract was replaced by a newer one.
 
 | Element | Attributes | Events |
 | --- | --- | --- |
 | `<zkpay-pay-button>` | `checkout-url` or `payment-id`, `label`, `display-amount`, `asset`, `mode`, `theme`, `disabled`, `options` | `zkpay-seen`, `zkpay-paid`, `zkpay-done`, `zkpay-cancel`, `zkpay-close` (popup only), `zkpay-error` |
 | `<zkpay-channel>` | `payment-id`, `expected-destination`, `channels`, `theme` | `zkpay-transfer-seen`, `zkpay-transfer-confirmed`, `zkpay-error` |
 
-`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties. `theme` is `light`, `dark` or `auto`.
+`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties. A list that can't be read fires `zkpay-error`. `theme` is `light`, `dark` or `auto`.
 
 Both elements work under a Content Security Policy with `style-src 'self'`. In Vue, set `isCustomElement: (tag) => tag.startsWith('zkpay-')`.
 

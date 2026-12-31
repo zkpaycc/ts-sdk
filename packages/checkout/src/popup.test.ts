@@ -1,0 +1,165 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  openZkpayCheckout,
+  type CheckoutHandle,
+  type OpenZkpayCheckoutOptions,
+} from './popup.js';
+
+const CHECKOUT_URL = 'https://pay.zkpay.cc/p/zkpay1abc';
+
+describe('openZkpayCheckout', () => {
+  const assign = vi.fn();
+  const popup = { closed: false, close: vi.fn() };
+  const open = vi.fn<(url: string) => unknown>(() => popup);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    popup.closed = false;
+    vi.stubGlobal('open', open);
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('location', { origin: 'https://shop.example', assign });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  describe('as a redirect', () => {
+    it('leaves the page for the checkout by default', () => {
+      const handle = openZkpayCheckout({ checkoutUrl: CHECKOUT_URL });
+
+      expect(handle).toMatchObject({ mode: 'redirect', paymentId: 'zkpay1abc' });
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('makes the link from a payment id', () => {
+      openZkpayCheckout({ paymentId: ' ZKPAY1ABC ', payOrigin: 'https://pay.example' });
+
+      expect(assign).toHaveBeenCalledWith('https://pay.example/p/zkpay1abc');
+    });
+
+    it('is used instead of a popup in a narrow window', () => {
+      vi.stubGlobal('innerWidth', 390);
+
+      expect(openZkpayCheckout({ checkoutUrl: CHECKOUT_URL, mode: 'popup' }).mode).toBe('redirect');
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+
+    it('is used when the browser blocks the popup', () => {
+      open.mockReturnValueOnce(null);
+
+      expect(openZkpayCheckout({ checkoutUrl: CHECKOUT_URL, mode: 'popup' }).mode).toBe('redirect');
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+  });
+
+  it.each<[string, OpenZkpayCheckoutOptions]>([
+    ['nothing', {}],
+    ['a link without a payment', { checkoutUrl: 'https://pay.zkpay.cc/' }],
+    ['a script', { checkoutUrl: 'javascript:alert(1)//p/zkpay1abc' }],
+  ])('opens nothing for %s', (_, options) => {
+    expect(() => openZkpayCheckout(options)).toThrow('openZkpayCheckout');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  describe('as a popup', () => {
+    const listeners = {
+      onReady: vi.fn(),
+      onSeen: vi.fn(),
+      onPaid: vi.fn(),
+      onDone: vi.fn(),
+      onCancel: vi.fn(),
+      onClose: vi.fn(),
+    };
+    let handle: CheckoutHandle | undefined;
+    const openPopup = (checkoutUrl = CHECKOUT_URL): CheckoutHandle => {
+      handle = openZkpayCheckout({ checkoutUrl, mode: 'popup', ...listeners });
+      return handle;
+    };
+    const send = (type: string, changes: Record<string, unknown> = {}): void => {
+      const { paymentId = 'zkpay1abc', origin = 'https://pay.zkpay.cc', source = popup } = changes;
+      const event = new Event('message');
+      Object.assign(event, { data: { type: `zkpay:checkout:${type}`, paymentId }, origin, source });
+      window.dispatchEvent(event);
+    };
+
+    afterEach(() => {
+      handle?.close();
+      handle = undefined;
+    });
+
+    it.each([
+      [CHECKOUT_URL, `${CHECKOUT_URL}#mode=popup&opener=https%3A%2F%2Fshop.example`],
+      [
+        'https://pay.zkpay.cc/#/p/zkpay1abc?lang=de',
+        'https://pay.zkpay.cc/#/p/zkpay1abc?lang=de&mode=popup&opener=https%3A%2F%2Fshop.example',
+      ],
+    ])('tells the checkout which page opened it: %s', (checkoutUrl, expected) => {
+      expect(openPopup(checkoutUrl).checkoutUrl).toBe(expected);
+      expect(open.mock.calls[0]?.[0]).toBe(expected);
+    });
+
+    it.each([
+      ['ready', listeners.onReady],
+      ['seen', listeners.onSeen],
+      ['paid', listeners.onPaid],
+    ])('passes on that the payment is %s and stays open', (type, listener) => {
+      openPopup();
+      send(type);
+
+      expect(listener).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: `zkpay:checkout:${type}`, paymentId: 'zkpay1abc' }),
+      );
+      expect(popup.close).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['done', listeners.onDone],
+      ['cancelled', listeners.onCancel],
+    ])('closes when the customer is %s', async (type, listener) => {
+      const { closed } = openPopup();
+      send(type);
+      await closed;
+
+      expect(listener).toHaveBeenCalledOnce();
+      expect(popup.close).toHaveBeenCalledOnce();
+      expect(listeners.onClose).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['another site', { origin: 'https://evil.example' }],
+      ['another window', { source: { closed: false } }],
+      ['another payment', { paymentId: 'zkpay1other' }],
+    ])('does not listen to %s', (_, changes) => {
+      openPopup();
+      send('paid', changes);
+
+      expect(listeners.onPaid).not.toHaveBeenCalled();
+    });
+
+    it('notices that the customer closed the window, and then stops to listen', async () => {
+      const { closed } = openPopup();
+      popup.closed = true;
+      await vi.advanceTimersByTimeAsync(300);
+      await closed;
+      send('paid');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(listeners.onClose).toHaveBeenCalledOnce();
+      expect(listeners.onPaid).not.toHaveBeenCalled();
+    });
+
+    it('can be closed by the page', async () => {
+      const { close, closed } = openPopup();
+      close();
+      await closed;
+
+      expect(popup.close).toHaveBeenCalledOnce();
+      expect(listeners.onClose).toHaveBeenCalledOnce();
+    });
+  });
+});

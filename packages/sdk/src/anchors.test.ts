@@ -156,11 +156,22 @@ describe('anchorFromRegistry', () => {
     );
   });
 
-  it('refuses a contract that is closed for new payments', () => {
-    const snapshot = withStatus(BASE_SEPOLIA, 'issuance-closed');
+  it.each(['issuance-closed', 'recovery-only'])(
+    'finds a contract that is %s, because its payments stay',
+    (status) => {
+      const snapshot = withStatus(BASE_SEPOLIA, status);
+
+      expect(anchorFromRegistry(snapshot, 'eip155', 1, BASE_SEPOLIA)).toEqual(
+        anchorFromRegistry(getSnapshot(), 'eip155', 1, BASE_SEPOLIA),
+      );
+    },
+  );
+
+  it('refuses a contract that is not deployed', () => {
+    const snapshot = withStatus(BASE_SEPOLIA, 'planned');
 
     expect(() => anchorFromRegistry(snapshot, 'eip155', 1, BASE_SEPOLIA)).toThrow(
-      'is closed for new payments',
+      new UnsupportedAnchorError('zkpay has no eip155/1 contract on Base Sepolia', 'not-deployed'),
     );
   });
 

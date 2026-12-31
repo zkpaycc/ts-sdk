@@ -18,7 +18,7 @@ export interface Manifest {
   readonly license?: string;
   readonly engines?: Versions;
   readonly main?: string;
-  readonly sideEffects?: boolean;
+  readonly sideEffects?: boolean | readonly string[] | undefined;
   readonly repository?: { readonly url?: string };
   readonly bin?: unknown;
   readonly exports?: unknown;
@@ -88,7 +88,10 @@ export function findPackageManifestProblems(manifest: Manifest): string[] {
   return brokenRules(manifest.name, [
     ...basicRules(manifest),
     ...dependencyRules(manifest, isProgram),
-    [sideEffects === false, '"sideEffects" has to be false'],
+    [
+      sideEffects === false || Array.isArray(sideEffects),
+      '"sideEffects" has to be false or a list of files',
+    ],
     [repository?.url === REPOSITORY, `"repository.url" has to be "${REPOSITORY}"`],
     [exports !== undefined, '"exports" is missing'],
     [!hasCommonJs(exports), '"exports" offers CommonJS'],
