@@ -1,5 +1,6 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
+import { normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
 import {
   DESTINATION_REFUSAL_CODES,
   digest,
@@ -20,7 +21,7 @@ import {
 import { TestCoin } from '../../test/sui/test-coin.js';
 import { readBalances } from './balances.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
-import { parseSuiAddress, schemeConstants, suiAdapter } from './index.js';
+import { SUI_NATIVE_COIN_TYPE, parseSuiAddress, schemeConstants, suiAdapter } from './index.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import {
   buildCreateRegistryTx,
@@ -164,9 +165,16 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         reader: from,
       });
 
+    let lastBalanceChanges: readonly {
+      readonly coinType: string;
+      readonly address: string;
+      readonly amount: string;
+    }[] = [];
+
     async function send(unsigned: UnsignedSweep) {
       const { transaction } = unsigned.payload as SuiUnsignedSweepPayload;
-      const { events } = await network.run(transaction, sweeper);
+      const { events, balanceChanges } = await network.run(transaction, sweeper);
+      lastBalanceChanges = balanceChanges;
       return readSweepOutcome(unsigned, events);
     }
 
@@ -179,15 +187,22 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
 
     it('forwards the coins and the address balance, each less its own fee', async () => {
       await network.pay({ to: deposit, coins: [6_000n, 4_001n], balance: 20_001n });
-      const before = await network.readBalance(treasury);
 
       await expect(sweep([SUI])).resolves.toEqual({
         swept: [{ asset: SUI, amount: 30_002n, merchant: 29_850n, fee: 152n }],
         unconfirmed: [],
       });
 
+      const treasuryCredit = lastBalanceChanges
+        .filter(
+          ({ address, coinType }) =>
+            normalizeSuiAddress(address) === normalizeSuiAddress(treasury) &&
+            normalizeStructTag(coinType) === normalizeStructTag(SUI_NATIVE_COIN_TYPE),
+        )
+        .reduce((sum, { amount }) => sum + BigInt(amount), 0n);
+
       await expect(network.readBalance(merchant)).resolves.toBe(29_850n);
-      await expect(network.readBalance(treasury)).resolves.toBe(before + 152n);
+      expect(treasuryCredit).toBe(152n);
       await expect(network.readBalance(deposit)).resolves.toBe(0n);
     });
 

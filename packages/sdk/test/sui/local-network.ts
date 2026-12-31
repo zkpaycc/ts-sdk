@@ -18,6 +18,7 @@ const GENESIS_WITHIN_MS = 30_000;
 const READY_WITHIN_MS = 45_000;
 const LISTED_WITHIN_MS = 10_000;
 const MOST_ARGUMENTS = 500;
+const WORKER_BANK_FUNDING = 1_000_000_000_000n;
 
 export const START_TIMEOUT_MS = 120_000;
 
@@ -63,6 +64,7 @@ export interface SuiConnectionInfo {
   readonly networkRefHex: string;
   readonly packageId: string;
   readonly registryId: string;
+  readonly workerBankSecretKeys?: readonly string[];
 }
 
 export class SuiNetwork {
@@ -84,7 +86,14 @@ export class SuiNetwork {
     const shared = process.env['ZKPAY_SUI_LOCALNET'];
     if (options?.epochMs === undefined && shared !== undefined) {
       const info = JSON.parse(shared) as SuiConnectionInfo;
-      const network = new SuiNetwork(info.url, Ed25519Keypair.fromSecretKey(info.bankSecretKey));
+      const workerKeys = info.workerBankSecretKeys ?? [];
+      const poolId = Number(process.env['VITEST_POOL_ID'] ?? '1');
+      const slot = Number.isInteger(poolId) && poolId > 0 ? poolId - 1 : 0;
+      const secretKey =
+        workerKeys.length > 0
+          ? (workerKeys[slot % workerKeys.length] ?? info.bankSecretKey)
+          : info.bankSecretKey;
+      const network = new SuiNetwork(info.url, Ed25519Keypair.fromSecretKey(secretKey));
       network.networkRef = Uint8Array.from(Buffer.from(info.networkRefHex, 'hex'));
       network.packageId = info.packageId;
       network.registryId = info.registryId;
@@ -114,13 +123,20 @@ export class SuiNetwork {
     return network;
   }
 
-  connectionInfo(): SuiConnectionInfo {
+  async createWorkerBanks(count: number): Promise<readonly string[]> {
+    const banks = Array.from({ length: count }, () => Ed25519Keypair.generate());
+    await this.pay(...banks.map((bank) => ({ to: bank.toSuiAddress(), coins: [WORKER_BANK_FUNDING] })));
+    return banks.map((bank) => bank.getSecretKey());
+  }
+
+  connectionInfo(workerBankSecretKeys?: readonly string[]): SuiConnectionInfo {
     return {
       url: this.url,
       bankSecretKey: this.bank.getSecretKey(),
       networkRefHex: Buffer.from(this.networkRef).toString('hex'),
       packageId: this.packageId,
       registryId: this.registryId,
+      ...(workerBankSecretKeys === undefined ? {} : { workerBankSecretKeys }),
     };
   }
 
@@ -132,9 +148,9 @@ export class SuiNetwork {
     const result = await this.client.signAndExecuteTransaction({
       signer,
       transaction,
-      include: { effects: true, events: true, objectTypes: true },
+      include: { effects: true, events: true, objectTypes: true, balanceChanges: true },
     });
-    const { digest, status, effects, events, objectTypes } =
+    const { digest, status, effects, events, objectTypes, balanceChanges } =
       result.Transaction ?? result.FailedTransaction;
     if (!status.success) throw new Error(`The transaction failed: ${status.error.message}`);
     await this.waitFor(digest);
@@ -143,7 +159,7 @@ export class SuiNetwork {
     const packageIds = effects.changedObjects
       .filter(({ outputState }) => outputState === 'PackageWrite')
       .map(({ objectId }) => objectId);
-    return { digest, events, packageIds, listChanged };
+    return { digest, events, packageIds, listChanged, balanceChanges };
   }
 
   async waitFor(digest: string): Promise<void> {
