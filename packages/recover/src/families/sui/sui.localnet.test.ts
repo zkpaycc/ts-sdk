@@ -2,6 +2,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
 import { decodeId, encodeId } from '@zkpay/core';
+import { SUI_NATIVE_COIN_TYPE } from '@zkpay/sdk/sui';
 import { createSuiGrpcReader, type SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -184,20 +185,20 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     let stranger: Ed25519Keypair;
 
     const sweepAsStranger = async (amount: bigint): Promise<void> => {
-      const coins = await reader.listCoins(deposit, '0x2::sui::SUI');
+      const coins = await reader.listCoins(deposit, SUI_NATIVE_COIN_TYPE);
       const coin = coins.find(({ balance }) => balance === amount);
       if (coin === undefined) throw new Error(`The payment has no coin of ${String(amount)}`);
       const transaction = new Transaction();
-      network.sweepCallsFor(transaction, decodeId(id)).sweepCoins('0x2::sui::SUI', [coin]);
+      network.sweepCallsFor(transaction, decodeId(id)).sweepCoins(SUI_NATIVE_COIN_TYPE, [coin]);
       await network.run(transaction, stranger);
     };
 
     /** The question comes after the plan and before the first transaction. */
-    const sweepWhile = (strangerActs: () => Promise<void>) =>
+    const sweepWhileStrangerTakes = (amount: bigint) =>
       run('sweep', ['--key', 'env:SUI_KEY'], {
         ...withKey,
         answer: async () => {
-          await strangerActs();
+          await sweepAsStranger(amount);
           return 'sweep';
         },
       });
@@ -209,7 +210,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     it('forwards the two coins that are left of three', async () => {
       await network.pay({ to: deposit, coins: [60_000n, 40_000n, 20_000n] });
 
-      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(40_000n));
+      const { exitCode, json } = await sweepWhileStrangerTakes(40_000n);
 
       expect(exitCode).toBe(0);
       expect(json).toMatchObject({ assets: [{ amount: '80000' }], unconfirmed: [] });
@@ -220,7 +221,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     it('has nothing left to do when the stranger forwarded everything', async () => {
       await network.pay({ to: deposit, coins: [60_000n] });
 
-      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(60_000n));
+      const { exitCode, json } = await sweepWhileStrangerTakes(60_000n);
 
       expect(exitCode).toBe(0);
       expect(json).toMatchObject({ assets: [], unconfirmed: [], txHashes: [] });
@@ -230,7 +231,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     it('is not disturbed by a coin of one unit, which the contract hands back', async () => {
       await network.pay({ to: deposit, coins: [60_000n, 40_000n, 1n] });
 
-      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(1n));
+      const { exitCode, json } = await sweepWhileStrangerTakes(1n);
 
       expect(exitCode).toBe(0);
       expect(json.txHashes).toHaveLength(1);

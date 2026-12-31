@@ -24,7 +24,7 @@ export class CliError extends Error {
   }
 }
 
-/** Thrown before anything was sent, when somebody else already moved a coin that the sweep names. */
+/** Somebody else already moved a coin that the sweep names. */
 export class SweepConflictError extends Error {
   override readonly name = 'SweepConflictError';
 }

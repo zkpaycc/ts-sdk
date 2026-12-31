@@ -22,7 +22,10 @@ describe('createPlanner', () => {
       plan: (holdings: readonly Holding[]) => Promise.resolve(sweepsOf(holdings)),
       simulate: (sweep: UnsignedSweep) => Promise.resolve(simulate(sweep)),
     };
-    const plan = await createPlanner(sweeper, '0xsender', readMoney).plan(HOLDINGS);
+    const plan = await createPlanner(sweeper, '0xsender', readMoney).plan({
+      holdings: HOLDINGS,
+      unread: [],
+    });
     return { plan, readMoney };
   };
   const oneEach = (holdings: readonly Holding[]) =>
@@ -56,22 +59,16 @@ describe('createPlanner', () => {
   });
 
   describe('when somebody else swept a part in the meantime', () => {
-    const twoParts = (holdings: readonly Holding[]) =>
-      holdings.flatMap(({ asset, balances }) => {
-        const amount = balances[0]?.amount ?? 0n;
-        return amount === 100n && asset === USDC
-          ? [makeSweep(60n, asset), makeSweep(40n, asset)]
-          : [makeSweep(amount, asset)];
-      });
-    const isTaken = ({ summary }: UnsignedSweep) => summary.assets[0]?.amount === 40n;
+    const firstInTwoParts = (holdings: readonly Holding[]) =>
+      holdings === HOLDINGS
+        ? [makeSweep(60n, USDC), makeSweep(40n, USDC), makeSweep(100n, USDT)]
+        : oneEach(holdings);
+    const secondPartIsTaken = ({ summary }: UnsignedSweep) =>
+      summary.assets[0]?.amount === 40n ? CONFLICT : SUCCESS;
 
     it('reads that asset again and replaces all of its sweeps', async () => {
       const left = { holdings: [makeHolding(USDC, 75n)], unread: [] };
-      const { plan, readMoney } = await planWith(
-        twoParts,
-        (sweep) => (isTaken(sweep) ? CONFLICT : SUCCESS),
-        left,
-      );
+      const { plan, readMoney } = await planWith(firstInTwoParts, secondPartIsTaken, left);
 
       expect(readMoney).toHaveBeenCalledExactlyOnceWith([USDC]);
       expect(plan).toEqual({
@@ -81,18 +78,17 @@ describe('createPlanner', () => {
     });
 
     it('needs no sweep for an asset that is gone', async () => {
-      const { plan } = await planWith(twoParts, (sweep) => (isTaken(sweep) ? CONFLICT : SUCCESS));
+      const { plan } = await planWith(firstInTwoParts, secondPartIsTaken);
 
       expect(plan).toEqual({ steps: [toStep(makeSweep(100n, USDT))], leftOut: [] });
     });
 
     it('names an asset that it cannot read again', async () => {
       const unread = [{ asset: USDC, reason: 'balance-unreadable', detail: 'timeout' }] as const;
-      const { plan } = await planWith(
-        twoParts,
-        (sweep) => (isTaken(sweep) ? CONFLICT : SUCCESS),
-        { holdings: [], unread },
-      );
+      const { plan } = await planWith(firstInTwoParts, secondPartIsTaken, {
+        holdings: [],
+        unread,
+      });
 
       expect(plan.leftOut).toEqual(unread);
     });

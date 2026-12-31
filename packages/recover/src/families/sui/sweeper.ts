@@ -32,8 +32,9 @@ export function createSweeper(
     const coins = hasCoins ? await reader.listCoins(deposit.address, coinType) : [];
     const [first = [], ...others] = toBatches(coins);
     const addressBalance = amountIn('address-balance', holding);
+    if (first.length === 0 && addressBalance <= 1n) return [];
     return [
-      ...(first.length > 0 || addressBalance > 1n ? [{ coins: first, addressBalance }] : []),
+      { coins: first, addressBalance },
       ...others.map((batch) => ({ coins: batch, addressBalance: 0n })),
     ];
   }

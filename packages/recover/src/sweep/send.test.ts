@@ -19,12 +19,12 @@ describe('sendSweeps', () => {
   const other = makeSweep(100n, USDT);
   const rest = makeSweep(75n, USDC);
   const planAgain = vi.fn<() => Promise<Plan>>();
-  const read = vi.fn<(sweep: UnsignedSweep) => TransactionStatus<SweepOutcome>>();
+  const statusOf = vi.fn<(sweep: UnsignedSweep) => TransactionStatus<SweepOutcome>>();
 
   const send = (...sweeps: readonly UnsignedSweep[]) => {
     let count = 0;
     const sign = (sweep: UnsignedSweep): Promise<SignedTransaction<SweepOutcome>> => {
-      const status = read(sweep);
+      const status = statusOf(sweep);
       count += 1;
       return Promise.resolve({
         id: `tx-${String(count)}`,
@@ -39,7 +39,7 @@ describe('sendSweeps', () => {
 
   beforeEach(() => {
     planAgain.mockReset().mockResolvedValue({ steps: [], leftOut: [] });
-    read.mockReset().mockImplementation(landed);
+    statusOf.mockReset().mockImplementation(landed);
   });
 
   it('adds up what the transactions of one asset moved', async () => {
@@ -51,7 +51,7 @@ describe('sendSweeps', () => {
   });
 
   it('stops at a transaction that failed, and names everything that stays', async () => {
-    read.mockReturnValueOnce({ state: 'failed', reason: 'out of gas' });
+    statusOf.mockReturnValueOnce({ state: 'failed', reason: 'out of gas' });
     const { result, problem } = await send(first, other);
 
     expect(result).toEqual({
@@ -68,15 +68,11 @@ describe('sendSweeps', () => {
   describe('when somebody else swept a part in the meantime', () => {
     it.each([
       ['before it is sent', () => {
-        read.mockImplementationOnce(() => {
-          throw new SweepConflictError('abort 3');
-        });
+        throw new SweepConflictError('abort 3');
       }],
-      ['on the chain', () => {
-        read.mockReturnValueOnce(CONFLICT);
-      }],
-    ])('sends a new plan for that asset, noticed %s', async (_, arrange) => {
-      arrange();
+      ['on the chain', () => CONFLICT],
+    ])('sends a new plan for that asset, noticed %s', async (_, answer) => {
+      statusOf.mockImplementationOnce(answer);
       planAgain.mockResolvedValue({ steps: [toStep(rest)], leftOut: [] });
       const { result, problem } = await send(first, second, other);
 
@@ -91,14 +87,14 @@ describe('sendSweeps', () => {
 
     it('names what the new plan leaves out', async () => {
       const open = { asset: USDC, reason: 'dry-run-failed', detail: 'frozen' } as const;
-      read.mockReturnValueOnce(CONFLICT);
+      statusOf.mockReturnValueOnce(CONFLICT);
       planAgain.mockResolvedValue({ steps: [], leftOut: [open] });
 
       expect((await send(first)).result).toEqual({ swept: [], open: [open] });
     });
 
     it('reports what it sent when it cannot read what is left', async () => {
-      read.mockReturnValueOnce(landed(other)).mockReturnValueOnce(CONFLICT);
+      statusOf.mockReturnValueOnce(landed(other)).mockReturnValueOnce(CONFLICT);
       planAgain.mockRejectedValue(new Error('timeout'));
       const { result, txHashes, problem } = await send(other, first);
 
@@ -109,7 +105,7 @@ describe('sendSweeps', () => {
     });
 
     it('gives up after a few conflicts and names the asset', async () => {
-      read.mockReturnValue(CONFLICT);
+      statusOf.mockReturnValue(CONFLICT);
       planAgain.mockResolvedValue({ steps: [toStep(rest)], leftOut: [] });
       const { result } = await send(first);
 

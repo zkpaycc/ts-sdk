@@ -15,7 +15,7 @@ export interface Plan {
 }
 
 export interface Planner {
-  readonly plan: (holdings: readonly Holding[]) => Promise<Plan>;
+  readonly plan: (money: Money) => Promise<Plan>;
   /** Reads first what is left of the assets, because somebody else swept a part of them. */
   readonly planAgain: (assets: readonly AssetRef[]) => Promise<Plan>;
 }
@@ -100,14 +100,18 @@ export function createPlanner(
     return combinePlans(plans);
   }
 
+  async function planMoney({ holdings, unread }: Money, conflictsLeft: number): Promise<Plan> {
+    if (holdings.length === 0) return { steps: [], leftOut: unread };
+    const { steps, leftOut } = await plan(holdings, conflictsLeft);
+    return { steps, leftOut: [...leftOut, ...unread] };
+  }
+
   async function planAgain(assets: readonly AssetRef[], conflictsLeft: number): Promise<Plan> {
-    const { holdings, unread } = await readMoney(assets);
-    const rest = holdings.length === 0 ? [] : [await plan(holdings, conflictsLeft)];
-    return combinePlans([...rest, { steps: [], leftOut: unread }]);
+    return await planMoney(await readMoney(assets), conflictsLeft);
   }
 
   return {
-    plan: (holdings) => plan(holdings, MOST_CONFLICTS),
+    plan: (money) => planMoney(money, MOST_CONFLICTS),
     planAgain: (assets) => planAgain(assets, MOST_CONFLICTS),
   };
 }
