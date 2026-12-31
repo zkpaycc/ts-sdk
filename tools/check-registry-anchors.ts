@@ -51,6 +51,8 @@ async function findProblem(
   const reader = adapter.createReader(rpcs, { network: networkRef });
   const check = await adapter.checkAnchor(examplePayment(adapter, networkRef, deployment), { reader });
   if (check.status !== 'verified') return `${check.status}: ${check.reason}`;
+  const { packageId } = check.anchor.constants;
+  if (packageId !== deployment.packageId) return `the package on the chain is ${String(packageId)}`;
   if (network.family !== 'eip155') return undefined;
   return findMissingEvmContract(rpcs, BigInt(network.networkRef));
 }

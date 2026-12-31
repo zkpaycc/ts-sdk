@@ -29,7 +29,8 @@ export interface AdapterConformanceFixture<
   readonly otherId: DecodedId;
   readonly invalidAnchorId: DecodedId;
   readonly deployment: ListedDeployment;
-  readonly unknownDeployment: ListedDeployment;
+  /** Left out when an adapter can't tell a listed contract that it doesn't know. */
+  readonly unknownDeployment?: ListedDeployment;
   readonly reader?: R;
   readonly validAddresses: readonly ConformanceValidAddress[];
   readonly invalidAddresses: readonly ConformanceInvalidAddress[];

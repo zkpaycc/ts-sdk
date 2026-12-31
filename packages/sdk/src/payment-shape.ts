@@ -1,4 +1,4 @@
-import type { PayerPayment, PaymentSettlement, PaymentTransfer } from './api/types.js';
+import type { PayerPayment, Payment, PaymentSettlement, PaymentTransfer } from './api/types.js';
 import { TransportError } from './errors.js';
 
 type Check = (value: unknown) => boolean;
@@ -63,7 +63,7 @@ const SETTLEMENT: Shape<PaymentSettlement> = {
   block_time: isTime,
 };
 
-const PAYMENT: Shape<PayerPayment> = {
+const PAYER_PAYMENT: Shape<PayerPayment> = {
   id: isText,
   digest: isText,
   ref: isText,
@@ -92,13 +92,31 @@ const PAYMENT: Shape<PayerPayment> = {
   sequence: isCount,
 };
 
-export function asPayment(answer: unknown): PayerPayment {
+const CHECKOUT_SETTINGS: Shape<
+  Pick<Payment, 'cancel_url' | 'return_on' | 'auto_redirect_seconds'>
+> = {
+  cancel_url: orNull(isText),
+  return_on: isText,
+  auto_redirect_seconds: isCount,
+};
+
+function assertReadable<T>(answer: unknown, shape: Shape<T>): void {
   if (!isRecord(answer) || !isText(answer['id'])) {
     throw new TransportError('The zkpay API answered without a payment');
   }
-  const field = findUnreadable(answer, PAYMENT);
+  const field = findUnreadable(answer, shape);
   if (field !== undefined) {
     throw new TransportError(`The zkpay API answered with a payment whose ${field} cannot be read`);
   }
-  return answer as unknown as PayerPayment;
+}
+
+export function asPayerPayment(answer: unknown): PayerPayment {
+  assertReadable(answer, PAYER_PAYMENT);
+  return answer as PayerPayment;
+}
+
+/** Its link isn't checked, because the SDK makes the link itself. */
+export function asPayment(answer: unknown): Omit<Payment, 'checkout_url'> {
+  assertReadable(answer, { ...PAYER_PAYMENT, ...CHECKOUT_SETTINGS });
+  return answer as Omit<Payment, 'checkout_url'>;
 }

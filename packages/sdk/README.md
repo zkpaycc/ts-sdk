@@ -175,7 +175,7 @@ Everything is optional in `createZkpay()`. A mistake in an option throws right t
 
 An exchange deposit address works as a destination only if the exchange needs no memo or tag.
 
-To change your destination wallet, update it in the dashboard. New payments go to the new wallet right away. Older orders and payment channels keep paying their original wallet and keep working without any code change.
+To change your destination wallet, update it in the dashboard. New payments go to the new wallet right away. Older payments and payment channels keep paying their original wallet and keep working without any code change.
 
 ## Check things yourself
 
@@ -229,7 +229,7 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it |
+| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. On Sui, `pay` fails with `error.cause.$kind` set to `CongestedObjects` when too many payments use the contract at the same moment. That costs only gas: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 
@@ -243,11 +243,13 @@ Wallets, explorers and recovery tools use these. The main imports load no chain 
 
 Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), helpers for addresses and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
 
-Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds.
+To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. `adapter.checkAnchor(id, reader)` reads it from the chain, so it also works for a contract that isn't listed. On Sui it takes your RPC's word for which package a `Registry` belongs to, so use `anchorFromRegistry` when you pay.
 
-- `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract, and `computeEip155Fee`, which splits an amount into what the merchant gets and the fee.
+Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds. `computeProtocolFee` from `@zkpay/sdk` splits an amount into what the merchant gets and the fee, the same way on every network.
+
+- `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract.
 - `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one. A token sweep also opens the merchant's token account if there is none, and whoever sends it pays the rent for that, even when nothing is there to forward. So send it only when `simulateSweep` answers with something in `outcome.swept`. If you build the instructions yourself, `getCreateAssociatedTokenIdempotentInstruction` opens the account.
-- `/sui/sweep` also has `buildImmutablePublishTx` and `buildCreateRegistryTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest.
+- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest. All assets go into one transaction, so one coin that can't move, for example because its issuer has blocked the merchant, stops the others too. Sweep them without it.
 - `createSuiGrpcReader` from `/sui/grpc` takes a `historyUrl`, a Sui GraphQL URL. Full nodes drop old transactions, and `checkAnchor` needs the one that published the contract. The answer is checked against the full node's digest, so that URL doesn't have to be trusted.
 
 ## Docs

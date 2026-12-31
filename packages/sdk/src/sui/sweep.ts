@@ -1,7 +1,8 @@
 import { Transaction } from '@mysten/sui/transactions';
 import {
-  UnsupportedAnchorError,
+  computeProtocolFee,
   digest,
+  UnsupportedAnchorError,
   type AssetRef,
   type DecodedId,
   type SuiCoinObject,
@@ -11,7 +12,6 @@ import {
   type UnsignedSweep,
   type VerifiedAnchor,
 } from '@zkpay/core';
-import { computeFee } from '../fee.js';
 import { requireDistinctAssets } from '../sweep-assets.js';
 import { formatSuiAddress, parseSuiAddress } from './address.js';
 import { decodeSuiAssetCoinType } from './coin-type.js';
@@ -21,7 +21,7 @@ import { createSweepCalls } from './sweep-calls.js';
 import type { SuiUnsignedSweepPayload } from './transaction.js';
 
 export type { SweepSimulation } from '../sweep-outcome.js';
-export { buildCreateRegistryTx, buildImmutablePublishTx } from './deploy.js';
+export { buildImmutablePublishTx } from './deploy.js';
 export { readSweepOutcome, type SuiEventRecord } from './sweep-outcome.js';
 export { isSuiReceiveAbort, isSuiReceiveRefConflict } from './receive-abort.js';
 export { simulateSweep } from './sweep-simulation.js';
@@ -73,7 +73,7 @@ function sumOf(coins: readonly SuiCoinObject[]): bigint {
 /** The contract sweeps the coin objects and the address balance apart, and takes its fee from each. */
 function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary {
   const inCoins = sumOf(coins);
-  const parts = [computeFee(inCoins), computeFee(addressBalance)] as const;
+  const parts = [computeProtocolFee(inCoins), computeProtocolFee(addressBalance)] as const;
   return {
     asset,
     amount: inCoins + addressBalance,
@@ -84,7 +84,7 @@ function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary
 
 /**
  * Takes the 500 largest coins of each asset. Only `readSweepOutcome` says what a sent sweep moved.
- * The summary is an estimate.
+ * The summary is an estimate. All assets share one transaction, so one refused coin stops the others.
  */
 export async function buildSweep(
   id: DecodedId,

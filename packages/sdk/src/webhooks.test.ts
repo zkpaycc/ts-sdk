@@ -111,10 +111,6 @@ describe('verifyWebhook', () => {
       { expectedMerchantId: undefined } as unknown as Partial<VerifyWebhookOptions>,
     ],
     ['expectedMerchantId cannot be empty', { expectedMerchantId: '' }],
-    [
-      'verifyWebhook has no option "pinnedDestinations"',
-      { pinnedDestinations: {} } as Partial<VerifyWebhookOptions>,
-    ],
   ])('reports a mistake in the options: %s', async (message, options) => {
     await expect(verify(GOLDEN, options)).rejects.toMatchObject({
       name: 'SdkConfigError',

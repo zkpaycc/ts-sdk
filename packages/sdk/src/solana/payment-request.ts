@@ -8,9 +8,6 @@ export interface SolanaPaymentRequestOptions {
   readonly displayAmount?: string;
 }
 
-const NATIVE_RENT_NOTE =
-  'When empty, a Solana deposit needs at least the 0-byte rent minimum (about 0.00033 SOL) to receive native SOL.';
-
 export function buildSolanaPaymentRequest(
   id: DecodedId,
   { address }: Deposit,
@@ -18,9 +15,7 @@ export function buildSolanaPaymentRequest(
 ): PaymentRequest {
   const { asset } = id.terms;
   if (options.ataExists !== true || options.walletSupportsOffCurveTransferRequest !== true) {
-    return asset === undefined
-      ? { kind: 'address', address, note: NATIVE_RENT_NOTE }
-      : { kind: 'address', address };
+    return { kind: 'address', address };
   }
   const params = new URLSearchParams({
     ...(options.displayAmount === undefined ? {} : { amount: options.displayAmount }),

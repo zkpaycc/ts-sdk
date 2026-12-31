@@ -1,9 +1,7 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
-import { normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
 import {
   DESTINATION_REFUSAL_CODES,
-  digest,
   type AssetRef,
   type SuiReader,
   type UnsignedSweep,
@@ -21,10 +19,10 @@ import {
 import { TestCoin } from '../../test/sui/test-coin.js';
 import { readBalances } from './balances.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
-import { SUI_NATIVE_COIN_TYPE, parseSuiAddress, schemeConstants, suiAdapter } from './index.js';
+import { parseSuiAddress, suiAdapter } from './index.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 import {
-  buildCreateRegistryTx,
+  buildImmutablePublishTx,
   buildSweep,
   readSweepOutcome,
   simulateSweep,
@@ -32,7 +30,6 @@ import {
 } from './sweep.js';
 
 const TEST_TIMEOUT_MS = 60_000;
-const { treasury } = schemeConstants();
 
 describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }, () => {
   let network: SuiNetwork;
@@ -83,16 +80,16 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       });
     });
 
-    it('is refused when its Registry pays the fees to somebody else', async () => {
-      const transaction = new Transaction();
-      transaction.moveCall({
-        target: `${network.packageId}::deposit::create_registry`,
-        arguments: [transaction.pure.address(merchant)],
-      });
-      const registry = await network.createRegistry(transaction);
+    it('is verified for a copy of the contract that somebody else published', async () => {
+      const publish = buildImmutablePublishTx(sweeper.toSuiAddress());
+      const { findChanged } = await network.run(publish, sweeper);
+      const registry = findChanged(/::deposit::Registry$/);
       await expect(
         suiAdapter.checkAnchor(makeSuiId(idOptions({ registry })), { reader }),
-      ).resolves.toEqual({ status: 'unsupported', reason: 'anchor-mismatch' });
+      ).resolves.toMatchObject({
+        status: 'verified',
+        anchor: { constants: { packageId: findChanged(/^package$/), registryId: registry } },
+      });
     });
 
     it.each<[string, (transaction: Transaction) => void]>([
@@ -119,12 +116,9 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
     ])('is refused when the publish transaction %s', async (_case, addCommands) => {
       const transaction = new Transaction();
       addCommands(transaction);
-      const { packageIds } = await network.run(transaction);
-      expect(packageIds).not.toHaveLength(0);
-      for (const packageId of packageIds) {
-        const registry = await network.createRegistry(
-          buildCreateRegistryTx(network.bank.toSuiAddress(), packageId),
-        );
+      const registries = (await network.run(transaction)).listChanged(/::deposit::Registry$/);
+      expect(registries).not.toHaveLength(0);
+      for (const registry of registries) {
         await expect(
           suiAdapter.checkAnchor(makeSuiId(idOptions({ registry })), { reader }),
         ).resolves.toEqual({ status: 'unsupported', reason: 'not-immutable' });
@@ -165,16 +159,9 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         reader: from,
       });
 
-    let lastBalanceChanges: readonly {
-      readonly coinType: string;
-      readonly address: string;
-      readonly amount: string;
-    }[] = [];
-
     async function send(unsigned: UnsignedSweep) {
       const { transaction } = unsigned.payload as SuiUnsignedSweepPayload;
-      const { events, balanceChanges } = await network.run(transaction, sweeper);
-      lastBalanceChanges = balanceChanges;
+      const { events } = await network.run(transaction, sweeper);
       return readSweepOutcome(unsigned, events);
     }
 
@@ -193,17 +180,22 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         unconfirmed: [],
       });
 
-      const treasuryCredit = lastBalanceChanges
-        .filter(
-          ({ address, coinType }) =>
-            normalizeSuiAddress(address) === normalizeSuiAddress(treasury) &&
-            normalizeStructTag(coinType) === normalizeStructTag(SUI_NATIVE_COIN_TYPE),
-        )
-        .reduce((sum, { amount }) => sum + BigInt(amount), 0n);
-
       await expect(network.readBalance(merchant)).resolves.toBe(29_850n);
-      expect(treasuryCredit).toBe(152n);
       await expect(network.readBalance(deposit)).resolves.toBe(0n);
+    });
+
+    it('leaves the fees of all sweeps to whoever has the cap that collects them', async () => {
+      const collector = Ed25519Keypair.generate().toSuiAddress();
+      const coin = await TestCoin.issueOn(network);
+      const asset = coinAsset(coin.type);
+      await network.pay({ to: deposit, coins: [10_000n], balance: 20_000n, coin });
+      await sweep([asset]);
+      await network.pay({ to: deposit, balance: 40_000n, coin });
+      await sweep([asset]);
+
+      await expect(network.collectFees(sweeper, coin.type)).rejects.toThrow('is owned by');
+      await network.collectFees(network.bank, coin.type, collector);
+      await expect(network.readBalance(collector, coin.type)).resolves.toBe(350n);
     });
 
     it('takes 600 coins in two transactions, the largest first', async () => {
@@ -271,27 +263,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       if (dust === undefined) throw new Error('expected 1-unit coin');
       // `buildSweep` skips sums <= 1n, so invoke `sweep_coins` directly to mimic a stranger churning the dust coin.
       const churnTx = new Transaction();
-      const received = churnTx.makeMoveVec({
-        type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
-        elements: [
-          churnTx.receivingRef({
-            objectId: dust.coinObjectId,
-            version: dust.version,
-            digest: dust.digest,
-          }),
-        ],
-      });
-      churnTx.moveCall({
-        target: `${network.packageId}::deposit::sweep_coins`,
-        typeArguments: ['0x2::sui::SUI'],
-        arguments: [
-          churnTx.object(network.registryId),
-          churnTx.object('0xcf'),
-          received,
-          churnTx.pure.address(merchant),
-          churnTx.pure.vector('u8', [...digest(payment.id.payload)]),
-        ],
-      });
+      network.sweepCallsFor(churnTx, payment.id).sweepCoins('0x2::sui::SUI', [dust]);
       await network.run(churnTx, sweeper);
 
       await expect(simulateSweep(stale, reader)).resolves.toMatchObject({
@@ -333,17 +305,6 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
           unconfirmed: [],
         });
         await expect(network.readBalance(merchant, coin.type)).resolves.toBe(9_950n);
-      });
-
-      it('takes no fee while the treasury is frozen', async () => {
-        const frozenCoin = await TestCoin.issueOn(network);
-        const frozenAsset = coinAsset(frozenCoin.type);
-        await network.pay({ to: deposit, coins: [10_000n], coin: frozenCoin });
-        await frozenCoin.freeze(treasury);
-        await expect(sweep([frozenAsset])).resolves.toEqual({
-          swept: [{ asset: frozenAsset, amount: 10_000n, merchant: 10_000n, fee: 0n }],
-          unconfirmed: [],
-        });
       });
 
       it('fails while the merchant is frozen', async () => {

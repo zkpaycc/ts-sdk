@@ -111,7 +111,7 @@ describe('readDeposit', () => {
     });
 
     await expect(local.readDeposit(id)).rejects.toThrow(
-      "No RPC for Anvil. Set rpcs['eip155:31337'] in createZkpay",
+      "No RPC for Anvil. Set rpcs['anvil'] in createZkpay",
     );
   });
 

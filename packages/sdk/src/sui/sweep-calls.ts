@@ -19,8 +19,8 @@ export function createSweepCalls(
   transaction: Transaction,
   { packageId, registryId, destination, digest }: SweepTarget,
 ): SweepCalls {
-  const { registryModule, freezeListObjectId, accumulatorRootObjectId } = schemeConstants();
-  const contracts = [transaction.object(registryId), transaction.object(freezeListObjectId)];
+  const { registryModule, accumulatorRootObjectId } = schemeConstants();
+  const registry = transaction.object(registryId);
   const payment = [
     transaction.pure.address(destination),
     transaction.pure.vector('u8', [...digest]),
@@ -30,7 +30,7 @@ export function createSweepCalls(
     transaction.moveCall({
       target: `${packageId}::${registryModule}::${name}`,
       typeArguments: [coinType],
-      arguments: [...contracts, funds, ...payment],
+      arguments: [registry, funds, ...payment],
     });
   }
 

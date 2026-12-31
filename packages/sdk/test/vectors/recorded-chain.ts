@@ -14,7 +14,6 @@ export interface ChainRead {
     readonly objectId: string;
     readonly type: string;
     readonly ownerType: string;
-    readonly contentsBase64: string;
   }>;
   readonly getPackage?: Recorded<{
     readonly packageId: string;
@@ -67,8 +66,8 @@ export function replaySui({ chainIdentifier, getObject, getPackage }: ChainRead)
         ? notRecorded('chainIdentifier')
         : Promise.resolve(chainIdentifier),
     getObject: (id) =>
-      recall(getObject, id, ({ objectId, type, ownerType, contentsBase64 }) => {
-        const content: SuiObjectMetadata = { ownerType, contents: fromBase64(contentsBase64) };
+      recall(getObject, id, ({ objectId, type, ownerType }) => {
+        const content: SuiObjectMetadata = { ownerType };
         return { objectId, type, content };
       }),
     getPackage: (id) =>

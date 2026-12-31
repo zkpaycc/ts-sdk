@@ -1,8 +1,7 @@
-import type { Eip155Reader, UnsignedSweep } from '@zkpay/core';
+import { computeProtocolFee, type Eip155Reader, type UnsignedSweep } from '@zkpay/core';
 import { bytesEqual, hexToBytes, toPrefixedHex } from '@zkpay/core/bytes';
 import { decodeErrorResult, isHex, type Hex } from 'viem';
 import { RpcError } from '../errors.js';
-import { computeFee } from '../fee.js';
 import { toSweepOutcome, type AssetRecord, type SweepSimulation } from '../sweep-outcome.js';
 import { ZKPAY_DEPOSIT_FACTORY_ABI } from './abi.js';
 import { parseEip55Address } from './address.js';
@@ -63,7 +62,7 @@ async function simulateMoves(
     const before = toBalance(results[index]);
     const after = toBalance(results[assets.length + 1 + index]);
     if (before === undefined || after === undefined || before <= 1n) return 'no-record';
-    return after < before ? computeFee(before - after) : 'payout-deferred';
+    return after < before ? computeProtocolFee(before - after) : 'payout-deferred';
   });
   return { ok: true, outcome };
 }

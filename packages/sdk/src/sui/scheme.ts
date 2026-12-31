@@ -8,9 +8,7 @@ export interface SuiSchemeConstants {
   readonly packageDigestHex: string;
   readonly registryModule: string;
   readonly registryStruct: string;
-  readonly freezeListObjectId: string;
   readonly accumulatorRootObjectId: string;
-  readonly treasury: string;
 }
 
 export function schemeConstants(): SuiSchemeConstants {
@@ -21,9 +19,7 @@ export function schemeConstants(): SuiSchemeConstants {
     packageDigestHex,
     registryModule,
     registryStruct,
-    freezeListObjectId,
     accumulatorRootObjectId,
-    treasury,
   } = SUI_1_SCHEME;
   return {
     scheme: 1,
@@ -33,8 +29,6 @@ export function schemeConstants(): SuiSchemeConstants {
     packageDigestHex,
     registryModule,
     registryStruct,
-    freezeListObjectId,
     accumulatorRootObjectId,
-    treasury,
   };
 }

@@ -17,7 +17,7 @@ export function deploymentConstants({ anchor, treasury }: ListedDeployment): Sch
   const constants = schemeConstants();
   if (treasury !== constants.treasury) {
     throw new UnsupportedAnchorError(
-      `This version of @zkpay/sdk does not know a program that pays its fee to "${treasury}". Update @zkpay/sdk to the latest version.`,
+      `This version of @zkpay/sdk does not know the program ${anchor}. Update @zkpay/sdk to the latest version.`,
       'anchor-mismatch',
     );
   }

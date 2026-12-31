@@ -1,7 +1,6 @@
 import type { AnyFamilyAdapter } from '@zkpay/core';
 import { NETWORKS, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import { WALLETS } from '../test/merchant.js';
 import { parseConfig, type ZkpayConfig } from './config.js';
 import { eip155Adapter } from './evm/index.js';
 import { anchorFromRegistry } from './mint.js';
@@ -30,11 +29,6 @@ describe('the config of createZkpay', () => {
   });
 
   it.each<[string, Partial<ZkpayConfig>, string]>([
-    [
-      'legacy destinations option',
-      { destinations: { evm: WALLETS.evm } } as object,
-      'createZkpay no longer takes destinations',
-    ],
     ['a misspelled option', { apikey: 'zk_test_1' } as object, 'createZkpay has no option "apikey"'],
     [
       'an environment variable that is not set',

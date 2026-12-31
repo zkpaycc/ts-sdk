@@ -28,7 +28,6 @@ interface GenerateOptions {
 
 interface BuildJson {
   readonly status: 'draft' | 'frozen';
-  readonly treasury: string;
 }
 
 interface EvmBuildJson extends BuildJson {
@@ -45,6 +44,7 @@ interface EvmBuildJson extends BuildJson {
 }
 
 interface SolanaBuildJson extends BuildJson {
+  readonly treasury: string;
   readonly programHash: string;
   readonly elfLength: number;
 }
@@ -99,7 +99,7 @@ class PinnedArtifacts {
 
   readBuild(familyFields: readonly string[]): unknown {
     const build = this.readJson('build.json') as Record<string, unknown>;
-    const missing = ['status', 'treasury', ...familyFields].find((f) => build[f] === undefined);
+    const missing = familyFields.find((f) => build[f] === undefined);
     if (missing !== undefined) {
       throw new Error(`artifacts/${this.#slug}/build.json has no "${missing}"`);
     }
@@ -178,6 +178,7 @@ function assertEvmAddressesFollowFromInitcode(
 function generateEip155v1(options: GenerateOptions): void {
   const artifacts = new PinnedArtifacts(options, 'eip155-1', 'evm');
   const build = artifacts.readBuild([
+    'treasury',
     'nickProxy',
     'saltFactory',
     'factory',
@@ -218,7 +219,6 @@ function generateEip155v1(options: GenerateOptions): void {
     `// Contracts commit: ${artifacts.commit}`,
     '// The contract bytes stay under the BUSL-1.1 license of zkpaycc/contracts.',
     '',
-    `export const EIP155_1_CONTRACTS_COMMIT = ${JSON.stringify(artifacts.commit)} as const;`,
     `export const EIP155_1_FACTORY_INITCODE = ${JSON.stringify(factoryInitcode)} as const;`,
   ]);
 
@@ -236,19 +236,9 @@ function readSuiFrameworkRev(contractsDir: string): string {
   return rev;
 }
 
-function assertSuiTreasury(treasury: unknown): void {
-  const isAddress = typeof treasury === 'string' && /^0x[0-9a-f]{64}$/.test(treasury);
-  if (!isAddress || BigInt(treasury) === 0n) {
-    throw new Error(
-      `artifacts/sui-1/build.json treasury must be a non-zero 32-byte lowercase address, got ${JSON.stringify(treasury)}`,
-    );
-  }
-}
-
 function generateSuiV1(options: GenerateOptions): void {
   const artifacts = new PinnedArtifacts(options, 'sui-1', 'sui');
   const build = artifacts.readBuild([]) as BuildJson;
-  assertSuiTreasury(build.treasury);
   const dump = artifacts.readJson('modules.json') as SuiModulesDump;
   if (dump.modules.length === 0 || dump.digest.length !== 32) {
     throw new Error('Invalid sui-1 modules.json: expected non-empty modules and 32-byte digest');
@@ -271,9 +261,7 @@ function generateSuiV1(options: GenerateOptions): void {
     `  modulesBase64: Object.freeze(${JSON.stringify(dump.modules)}),`,
     `  registryModule: 'deposit',`,
     `  registryStruct: 'Registry',`,
-    `  freezeListObjectId: '0x00000000000000000000000000000000000000000000000000000000000000cf',`,
     `  accumulatorRootObjectId: '0x0000000000000000000000000000000000000000000000000000000000000acc',`,
-    `  treasury: ${JSON.stringify(build.treasury)},`,
     '} as const);',
   ]);
 
@@ -296,11 +284,10 @@ function strippedLength(elf: Buffer): number {
 
 function generateSolanaV1(options: GenerateOptions): void {
   const artifacts = new PinnedArtifacts(options, 'solana-1', 'solana');
-  const build = artifacts.readBuild(['programHash', 'elfLength']) as SolanaBuildJson;
+  const build = artifacts.readBuild(['treasury', 'programHash', 'elfLength']) as SolanaBuildJson;
   const elf = artifacts.read('zkpay.so');
   assertSbpfV3Elf(elf);
-  const elfStrippedLength = strippedLength(elf);
-  const programHash = sha256Hex(elf.subarray(0, elfStrippedLength));
+  const programHash = sha256Hex(elf.subarray(0, strippedLength(elf)));
   artifacts.assertBuildField('programHash', build.programHash, programHash);
   artifacts.assertBuildField('elfLength', build.elfLength, elf.length);
 
@@ -319,7 +306,6 @@ function generateSolanaV1(options: GenerateOptions): void {
     `  treasury: ${JSON.stringify(build.treasury)},`,
     `  programHash: ${JSON.stringify(programHash)},`,
     `  elfLength: ${String(elf.length)},`,
-    `  elfStrippedLength: ${String(elfStrippedLength)},`,
     `  elfSha256: ${JSON.stringify(sha256Hex(elf))},`,
     `  sbpfVersion: "v3",`,
     '} as const);',

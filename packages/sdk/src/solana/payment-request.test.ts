@@ -14,16 +14,11 @@ const asset = tokenAsset(USDC_MINT).raw ?? undefined;
 const tokenId = makeSolanaId({ ...(asset && { asset }) });
 
 describe('buildSolanaPaymentRequest', () => {
-  it('warns that a first payment of SOL has to cover rent', () => {
-    expect(buildSolanaPaymentRequest(coinId, DEPOSIT)).toEqual({
-      kind: 'address',
-      address,
-      note: expect.stringContaining('rent minimum') as string,
-    });
-  });
-
-  it('is the plain address for a token', () => {
-    expect(buildSolanaPaymentRequest(tokenId, DEPOSIT)).toEqual({ kind: 'address', address });
+  it.each([
+    ['SOL', coinId],
+    ['a token', tokenId],
+  ])('is the plain address for %s when nobody knows more', (_coin, id) => {
+    expect(buildSolanaPaymentRequest(id, DEPOSIT)).toEqual({ kind: 'address', address });
   });
 
   it.each([

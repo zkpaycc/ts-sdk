@@ -83,7 +83,6 @@ describe('buildSweep on Sui', () => {
     });
     expect(inputs.flatMap(({ UnresolvedObject }) => UnresolvedObject?.objectId ?? [])).toEqual([
       REGISTRY_ID,
-      normalizeSuiAddress('0xcf'),
       normalizeSuiAddress('0xacc'),
     ]);
   });

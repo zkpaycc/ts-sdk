@@ -1,6 +1,6 @@
 import type { SuiCoinObject, SuiReader } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OBJECT_DIGEST, TESTNET_CHAIN_ID, encodeRegistry } from '../../test/sui/fake-chain.js';
+import { OBJECT_DIGEST, TESTNET_CHAIN_ID } from '../../test/sui/fake-chain.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import { MERCHANT, PACKAGE_ID, REGISTRY_ID, USDC_TYPE } from '../../test/sui/payment.js';
 import { formatSuiAddress } from './address.js';
@@ -54,11 +54,11 @@ describe.each([
     await expect(reader.chainIdentifier()).resolves.toBe(TESTNET_CHAIN_ID);
   });
 
-  it('reads the type, the owner and the raw contents of an object', async () => {
+  it('reads the type and the owner of an object', async () => {
     await expect(reader.getObject('0x11')).resolves.toMatchObject({
       objectId: `0x${'0'.repeat(62)}11`,
       type: `${PACKAGE_ID}::deposit::Registry`,
-      content: { ownerType: 'Shared', contents: encodeRegistry(REGISTRY_ID) },
+      content: { ownerType: 'Shared' },
     });
   });
 

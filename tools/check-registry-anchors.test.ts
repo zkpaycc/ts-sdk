@@ -1,8 +1,10 @@
 import { NETWORKS, getSchemeDeployment, getSnapshot, type SchemeDeployment } from '@zkpay/registry';
 import { schemeConstants } from '@zkpay/sdk/evm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startEvmNode, type FakeEvmNodeOptions } from '../packages/sdk/test/evm/fake-node.ts';
 import { startJsonRpcServer, type JsonRpcServer } from '../packages/sdk/test/json-rpc-server.ts';
+import { FakeSuiNode } from '../packages/sdk/test/sui/fake-node.ts';
+import { PACKAGE_ID, REGISTRY_ID } from '../packages/sdk/test/sui/payment.ts';
 import { checkActiveDeployments } from './check-registry-anchors.ts';
 
 const { factory, implementation } = schemeConstants();
@@ -17,7 +19,7 @@ function listed(caip2: string, scheme: string): SchemeDeployment {
 const onBaseSepolia = listed(NETWORKS.BASE_SEPOLIA, 'eip155/1');
 
 describe('checkActiveDeployments', () => {
-  const servers: JsonRpcServer[] = [];
+  const servers: Pick<JsonRpcServer, 'url' | 'close'>[] = [];
   afterEach(() => {
     for (const server of servers.splice(0)) server.close();
   });
@@ -67,6 +69,39 @@ describe('checkActiveDeployments', () => {
   it('refuses a node that serves another chain', async () => {
     await serveBaseSepolia({ chainId: 1 });
     expect(await check(onBaseSepolia)).toEqual([expect.stringContaining('eip155:1')]);
+  });
+
+  describe('on Sui', () => {
+    const onSuiTestnet: SchemeDeployment = {
+      caip2: NETWORKS.SUI_TESTNET,
+      scheme: 'sui/1',
+      status: 'active',
+      anchor: REGISTRY_ID,
+      deployTx: '9C5FuHmE5y8FKRy9tew4u3e8oqZU5AspqXjioMqSMi54',
+      deployBlock: 424_167_036,
+    };
+
+    beforeEach(async () => {
+      const node = await FakeSuiNode.start();
+      servers.push({
+        url: node.graphqlUrl,
+        close() {
+          node.close();
+        },
+      });
+    });
+
+    it('accepts the package that the Registry belongs to', async () => {
+      expect(await check({ ...onSuiTestnet, packageId: PACKAGE_ID })).toEqual([undefined]);
+    });
+
+    it.each([
+      ['another package', { packageId: REGISTRY_ID }],
+      ['no package', {}],
+    ])('refuses a list that names %s', async (_, named) => {
+      const problems = await check({ ...onSuiTestnet, ...named });
+      expect(problems).toEqual([`the package on the chain is ${PACKAGE_ID}`]);
+    });
   });
 
   it.each([

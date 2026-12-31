@@ -51,7 +51,7 @@ describe('parse', () => {
     ['spaces', '   '],
     ['a sentence', 'not a payment at all!'],
     ['a link of a shop', 'https://shop.example/p/red-tshirt'],
-    ['a link to another page', `https://pay.zkpay.cc/o/${ID}`],
+    ['a link to another page', `https://pay.zkpay.cc/help/${ID}`],
     ['a link inside a link', `https://evil.test/p/${encodeURIComponent(`https://pay.zkpay.cc/p/${ID}`)}`],
     ['a link that nobody can decode', 'https://pay.zkpay.cc/p/%ZZ'],
     ['a link without a host', 'https://'],

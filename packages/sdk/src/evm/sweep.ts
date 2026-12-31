@@ -1,4 +1,5 @@
 import {
+  computeProtocolFee,
   digest,
   type AssetRef,
   type DecodedId,
@@ -9,7 +10,6 @@ import {
 } from '@zkpay/core';
 import { toPrefixedHex } from '@zkpay/core/bytes';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { computeFee } from '../fee.js';
 import { requireDistinctAssets } from '../sweep-assets.js';
 import { ZKPAY_DEPOSIT_FACTORY_ABI, toTokenAddress } from './abi.js';
 import { formatEip55Address, parseEip55Address } from './address.js';
@@ -18,7 +18,6 @@ import { deriveDeposit } from './deposit.js';
 import { schemeConstants } from './scheme.js';
 import { EIP155_1_FACTORY_INITCODE } from './schemes/eip155-1.initcode.gen.js';
 
-export { computeFee as computeEip155Fee } from '../fee.js';
 export type { SweepSimulation } from '../sweep-outcome.js';
 export { readSweepOutcome } from './sweep-outcome.js';
 export { simulateSweep, type EvmSimulationOptions } from './sweep-simulation.js';
@@ -71,7 +70,7 @@ export async function buildSweep(
     summary: {
       deposit: deposit.address,
       destination,
-      assets: read.map(({ asset, amount }) => ({ asset, amount, ...computeFee(amount) })),
+      assets: read.map(({ asset, amount }) => ({ asset, amount, ...computeProtocolFee(amount) })),
     },
   };
 }

@@ -93,13 +93,11 @@ function toPackage(chain: FakeSuiChain) {
 function toRegistry({ registry }: FakeSuiChain, address: string) {
   if (registry === null) return null;
   if (typeof registry === 'string') failRead(registry);
-  const { type, owner, contents } = registry;
+  const { type, owner } = registry;
   return {
     address,
     owner: { __typename: owner },
-    asMoveObject: {
-      contents: { type: { repr: type }, bcs: contents && toBase64(contents) },
-    },
+    asMoveObject: { contents: { type: { repr: type } } },
   };
 }
 

@@ -1,5 +1,21 @@
 # zkpay-recover
 
+## 2.11.0
+
+### Minor Changes
+
+- The packages use a new zkpay contract on Sui testnet, `0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788`. The fees stay in the contract, so the issuer of a coin can't stop a payment to a merchant by blocking the address that gets them.
+  
+  - Earlier versions don't work with this contract, and this version refuses Sui payments that were made for the one before. Update all five packages together and make new payments.
+  - Every payment that goes straight to the contract now changes its shared `Registry`. When too many of them arrive at the same moment, Sui cancels some. That costs only gas and moves no money: pay again, or send the coins to the payment address, which has no such limit.
+
+### Patch Changes
+
+- Updated dependencies
+  - @zkpay/core@2.11.0
+  - @zkpay/registry@2.11.0
+  - @zkpay/sdk@2.11.0
+
 ## 2.10.0
 
 ### Minor Changes

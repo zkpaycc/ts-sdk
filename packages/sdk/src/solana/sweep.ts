@@ -1,12 +1,12 @@
 import { address, createNoopSigner, type TransactionSigner } from '@solana/kit';
-import type {
-  AssetRef,
-  DecodedId,
-  SweepOptions,
-  UnsignedSweep,
-  VerifiedAnchor,
+import {
+  computeProtocolFee,
+  type AssetRef,
+  type DecodedId,
+  type SweepOptions,
+  type UnsignedSweep,
+  type VerifiedAnchor,
 } from '@zkpay/core';
-import { computeFee } from '../fee.js';
 import { requireDistinctAssets } from '../sweep-assets.js';
 import {
   deriveDepositAccounts,
@@ -79,7 +79,7 @@ export function buildSweep(
     summary: {
       deposit: accounts.deposit,
       destination: accounts.destination,
-      assets: rows.map(({ asset, amount }) => ({ asset, amount, ...computeFee(amount) })),
+      assets: rows.map(({ asset, amount }) => ({ asset, amount, ...computeProtocolFee(amount) })),
     },
   };
 }

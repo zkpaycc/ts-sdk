@@ -113,8 +113,8 @@ describe('anchorFromRegistry', () => {
 
   it('returns what a sweep on Sui needs', () => {
     expect(anchorFromRegistry(getSnapshot(), 'sui', 1, SUI_TESTNET).constants).toMatchObject({
-      registryId: '0x4f25506780b22ca4b606a11bd32e787de3f49a99403f71af7f6c86e6400c0f51',
-      packageId: '0xa39fb5f182ca67bad33ed13cb40d733601cc23b11f8105e2f218f550f442531d',
+      registryId: '0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788',
+      packageId: '0x7722b724eea283751a6d47cb99ad8f03b28a880cf44d6e85f5e9e40be31cd856',
     });
   });
 
@@ -122,8 +122,6 @@ describe('anchorFromRegistry', () => {
     ['eip155', BASE_SEPOLIA, { anchor: `0x${'22'.repeat(20)}` }],
     ['solana', SOLANA_DEVNET, { treasury: '7v91N7iZ9mNicL8WfG6cgSCKyRXydQjLh6UYBWwm6y1Q' }],
     ['solana', SOLANA_DEVNET, { treasury: '' }],
-    ['sui', SUI_TESTNET, { treasury: `0x${'22'.repeat(32)}` }],
-    ['sui', SUI_TESTNET, { treasury: '' }],
   ])('refuses an %s contract that this SDK does not know: %s %j', (family, caip2, change) => {
     const snapshot = withDeployments((deployment) =>
       deployment.caip2 === caip2 ? { ...deployment, ...change } : deployment,
@@ -133,7 +131,9 @@ describe('anchorFromRegistry', () => {
       expect.objectContaining({
         name: 'UnsupportedAnchorError',
         reason: 'anchor-mismatch',
-        message: expect.stringContaining('Update @zkpay/sdk to the latest version.') as string,
+        message: expect.stringMatching(
+          /does not know the \w+ \w+\. Update @zkpay\/sdk to the latest version\.$/,
+        ) as string,
       }) as Error,
     );
   });

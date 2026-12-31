@@ -1,8 +1,9 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { SUI_DENY_LIST_OBJECT_ID } from '@mysten/sui/utils';
-import { schemeConstants } from '../../src/sui/index.js';
 import compiled from './coin/test_coins.json' with { type: 'json' };
 import type { SuiNetwork } from './local-network.js';
+
+const FREEZE_LIST_OBJECT_ID = '0xcf';
 
 interface Issued {
   readonly packageId: string;
@@ -12,14 +13,14 @@ interface Issued {
 async function issueCoins(network: SuiNetwork): Promise<Issued> {
   const transaction = new Transaction();
   transaction.transferObjects([transaction.publish(compiled)], network.bank.toSuiAddress());
-  const { packageIds, listChanged } = await network.run(transaction);
-  return { packageId: packageIds[0] ?? '', find: (type) => listChanged(type)[0] ?? '' };
+  const { findChanged } = await network.run(transaction);
+  return { packageId: findChanged(/^package$/), find: findChanged };
 }
 
 class IssuedCoin {
   readonly type: string;
   readonly supply: string;
-  protected readonly network: SuiNetwork;
+  private readonly network: SuiNetwork;
   private readonly cap: string;
 
   protected constructor(
@@ -57,8 +58,7 @@ export class TestCoin extends IssuedCoin {
   }
 
   async freeze(address: string): Promise<void> {
-    const { freezeListObjectId } = schemeConstants();
-    await this.regulate('0x2::coin_regulation::freeze_address', freezeListObjectId, address);
+    await this.regulate('0x2::coin_regulation::freeze_address', FREEZE_LIST_OBJECT_ID, address);
   }
 }
 
@@ -72,14 +72,5 @@ export class DenylistedCoin extends IssuedCoin {
   /** Counts for a receiver from the next epoch on. */
   async deny(address: string): Promise<void> {
     await this.regulate('0x2::coin::deny_list_v2_add', SUI_DENY_LIST_OBJECT_ID, address);
-  }
-
-  waiveFeeIfDenied(transaction: Transaction): void {
-    const { packageId, registryId } = this.network;
-    transaction.moveCall({
-      target: `${packageId}::deposit::waive_fee_if_denied`,
-      typeArguments: [this.type],
-      arguments: [transaction.object(registryId), transaction.object(SUI_DENY_LIST_OBJECT_ID)],
-    });
   }
 }
