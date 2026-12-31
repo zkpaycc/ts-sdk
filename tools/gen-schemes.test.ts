@@ -213,16 +213,8 @@ describe('generateScheme', () => {
       }).toThrow('uncommitted changes');
     });
 
-    it('fails when build.json has no status', () => {
-      editBuildJson(scheme, { status: undefined });
-
-      expect(() => {
-        generate(scheme);
-      }).toThrow(`artifacts/${scheme}/build.json has no "status"`);
-    });
-
-    it('fails when the status is neither draft nor frozen', () => {
-      editBuildJson(scheme, { status: 'final' });
+    it.each(['final', undefined])('fails when the status is %s', (status) => {
+      editBuildJson(scheme, { status });
 
       expect(() => {
         generate(scheme);

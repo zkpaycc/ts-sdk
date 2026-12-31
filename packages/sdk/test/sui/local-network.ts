@@ -9,7 +9,13 @@ import { promisify } from 'node:util';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
-import { SUI_NATIVE_COIN_TYPE, chainIdentifierToNetworkRef } from '../../src/sui/index.js';
+import { digest as paymentDigest, type DecodedId } from '@zkpay/core';
+import {
+  SUI_NATIVE_COIN_TYPE,
+  chainIdentifierToNetworkRef,
+  formatSuiAddress,
+} from '../../src/sui/index.js';
+import { createSweepCalls, type SweepCalls } from '../../src/sui/sweep-calls.js';
 import { buildImmutablePublishTx } from '../../src/sui/sweep.js';
 import { startNode, stopNode } from '../child-process.js';
 
@@ -58,10 +64,9 @@ async function readFirstKey(directory: string): Promise<Ed25519Keypair> {
   return Ed25519Keypair.fromSecretKey(Buffer.from(first, 'base64').subarray(1));
 }
 
-export interface SuiConnectionInfo {
+export interface SharedSuiNetwork {
   readonly url: string;
-  readonly bankSecretKey: string;
-  readonly workerBankSecretKeys?: readonly string[];
+  readonly bankSecretKeys: readonly string[];
 }
 
 export class SuiNetwork {
@@ -80,22 +85,15 @@ export class SuiNetwork {
     this.client = new SuiGrpcClient({ baseUrl: url, network: 'localnet' });
   }
 
-  static async connectOrStart(options?: { readonly epochMs?: number }): Promise<SuiNetwork> {
+  static async connectOrStart(): Promise<SuiNetwork> {
     const shared = process.env['ZKPAY_SUI_LOCALNET'];
-    if (options?.epochMs === undefined && shared !== undefined) {
-      const info = JSON.parse(shared) as SuiConnectionInfo;
-      const workerKeys = info.workerBankSecretKeys ?? [];
-      const poolId = Number(process.env['VITEST_POOL_ID'] ?? '1');
-      const slot = Number.isInteger(poolId) && poolId > 0 ? poolId - 1 : 0;
-      const secretKey =
-        workerKeys.length > 0
-          ? (workerKeys[slot % workerKeys.length] ?? info.bankSecretKey)
-          : info.bankSecretKey;
-      const network = new SuiNetwork(info.url, Ed25519Keypair.fromSecretKey(secretKey));
-      await network.deployContract();
-      return network;
-    }
-    return SuiNetwork.start(options);
+    if (shared === undefined) return SuiNetwork.start();
+    const { url, bankSecretKeys } = JSON.parse(shared) as SharedSuiNetwork;
+    const worker = Number(process.env['VITEST_POOL_ID'] ?? '1') - 1;
+    const secretKey = bankSecretKeys[worker % bankSecretKeys.length] ?? '';
+    const network = new SuiNetwork(url, Ed25519Keypair.fromSecretKey(secretKey));
+    await network.deployContract();
+    return network;
   }
 
   static async start({ epochMs = DAY_MS } = {}): Promise<SuiNetwork> {
@@ -125,14 +123,6 @@ export class SuiNetwork {
     return banks.map((bank) => bank.getSecretKey());
   }
 
-  connectionInfo(workerBankSecretKeys?: readonly string[]): SuiConnectionInfo {
-    return {
-      url: this.url,
-      bankSecretKey: this.bank.getSecretKey(),
-      ...(workerBankSecretKeys === undefined ? {} : { workerBankSecretKeys }),
-    };
-  }
-
   async stop(): Promise<void> {
     await this.resources.disposeAsync();
   }
@@ -149,17 +139,26 @@ export class SuiNetwork {
     await this.waitFor(digest);
     const listChanged = (type: RegExp): string[] =>
       Object.keys(objectTypes).filter((id) => type.test(objectTypes[id] ?? ''));
-    const packageIds = effects.changedObjects
-      .filter(({ outputState }) => outputState === 'PackageWrite')
-      .map(({ objectId }) => objectId);
-    return { digest, events, packageIds, listChanged };
+    const published = effects.changedObjects.find(
+      ({ outputState }) => outputState === 'PackageWrite',
+    );
+    return { events, packageId: published?.objectId ?? '', listChanged };
   }
 
   async waitFor(digest: string): Promise<void> {
     await this.client.waitForTransaction({ digest, pollSchedule: [0, 50], timeout: LISTED_WITHIN_MS });
   }
 
-  async collectFees(to: string, coinType: string = SUI_NATIVE_COIN_TYPE, signer = this.bank) {
+  sweepCallsFor(transaction: Transaction, { fields, payload }: DecodedId): SweepCalls {
+    return createSweepCalls(transaction, {
+      packageId: this.packageId,
+      registryId: this.registryId,
+      destination: formatSuiAddress(fields.destination),
+      digest: paymentDigest(payload),
+    });
+  }
+
+  async collectFees(signer: Ed25519Keypair, coinType: string, to = signer.toSuiAddress()) {
     const transaction = new Transaction();
     const fees = transaction.moveCall({
       target: `${this.packageId}::deposit::collect_fees`,
@@ -248,7 +247,7 @@ export class SuiNetwork {
     const { chainIdentifier } = await this.client.getChainIdentifier();
     this.networkRef = chainIdentifierToNetworkRef(chainIdentifier);
     const published = await this.run(buildImmutablePublishTx(this.bank.toSuiAddress()));
-    this.packageId = published.packageIds[0] ?? '';
+    this.packageId = published.packageId;
     this.registryId = published.listChanged(/::deposit::Registry$/)[0] ?? '';
     this.feeCollectorCapId = published.listChanged(/::deposit::FeeCollectorCap$/)[0] ?? '';
   }

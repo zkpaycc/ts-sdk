@@ -102,8 +102,8 @@ export const exampleFixture: AdapterConformanceFixture<
   validId: makeExampleId(),
   otherId: makeExampleId({ networkRef: Uint8Array.of(2) }),
   invalidAnchorId: makeExampleId({ anchor: new Uint8Array(16).fill(0xbb) }),
-  deployment: { anchor: bytesToHex(EXAMPLE_ANCHOR), treasury: WALLET },
-  unknownDeployment: { anchor: 'bb'.repeat(16), treasury: WALLET },
+  deployment: { anchor: bytesToHex(EXAMPLE_ANCHOR) },
+  unknownDeployment: { anchor: 'bb'.repeat(16) },
   validAddresses: [{ text: WALLET, network: EXAMPLE_NETWORK }],
   invalidAddresses: [
     { text: 'not-an-address', expectedCode: 'ADDRESS_SHAPE' },

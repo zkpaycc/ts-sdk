@@ -13,14 +13,14 @@ interface Issued {
 async function issueCoins(network: SuiNetwork): Promise<Issued> {
   const transaction = new Transaction();
   transaction.transferObjects([transaction.publish(compiled)], network.bank.toSuiAddress());
-  const { packageIds, listChanged } = await network.run(transaction);
-  return { packageId: packageIds[0] ?? '', find: (type) => listChanged(type)[0] ?? '' };
+  const { packageId, listChanged } = await network.run(transaction);
+  return { packageId, find: (type) => listChanged(type)[0] ?? '' };
 }
 
 class IssuedCoin {
   readonly type: string;
   readonly supply: string;
-  protected readonly network: SuiNetwork;
+  private readonly network: SuiNetwork;
   private readonly cap: string;
 
   protected constructor(

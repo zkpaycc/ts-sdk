@@ -17,7 +17,7 @@ function flipLastBit(bytes: Uint8Array): Uint8Array {
 }
 
 describe('eip155Adapter', () => {
-  const { factory, factoryBytes, treasury } = schemeConstants();
+  const { factory, factoryBytes } = schemeConstants();
   const anchor = flipLastBit(factoryBytes);
 
   defineAdapterConformanceSuite(
@@ -27,8 +27,8 @@ describe('eip155Adapter', () => {
       validId: makeEvmId({ chainId: 8453n }),
       otherId: makeEvmId({ chainId: 1n }),
       invalidAnchorId: makeEvmId({ anchor }),
-      deployment: { anchor: factory, treasury },
-      unknownDeployment: { anchor: CHECKSUMMED, treasury },
+      deployment: { anchor: factory },
+      unknownDeployment: { anchor: CHECKSUMMED },
       validAddresses: [
         { text: CHECKSUMMED, network: BASE, canonicalText: CHECKSUMMED },
         { text: CHECKSUMMED.toLowerCase(), network: BASE, canonicalText: CHECKSUMMED },

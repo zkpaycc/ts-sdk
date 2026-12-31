@@ -2,7 +2,6 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
 import {
   DESTINATION_REFUSAL_CODES,
-  digest,
   type AssetRef,
   type SuiReader,
   type UnsignedSweep,
@@ -88,7 +87,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         suiAdapter.checkAnchor(makeSuiId(idOptions({ registry })), { reader }),
       ).resolves.toMatchObject({
         status: 'verified',
-        anchor: { constants: { packageId: copy.packageIds[0], registryId: registry } },
+        anchor: { constants: { packageId: copy.packageId, registryId: registry } },
       });
     });
 
@@ -193,10 +192,8 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       await network.pay({ to: deposit, balance: 40_000n, coin });
       await sweep([asset]);
 
-      await expect(network.collectFees(sweeper.toSuiAddress(), coin.type, sweeper)).rejects.toThrow(
-        'is owned by',
-      );
-      await network.collectFees(collector, coin.type);
+      await expect(network.collectFees(sweeper, coin.type)).rejects.toThrow('is owned by');
+      await network.collectFees(network.bank, coin.type, collector);
       await expect(network.readBalance(collector, coin.type)).resolves.toBe(350n);
     });
 
@@ -265,26 +262,7 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       if (dust === undefined) throw new Error('expected 1-unit coin');
       // `buildSweep` skips sums <= 1n, so invoke `sweep_coins` directly to mimic a stranger churning the dust coin.
       const churnTx = new Transaction();
-      const received = churnTx.makeMoveVec({
-        type: '0x2::transfer::Receiving<0x2::coin::Coin<0x2::sui::SUI>>',
-        elements: [
-          churnTx.receivingRef({
-            objectId: dust.coinObjectId,
-            version: dust.version,
-            digest: dust.digest,
-          }),
-        ],
-      });
-      churnTx.moveCall({
-        target: `${network.packageId}::deposit::sweep_coins`,
-        typeArguments: ['0x2::sui::SUI'],
-        arguments: [
-          churnTx.object(network.registryId),
-          received,
-          churnTx.pure.address(merchant),
-          churnTx.pure.vector('u8', [...digest(payment.id.payload)]),
-        ],
-      });
+      network.sweepCallsFor(churnTx, payment.id).sweepCoins('0x2::sui::SUI', [dust]);
       await network.run(churnTx, sweeper);
 
       await expect(simulateSweep(stale, reader)).resolves.toMatchObject({

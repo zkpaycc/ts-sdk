@@ -99,7 +99,7 @@ class PinnedArtifacts {
 
   readBuild(familyFields: readonly string[]): unknown {
     const build = this.readJson('build.json') as Record<string, unknown>;
-    const missing = ['status', ...familyFields].find((f) => build[f] === undefined);
+    const missing = familyFields.find((f) => build[f] === undefined);
     if (missing !== undefined) {
       throw new Error(`artifacts/${this.#slug}/build.json has no "${missing}"`);
     }

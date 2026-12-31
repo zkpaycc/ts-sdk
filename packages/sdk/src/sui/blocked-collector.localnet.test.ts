@@ -1,14 +1,13 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
-import { digest } from '@zkpay/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HAS_SUI, START_TIMEOUT_MS, SuiNetwork } from '../../test/sui/local-network.js';
 import { makeSuiPayment, type SuiPayment } from '../../test/sui/payment.js';
 import { DenylistedCoin, TestCoin } from '../../test/sui/test-coin.js';
 import { createSuiGrpcReader, type SuiGrpcReader } from './grpc.js';
-import { createSweepCalls, type SweepCalls } from './sweep-calls.js';
+import type { SweepCalls } from './sweep-calls.js';
 
-const EPOCH_MS = 2_000;
+const EPOCH_MS = 10_000;
 const TEST_TIMEOUT_MS = 60_000;
 
 type AddCall = (calls: SweepCalls, transaction: Transaction) => Promise<void> | void;
@@ -64,13 +63,7 @@ describe.skipIf(!HAS_SUI)(
 
       async function send(addCall: AddCall): Promise<void> {
         const transaction = new Transaction();
-        const calls = createSweepCalls(transaction, {
-          packageId: network.packageId,
-          registryId: network.registryId,
-          destination: merchant,
-          digest: digest(payment.id.payload),
-        });
-        await addCall(calls, transaction);
+        await addCall(network.sweepCallsFor(transaction, payment.id), transaction);
         await network.run(transaction);
       }
 
@@ -100,14 +93,13 @@ describe.skipIf(!HAS_SUI)(
 
       it('the fees wait until another address has the cap', async () => {
         await send(sweepBalance);
-        const blocked = collector.toSuiAddress();
-        await expect(network.collectFees(blocked, coin.type, collector)).rejects.toThrow(
+        await expect(network.collectFees(collector, coin.type)).rejects.toThrow(
           /AddressDeniedForCoin|Frozen/,
         );
 
         const next = await network.createWallet();
         await giveCap(collector, next);
-        await network.collectFees(next.toSuiAddress(), coin.type, next);
+        await network.collectFees(next, coin.type);
         await giveCap(next, collector);
 
         const collected = await network.readBalance(next.toSuiAddress(), coin.type);
