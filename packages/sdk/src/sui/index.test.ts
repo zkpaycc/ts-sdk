@@ -16,12 +16,7 @@ import {
   makeSuiId,
 } from '../../test/sui/payment.js';
 import { WrongNetworkError } from '../errors.js';
-import {
-  createSuiGraphqlReader,
-  normalizeSuiAddress,
-  schemeConstants,
-  suiAdapter,
-} from './index.js';
+import { createSuiGraphqlReader, normalizeSuiAddress, suiAdapter } from './index.js';
 
 const node = await FakeSuiNode.start();
 afterAll(() => {
@@ -30,11 +25,6 @@ afterAll(() => {
 
 describe('the Sui adapter', () => {
   const reader = createSuiGraphqlReader(node.graphqlUrl);
-  const deployment = {
-    anchor: REGISTRY_ID,
-    treasury: schemeConstants().treasury,
-    packageId: PACKAGE_ID,
-  };
 
   defineAdapterConformanceSuite(
     { it },
@@ -43,8 +33,7 @@ describe('the Sui adapter', () => {
       validId: makeSuiId(),
       otherId: makeSuiId({ networkRef: MAINNET_REF }),
       invalidAnchorId: makeSuiId({ networkRef: MAINNET_REF }),
-      deployment,
-      unknownDeployment: { ...deployment, treasury: MERCHANT },
+      deployment: { anchor: REGISTRY_ID, packageId: PACKAGE_ID },
       reader,
       validAddresses: ['0xb0b', MERCHANT].map((text) => ({
         text,

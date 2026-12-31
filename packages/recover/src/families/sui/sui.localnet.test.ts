@@ -211,7 +211,6 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
         typeArguments: ['0x2::sui::SUI'],
         arguments: [
           tx.object(network.registryId),
-          tx.object('0xcf'),
           received,
           tx.pure.address(merchant),
           tx.pure.vector('u8', paymentDigest),
@@ -292,7 +291,6 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
           typeArguments: ['0x2::sui::SUI'],
           arguments: [
             tx.object(network.registryId),
-            tx.object('0xcf'),
             received,
             tx.pure.address(merchant),
             tx.pure.vector('u8', paymentDigest),

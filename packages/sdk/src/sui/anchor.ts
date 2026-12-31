@@ -1,6 +1,5 @@
 import {
   FAMILY_CODES,
-  UnsupportedAnchorError,
   type AnchorCheck,
   type AnchorFailure,
   type DecodedId,
@@ -10,34 +9,21 @@ import {
 } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
-import { formatSuiAddress, parseSuiAddress } from './address.js';
+import { formatSuiAddress } from './address.js';
 import { chainIdentifierToNetworkRef } from './network.js';
-import {
-  decodeRegistryTreasury,
-  findPackageFailure,
-  parseRegistryPackageId,
-} from './package-check.js';
+import { findPackageFailure, parseRegistryPackageId } from './package-check.js';
 import { schemeConstants } from './scheme.js';
 
 export interface SuiObjectMetadata {
   readonly ownerType: string;
-  /** BCS bytes of the Move struct, starting with the 32-byte object id. A package has none. */
-  readonly contents: Uint8Array | undefined;
 }
 
-export function deploymentConstants({
-  anchor,
-  treasury,
-  packageId,
-}: ListedDeployment): SchemeConstants {
-  const constants = schemeConstants();
-  if (treasury.toLowerCase() !== constants.treasury) {
-    throw new UnsupportedAnchorError(
-      `This version of @zkpay/sdk does not know a Registry that pays its fee to "${treasury}". Update @zkpay/sdk to the latest version.`,
-      'anchor-mismatch',
-    );
-  }
-  return { ...constants, registryId: anchor, ...(packageId === undefined ? {} : { packageId }) };
+export function deploymentConstants({ anchor, packageId }: ListedDeployment): SchemeConstants {
+  return {
+    ...schemeConstants(),
+    registryId: anchor,
+    ...(packageId === undefined ? {} : { packageId }),
+  };
 }
 
 function unsupported(reason: AnchorFailure): AnchorCheck {
@@ -52,7 +38,7 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
   const registryId = formatSuiAddress(anchor);
   const registry = await reader.getObject(registryId);
   if (registry === null) return unsupported('not-deployed');
-  const { ownerType, contents } = registry.content as SuiObjectMetadata;
+  const { ownerType } = registry.content as SuiObjectMetadata;
   const packageId = parseRegistryPackageId(registry.type ?? '');
   if (packageId === null || ownerType !== 'Shared') return unsupported('anchor-mismatch');
 
@@ -61,17 +47,13 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
   const failure = findPackageFailure(packageId, suiPackage);
   if (failure !== undefined) return unsupported(failure);
 
-  const constants = schemeConstants();
-  if (!bytesEqual(decodeRegistryTreasury(contents, anchor), parseSuiAddress(constants.treasury))) {
-    return unsupported('anchor-mismatch');
-  }
   const verified = issueVerifiedAnchor({
     family: 'sui',
     scheme: 1,
     anchor,
     network: networkRef,
     source: 'chain',
-    constants: { ...constants, registryId, packageId },
+    constants: { ...schemeConstants(), registryId, packageId },
   });
   return { status: 'verified', anchor: verified };
 }

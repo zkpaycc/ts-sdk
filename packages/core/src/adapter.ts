@@ -180,7 +180,7 @@ export type FamilyReader<F extends FamilyName = FamilyName> = F extends keyof Fa
 
 export interface ListedDeployment {
   readonly anchor: string;
-  readonly treasury: string;
+  readonly treasury?: string;
   readonly packageId?: string;
 }
 

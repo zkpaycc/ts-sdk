@@ -10,7 +10,7 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { SUI_NATIVE_COIN_TYPE, chainIdentifierToNetworkRef } from '../../src/sui/index.js';
-import { buildCreateRegistryTx, buildImmutablePublishTx } from '../../src/sui/sweep.js';
+import { buildImmutablePublishTx } from '../../src/sui/sweep.js';
 import { startNode, stopNode } from '../child-process.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -64,6 +64,7 @@ export class SuiNetwork {
   networkRef: Uint8Array = new Uint8Array();
   packageId = '';
   registryId = '';
+  feeCollectorCapId = '';
   private resources = new AsyncDisposableStack();
 
   private constructor(url: string, bank: Ed25519Keypair) {
@@ -119,10 +120,15 @@ export class SuiNetwork {
     await this.client.waitForTransaction({ digest, pollSchedule: [0, 50], timeout: LISTED_WITHIN_MS });
   }
 
-  async createRegistry(transaction: Transaction): Promise<string> {
-    const [registryId] = (await this.run(transaction)).listChanged(/::deposit::Registry$/);
-    if (registryId === undefined) throw new Error('No Registry was created');
-    return registryId;
+  async collectFees(to: string, coinType: string = SUI_NATIVE_COIN_TYPE, signer = this.bank) {
+    const transaction = new Transaction();
+    const fees = transaction.moveCall({
+      target: `${this.packageId}::deposit::collect_fees`,
+      typeArguments: [coinType],
+      arguments: [transaction.object(this.registryId), transaction.object(this.feeCollectorCapId)],
+    });
+    transaction.transferObjects([fees], to);
+    await this.run(transaction, signer);
   }
 
   async pay(...payments: readonly Money[]): Promise<void> {
@@ -200,11 +206,11 @@ export class SuiNetwork {
   }
 
   private async deployContract(): Promise<void> {
-    const deployer = this.bank.toSuiAddress();
     const { chainIdentifier } = await this.client.getChainIdentifier();
     this.networkRef = chainIdentifierToNetworkRef(chainIdentifier);
-    const { packageIds } = await this.run(buildImmutablePublishTx(deployer));
-    this.packageId = packageIds[0] ?? '';
-    this.registryId = await this.createRegistry(buildCreateRegistryTx(deployer, this.packageId));
+    const published = await this.run(buildImmutablePublishTx(this.bank.toSuiAddress()));
+    this.packageId = published.packageIds[0] ?? '';
+    this.registryId = published.listChanged(/::deposit::Registry$/)[0] ?? '';
+    this.feeCollectorCapId = published.listChanged(/::deposit::FeeCollectorCap$/)[0] ?? '';
   }
 }

@@ -1,7 +1,7 @@
 import { base64 } from '@scure/base';
 import type { AnchorFailure, SuiPackageInfo } from '@zkpay/core';
 import { bytesEqual } from '@zkpay/core/bytes';
-import { SUI_ADDRESS_LENGTH, normalizeSuiAddress, parseSuiAddress } from './address.js';
+import { normalizeSuiAddress, parseSuiAddress } from './address.js';
 import { patchMoveModuleSelfAddress } from './move-module.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 
@@ -39,18 +39,4 @@ export function findPackageFailure(
   return actual !== undefined && Object.keys(others).length === 0 && bytesEqual(actual, expected)
     ? undefined
     : 'code-mismatch';
-}
-
-/** The BCS bytes of a `Registry` are its object id and its treasury. */
-export function decodeRegistryTreasury(
-  contents: Uint8Array | undefined,
-  registryId: Uint8Array,
-): Uint8Array {
-  if (
-    contents?.length !== 2 * SUI_ADDRESS_LENGTH ||
-    !bytesEqual(contents.subarray(0, SUI_ADDRESS_LENGTH), registryId)
-  ) {
-    throw new RangeError('The contents of the Registry are missing or belong to another object');
-  }
-  return contents.slice(SUI_ADDRESS_LENGTH);
 }

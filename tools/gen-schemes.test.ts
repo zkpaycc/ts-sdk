@@ -138,7 +138,7 @@ async function writeSuiArtifacts(): Promise<void> {
   const digest = Buffer.from((sui['packageDigestHex'] as string).slice(2), 'hex');
   writeContractsFile(
     'artifacts/sui-1/build.json',
-    JSON.stringify({ status: sui['status'], treasury: sui['treasury'] }),
+    JSON.stringify({ status: sui['status'] }),
   );
   writeContractsFile(
     'artifacts/sui-1/modules.json',
@@ -213,12 +213,12 @@ describe('generateScheme', () => {
       }).toThrow('uncommitted changes');
     });
 
-    it('fails when build.json has no treasury', () => {
-      editBuildJson(scheme, { treasury: undefined });
+    it('fails when build.json has no status', () => {
+      editBuildJson(scheme, { status: undefined });
 
       expect(() => {
         generate(scheme);
-      }).toThrow(`artifacts/${scheme}/build.json has no "treasury"`);
+      }).toThrow(`artifacts/${scheme}/build.json has no "status"`);
     });
 
     it('fails when the status is neither draft nor frozen', () => {
@@ -228,6 +228,14 @@ describe('generateScheme', () => {
         generate(scheme);
       }).toThrow('status must be draft or frozen');
     });
+  });
+
+  it.each(['eip155-1', 'solana-1'] as const)('fails when the build.json of %s has no treasury', (scheme) => {
+    editBuildJson(scheme, { treasury: undefined });
+
+    expect(() => {
+      generate(scheme);
+    }).toThrow(`artifacts/${scheme}/build.json has no "treasury"`);
   });
 
   it('writes the EVM factory initcode to its own module', async () => {
@@ -273,20 +281,6 @@ describe('generateScheme', () => {
     expect(() => {
       generate('solana-1');
     }).toThrow(`artifacts/solana-1/build.json ${field}`);
-  });
-
-  it.each([
-    null,
-    '',
-    `0x${'0'.repeat(64)}`,
-    '0x8f7c',
-    `0x${'AB'.repeat(32)}`,
-  ])('fails when the Sui treasury is %j', (treasury) => {
-    editBuildJson('sui-1', { treasury });
-
-    expect(() => {
-      generate('sui-1');
-    }).toThrow('artifacts/sui-1/build.json treasury must be');
   });
 
   it('fails when Move.lock pins two Sui framework revisions', () => {

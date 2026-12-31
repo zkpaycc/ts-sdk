@@ -9,10 +9,7 @@ interface ObjectNode {
   readonly address: string;
   readonly owner?: Nullable<{ readonly __typename: string }>;
   readonly asMoveObject?: Nullable<{
-    readonly contents?: Nullable<{
-      readonly type?: Nullable<{ readonly repr: string }>;
-      readonly bcs?: Nullable<string>;
-    }>;
+    readonly contents?: Nullable<{ readonly type?: Nullable<{ readonly repr: string }> }>;
   }>;
 }
 
@@ -50,7 +47,7 @@ query ($id: SuiAddress!) {
   object(address: $id) {
     address
     owner { __typename }
-    asMoveObject { contents { type { repr } bcs } }
+    asMoveObject { contents { type { repr } } }
   }
 }`;
 
@@ -87,11 +84,8 @@ query ($digest: String!) {
 
 function toObjectInfo({ address, owner, asMoveObject }: ObjectNode): SuiObjectInfo | undefined {
   if (!owner) return undefined;
-  const { type, bcs } = asMoveObject?.contents ?? {};
-  const content: SuiObjectMetadata = {
-    ownerType: owner.__typename,
-    contents: typeof bcs === 'string' ? base64.decode(bcs) : undefined,
-  };
+  const type = asMoveObject?.contents?.type;
+  const content: SuiObjectMetadata = { ownerType: owner.__typename };
   return {
     objectId: normalizeSuiAddress(address),
     ...(type ? { type: type.repr } : {}),

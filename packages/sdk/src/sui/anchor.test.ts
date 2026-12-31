@@ -4,7 +4,6 @@ import type { SuiReader } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   OBJECT_DIGEST,
-  encodeRegistry,
   type FakeRegistry,
   type ReadFailure,
 } from '../../test/sui/fake-chain.js';
@@ -13,7 +12,6 @@ import { MAINNET_REF, PACKAGE_ID, REGISTRY_ID, makeSuiId } from '../../test/sui/
 import { checkAnchor } from './anchor.js';
 import { createSuiGrpcReader } from './grpc.js';
 import { createSuiGraphqlReader } from './reader.js';
-import { schemeConstants } from './scheme.js';
 import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 
 const OTHER_ID = `0x${'22'.repeat(32)}`;
@@ -75,25 +73,12 @@ describe.each([
   });
 
   it.each<[string, Partial<FakeRegistry>]>([
-    ['pays its fees to somebody else', { contents: encodeRegistry(REGISTRY_ID, OTHER_ID) }],
     ['is an object of another type', { type: `${PACKAGE_ID}::deposit::Other` }],
     ['is of a type inside another type', { type: `0x2::coin::Coin<${PACKAGE_ID}::deposit::Registry>` }],
     ['belongs to one account', { owner: 'AddressOwner' }],
   ])('is refused when the Registry %s', async (_case, change) => {
     node.chain.registry = { ...(node.chain.registry as FakeRegistry), ...change };
     await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'anchor-mismatch' });
-  });
-
-  it.each<[string, Uint8Array | null]>([
-    ['missing', null],
-    ['empty', new Uint8Array()],
-    ['only the id', encodeRegistry().slice(0, 32)],
-    ['one byte short', encodeRegistry().slice(0, 63)],
-    ['one byte long', new Uint8Array([...encodeRegistry(), 0])],
-    ['those of another object', encodeRegistry(OTHER_ID)],
-  ])('stays unchecked when the contents of the Registry are %s', async (_case, contents) => {
-    node.chain.registry = { ...(node.chain.registry as FakeRegistry), contents };
-    await expect(check()).resolves.toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
   });
 
   it('is not deployed without its Registry', async () => {
@@ -223,9 +208,5 @@ describe('a Sui anchor', () => {
       status: 'unsupported',
       reason: 'unknown-scheme',
     });
-  });
-
-  it('pays its fees to the treasury of the scheme', () => {
-    expect(schemeConstants().treasury).toBe(SUI_1_SCHEME.treasury);
   });
 });
