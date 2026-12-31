@@ -206,7 +206,7 @@ Every error extends `ZkpayError` and has a `code`.
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
 | `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Sui, `cause` has the reason |
 | `PaymentUnconfirmedError` | The payer's wallet took a payment but doesn't say whether it went through. The payment can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later |
-| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
+| `PaymentRefusedError` | `prepareSolanaPayment` tried the payment and the network would not take it, so nothing was sent. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 
@@ -231,7 +231,6 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. An app that Vite or esbuild bundles takes the network's own `/pay` import from that table instead, because a bundler doesn't find the parts that this one loads. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. After a `PaymentFailedError` from `pay` nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 
@@ -246,6 +245,16 @@ Wallets, explorers and recovery tools use these. The main imports load no chain 
 Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), helpers for addresses and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
 
 To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. `adapter.checkAnchor(id, reader)` reads it from the chain, so it also works for a contract that isn't listed. On Sui it takes your RPC's word for which package a `Registry` belongs to, so use `anchorFromRegistry` when you pay.
+
+Each `/pay` is for a wallet or a checkout that sends the payment itself. It has a function to plan the payment, one to send it and one to read the receipt:
+
+| Networks | Plan | Send | Read the receipt |
+| --- | --- | --- | --- |
+| EVM | `planEvmPayment`, with the answer of `detectEvmAtomicCapability` as `atomicSupport` | `sendEvmPayment` | `decodeEvmPaymentReceipt` |
+| Solana | `prepareSolanaPayment`, which also tries the payment on your RPC | `sendSolanaPayment` | `decodeSolanaPaymentReceipt` |
+| Sui | `buildSuiPaymentTransaction` | `sendSuiPayment` | `decodeSuiPaymentReceipt` |
+
+When sending fails with a `PaymentFailedError`, nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error from sending, look first whether the payment went through.
 
 Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds. `computeProtocolFee` from `@zkpay/sdk` splits an amount into what the merchant gets and the fee, the same way on every network.
 
