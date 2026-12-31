@@ -11,8 +11,7 @@ export function readText(element: HTMLElement, attribute: string): string | unde
   return text === '' ? undefined : text;
 }
 
-/** A page sets its attributes one by one. This runs `update` once, after all of them. */
-export function afterChanges(update: () => void): () => void {
+export function oncePerBatch(update: () => void): () => void {
   let isWaiting = false;
   return () => {
     if (isWaiting) return;
@@ -25,22 +24,33 @@ export function afterChanges(update: () => void): () => void {
 }
 
 /** Frameworks hand the JSON of an attribute to the property of the same name when there is one. */
-export type ListProperty<T> = string | readonly T[] | undefined;
+export type ListProperty<T> = string | readonly T[] | null | undefined;
 
-export function readList<T>(
-  element: HTMLElement,
-  name: string,
-  property: ListProperty<T>,
-): readonly T[] | undefined {
-  const list = property ?? readText(element, name);
-  if (typeof list !== 'string') return list;
+function parseJson(name: string, text: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(list);
-    if (Array.isArray(parsed)) return parsed as readonly T[];
+    return text.trim() === '' ? [] : JSON.parse(text);
   } catch {
     throw new Error(`"${name}" is not valid JSON`);
   }
-  throw new Error(`"${name}" has to be a list`);
+}
+
+export function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+export function readList<T extends object>(
+  name: string,
+  list: ListProperty<T>,
+  required: readonly (keyof T & string)[],
+): readonly T[] {
+  const entries: unknown = typeof list === 'string' ? parseJson(name, list) : (list ?? []);
+  if (!Array.isArray(entries)) throw new Error(`"${name}" has to be a list`);
+  for (const key of required) {
+    if (!entries.every((entry: Partial<T> | null) => isText(entry?.[key]))) {
+      throw new Error(`Every entry of "${name}" needs "${key}"`);
+    }
+  }
+  return entries as readonly T[];
 }
 
 /** A page can set a property before the element is registered. It then hides the accessor. */

@@ -65,7 +65,7 @@ const stop = watchZkpayPayment({
 });
 ```
 
-`onUpdate` gets every change, and `onTransfer` each transfer. `onError` gets every answer that failed or that disagrees with the payment id, and the watcher goes on. `pollIntervalMs` is 5000 by default.
+`onUpdate` gets every change, and `onTransfer` each transfer. `onError` gets every answer that failed or that disagrees with the payment id, and the watcher goes on. Nothing checks `deposit_address` here, so don't show that one to a customer. The checkout page and `<zkpay-channel>` compute the address themselves. `pollIntervalMs` is 5000 by default.
 
 ## Elements
 
@@ -96,16 +96,18 @@ registerZkpayElements();
 ></zkpay-channel>
 ```
 
-It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet. A channel keeps working after its contract was replaced by a newer one.
+It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet. An empty one is an error. A channel keeps working after its contract was replaced by a newer one.
 
 | Element | Attributes | Events |
 | --- | --- | --- |
 | `<zkpay-pay-button>` | `checkout-url` or `payment-id`, `label`, `display-amount`, `asset`, `mode`, `theme`, `disabled`, `options` | `zkpay-seen`, `zkpay-paid`, `zkpay-done`, `zkpay-cancel`, `zkpay-close` (popup only), `zkpay-error` |
 | `<zkpay-channel>` | `payment-id`, `expected-destination`, `channels`, `theme` | `zkpay-transfer-seen`, `zkpay-transfer-confirmed`, `zkpay-error` |
 
-`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties. A list that can't be read fires `zkpay-error`. `theme` is `light`, `dark` or `auto`.
+`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties, and whichever was set last counts. `payment-id` is used when `channels` is empty. A list that can't be read, or an entry without its `paymentId` or its `label`, `network` and `asset`, fires `zkpay-error`.
 
-Both elements work under a Content Security Policy with `style-src 'self'`. In Vue, set `isCustomElement: (tag) => tag.startsWith('zkpay-')`.
+The `detail` of a transfer event has the `transfer`. Its `match` is `expected` when the money counts for the channel. Anything else is another token or came over another network, and the element says so too. `theme` is `light`, `dark` or `auto`.
+
+Both elements work under a Content Security Policy with `style-src 'self'`. For `<zkpay-channel>` and `watchZkpayPayment`, `connect-src` needs `https://api.zkpay.cc` and `wss://rt.zkpay.cc`. Without the second one they poll. In Vue, set `isCustomElement: (tag) => tag.startsWith('zkpay-')`.
 
 ## Docs
 

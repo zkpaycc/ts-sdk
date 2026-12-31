@@ -64,6 +64,28 @@ describe('the contract for a new payment', () => {
     );
   });
 
+  it.each(['issuance-closed', 'recovery-only'])(
+    'is not one that the caller picked either when it is %s',
+    (status) => {
+      const chains = createChains(withStatus(BASE_SEPOLIA, status));
+      const network = resolveNetwork(chains.registry, 'base-sepolia');
+      const adapter = adapterOn(chains, network);
+      const picked = anchorOfPayment(chains, network, adapter, 1);
+
+      expect(() => anchorForNewPayment(chains, network, adapter, picked)).toThrow(
+        'is closed for new payments',
+      );
+    },
+  );
+
+  it('can be one that the registry does not list', () => {
+    const chains = createChains(withStatus(BASE_SEPOLIA, 'planned'));
+    const network = resolveNetwork(chains.registry, 'base-sepolia');
+    const own = anchorOnBaseSepolia(createChains());
+
+    expect(anchorForNewPayment(chains, network, adapterOn(chains, network), own)).toBe(own);
+  });
+
   it('needs an update when only a newer one is open', () => {
     const chains = createChains(withSecondScheme('issuance-closed', 'active'));
 

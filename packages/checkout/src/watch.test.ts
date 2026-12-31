@@ -45,6 +45,8 @@ describe('watchZkpayPayment', () => {
     minted = await mint({ amount: '10000000' });
     answerWith(toPayment(minted));
     FakeSocket.opened = [];
+    FakeSocket.isBlocked = false;
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     vi.useFakeTimers();
   });
 
@@ -53,6 +55,7 @@ describe('watchZkpayPayment', () => {
     stop = undefined;
     vi.useRealTimers();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('reads the payment and listens to its socket', async () => {
@@ -197,62 +200,155 @@ describe('watchZkpayPayment', () => {
     expect(sequences()).toEqual([0]);
   });
 
-  it('polls after the socket closed, connects again and then stops to poll', async () => {
+  it('keeps polling until the API answered after the socket opened', async () => {
     start();
+    await settle();
+    answer = () => new Response('{}', { status: 503 });
     FakeSocket.latest.open();
     await settle();
-    FakeSocket.latest.drop();
-    expect(FakeSocket.opened).toHaveLength(1);
+    expect(sequences()).toEqual([0]);
 
+    answerWith(toPayment(minted, { sequence: 4 }));
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(FakeSocket.opened).toHaveLength(2);
-
-    answerWith(toPayment(minted, { sequence: 7 }));
-    FakeSocket.latest.open();
-    await settle();
-    expect(sequences()).toEqual([0, 7]);
+    expect(sequences()).toEqual([0, 4]);
     fetchFn.mockClear();
     await vi.advanceTimersByTimeAsync(2 * POLL_MS);
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('waits longer after each failed connection', async () => {
+  it('reads again after the socket opened when the page failed on the read before', async () => {
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    answer = () => promise;
+    listeners.onUpdate.mockImplementationOnce(() => {
+      throw new Error('A bug of the page');
+    });
+    const onUnhandled = vi.fn();
+    process.once('unhandledRejection', onUnhandled);
     start();
-    for (let failures = 0; failures < 4; failures += 1) {
-      const attempts = FakeSocket.opened.length;
-      FakeSocket.latest.drop();
-      await vi.advanceTimersByTimeAsync(750 * 2 ** failures);
-      expect(FakeSocket.opened).toHaveLength(attempts);
-      await vi.advanceTimersByTimeAsync(500 * 2 ** failures);
-      expect(FakeSocket.opened).toHaveLength(attempts + 1);
-    }
-  });
-
-  it('waits longer too when the server drops each connection that it accepts', async () => {
-    start();
-    for (let failures = 0; failures < 4; failures += 1) {
-      const attempts = FakeSocket.opened.length;
-      FakeSocket.latest.open();
-      FakeSocket.latest.drop();
-      await vi.advanceTimersByTimeAsync(750 * 2 ** failures);
-      expect(FakeSocket.opened).toHaveLength(attempts);
-      await vi.advanceTimersByTimeAsync(500 * 2 ** failures);
-    }
-  });
-
-  it('connects again quickly after a connection that lasted', async () => {
-    start();
-    FakeSocket.latest.drop();
-    await vi.advanceTimersByTimeAsync(1_250);
-    FakeSocket.latest.drop();
-    await vi.advanceTimersByTimeAsync(2_500);
     FakeSocket.latest.open();
-    await vi.advanceTimersByTimeAsync(25_000);
-    const attempts = FakeSocket.opened.length;
-    FakeSocket.latest.drop();
-    await vi.advanceTimersByTimeAsync(1_250);
+    answerWith(toPayment(minted, { sequence: 5 }));
+    resolve(Response.json(toPayment(minted)));
+    await settle();
+    await vi.waitFor(() => {
+      expect(onUnhandled).toHaveBeenCalledOnce();
+    });
 
-    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+    expect(sequences()).toEqual([0, 5]);
+  });
+
+  describe('when it loses the socket', () => {
+    it('polls until it is connected again', async () => {
+      start();
+      FakeSocket.latest.open();
+      await settle();
+      FakeSocket.latest.drop();
+      answerWith(toPayment(minted, { sequence: 3 }));
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(sequences()).toEqual([0, 3]);
+      expect(FakeSocket.opened).toHaveLength(2);
+
+      answerWith(toPayment(minted, { sequence: 7 }));
+      FakeSocket.latest.open();
+      await settle();
+      expect(sequences()).toEqual([0, 3, 7]);
+      fetchFn.mockClear();
+      await vi.advanceTimersByTimeAsync(2 * POLL_MS);
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('polls when the browser does not allow the socket, and tries it again', async () => {
+      FakeSocket.isBlocked = true;
+      start();
+      await settle();
+      answerWith(toPayment(minted, { sequence: 1 }));
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(sequences()).toEqual([0, 1]);
+
+      FakeSocket.isBlocked = false;
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(FakeSocket.opened).toHaveLength(1);
+    });
+
+    it.each([
+      ['when the server is gone', false],
+      ['also when the server drops each connection that it accepts', true],
+    ])('waits longer after each failure, 30 seconds at most, %s', async (_, isAccepted) => {
+      start();
+      for (const pause of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+        const attempts = FakeSocket.opened.length;
+        if (isAccepted) FakeSocket.latest.open();
+        FakeSocket.latest.drop();
+        await vi.advanceTimersByTimeAsync(pause - 1);
+        expect(FakeSocket.opened).toHaveLength(attempts);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(FakeSocket.opened).toHaveLength(attempts + 1);
+      }
+    });
+
+    it('connects again quickly after a connection that lasted', async () => {
+      start();
+      FakeSocket.latest.drop();
+      await vi.advanceTimersByTimeAsync(1_000);
+      FakeSocket.latest.drop();
+      await vi.advanceTimersByTimeAsync(2_000);
+      FakeSocket.latest.open();
+      await vi.advanceTimersByTimeAsync(25_000);
+      const attempts = FakeSocket.opened.length;
+      FakeSocket.latest.drop();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(FakeSocket.opened).toHaveLength(attempts + 1);
+    });
+
+    it.each([
+      [0, 500],
+      [0.999, 1_499],
+    ])('does not come back together with all other pages: %d', async (random, pause) => {
+      vi.spyOn(Math, 'random').mockReturnValue(random);
+      start();
+      FakeSocket.latest.drop();
+      await vi.advanceTimersByTimeAsync(pause - 1);
+      expect(FakeSocket.opened).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(FakeSocket.opened).toHaveLength(2);
+    });
+
+    it('notices when the server no longer answers', async () => {
+      start();
+      FakeSocket.latest.open();
+      await settle();
+      const silent = FakeSocket.latest;
+      silent.isSilent = true;
+      await vi.advanceTimersByTimeAsync(25_000);
+      answerWith(toPayment(minted, { sequence: 9 }));
+      await vi.advanceTimersByTimeAsync(25_000 + POLL_MS);
+
+      expect(silent.isClosed).toBe(true);
+      expect(silent.sent).toEqual(['ping']);
+      expect(FakeSocket.opened).toHaveLength(2);
+      expect(sequences()).toEqual([0, 9]);
+    });
+  });
+
+  it('gives up on a read after 12 seconds and asks again', async () => {
+    const lost = new DOMException('The operation timed out', 'TimeoutError');
+    const timeout = new AbortController();
+    const waitFor = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal);
+    fetchFn.mockImplementationOnce(
+      (_, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(lost);
+          });
+        }),
+    );
+    start();
+    timeout.abort();
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    expect(waitFor).toHaveBeenCalledWith(12_000);
+    expect(listeners.onError).toHaveBeenCalledWith(lost);
+    expect(sequences()).toEqual([0]);
   });
 
   it('reports a refused read and goes on', async () => {
@@ -260,7 +356,7 @@ describe('watchZkpayPayment', () => {
     start();
     await settle();
     expect(listeners.onError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'HTTP 404 from https://api.example' }),
+      expect.objectContaining({ message: 'HTTP 404 from https://api.example/' }),
     );
 
     answerWith(toPayment(minted));
@@ -268,11 +364,34 @@ describe('watchZkpayPayment', () => {
     expect(sequences()).toEqual([0]);
   });
 
+  it('names an API behind the own server of the shop', async () => {
+    answer = () => new Response('{}', { status: 503 });
+    start({ apiBaseUrl: '/zkpay' });
+    await settle();
+
+    expect(listeners.onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'HTTP 503 from /zkpay' }),
+    );
+  });
+
+  it('reports nothing more once the page stops it in a callback', async () => {
+    const paid = { status: 'paid', amount_status: 'paid', transfers: [toTransfer()] };
+    answerWith(toPayment(minted, paid));
+    listeners.onUpdate.mockImplementationOnce(() => stop?.());
+    start();
+    await settle();
+
+    expect(listeners.onUpdate).toHaveBeenCalledOnce();
+    expect(listeners.onTransfer).not.toHaveBeenCalled();
+    expect(listeners.onPaid).not.toHaveBeenCalled();
+  });
+
   it('is silent after it was stopped', async () => {
     const { promise, resolve } = Promise.withResolvers<Response>();
     answer = () => promise;
     start();
     const socket = FakeSocket.latest;
+    socket.open();
     stop?.();
     resolve(Response.json(toPayment(minted)));
     receive({}, socket);
@@ -280,6 +399,7 @@ describe('watchZkpayPayment', () => {
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(socket.isClosed).toBe(true);
+    expect(socket.sent).toEqual([]);
     expect(FakeSocket.opened).toHaveLength(1);
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(listeners.onUpdate).not.toHaveBeenCalled();

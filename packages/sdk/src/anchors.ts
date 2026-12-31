@@ -5,7 +5,7 @@ import {
   type VerifiedAnchor,
 } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
-import { hexToBytes } from '@zkpay/core/bytes';
+import { bytesEqual, hexToBytes } from '@zkpay/core/bytes';
 import {
   isDeployed,
   isOpen,
@@ -80,11 +80,27 @@ function notOpenError(chains: Chains, network: Network): UnsupportedAnchorError 
   );
 }
 
+function isListedAsClosed(
+  chains: Chains,
+  network: Network,
+  adapter: AnyFamilyAdapter,
+  { scheme, anchor }: VerifiedAnchor,
+): boolean {
+  const deployment = findDeployment(chains, network, scheme);
+  if (deployment === undefined || !isDeployed(deployment) || isOpen(deployment)) return false;
+  return bytesEqual(adapter.parseAddress(deployment.anchor), anchor);
+}
+
 export function anchorForNewPayment(
   chains: Chains,
   network: Network,
   adapter: AnyFamilyAdapter,
+  override?: VerifiedAnchor,
 ): VerifiedAnchor {
+  if (override !== undefined) {
+    if (isListedAsClosed(chains, network, adapter, override)) throw notOpenError(chains, network);
+    return override;
+  }
   for (const scheme of adapter.schemes.toSorted((a, b) => b - a)) {
     const deployment = findOpenDeployment(chains, network, scheme);
     if (deployment !== undefined) return toAnchor(adapter, network, scheme, deployment);

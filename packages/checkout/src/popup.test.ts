@@ -42,6 +42,22 @@ describe('openZkpayCheckout', () => {
       expect(assign).toHaveBeenCalledWith('https://pay.example/p/zkpay1abc');
     });
 
+    it('keeps the path of a checkout that is not at the root', () => {
+      openZkpayCheckout({ paymentId: 'zkpay1abc', payOrigin: 'https://shop.example/pay/' });
+
+      expect(assign).toHaveBeenCalledWith('https://shop.example/pay/p/zkpay1abc');
+    });
+
+    it('opens a link of the shop when it is told which payment that is', () => {
+      const checkoutUrl = 'https://shop.example/checkout/4411';
+
+      expect(openZkpayCheckout({ checkoutUrl, paymentId: 'zkpay1abc' })).toMatchObject({
+        paymentId: 'zkpay1abc',
+        checkoutUrl,
+      });
+      expect(assign).toHaveBeenCalledWith(checkoutUrl);
+    });
+
     it('is used instead of a popup in a narrow window', () => {
       vi.stubGlobal('innerWidth', 390);
 
@@ -57,12 +73,18 @@ describe('openZkpayCheckout', () => {
     });
   });
 
-  it.each<[string, OpenZkpayCheckoutOptions]>([
-    ['nothing', {}],
-    ['a link without a payment', { checkoutUrl: 'https://pay.zkpay.cc/' }],
-    ['a script', { checkoutUrl: 'javascript:alert(1)//p/zkpay1abc' }],
-  ])('opens nothing for %s', (_, options) => {
-    expect(() => openZkpayCheckout(options)).toThrow('openZkpayCheckout');
+  it.each<[string, OpenZkpayCheckoutOptions, string]>([
+    ['nothing', {}, 'needs the checkoutUrl or the paymentId'],
+    ['text that is no payment id', { paymentId: 'abc' }, 'needs the checkoutUrl or the paymentId'],
+    ['a link without a payment', { checkoutUrl: 'https://pay.zkpay.cc/' }, 'needs the checkoutUrl'],
+    ['a script', { checkoutUrl: 'javascript:alert(1)//p/zkpay1abc' }, 'https:// or http://'],
+    [
+      'a script as the origin',
+      { paymentId: 'zkpay1abc', payOrigin: 'javascript:alert(1)//' },
+      'https:// or http://',
+    ],
+  ])('opens nothing for %s', (_, options, message) => {
+    expect(() => openZkpayCheckout(options)).toThrow(message);
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -141,7 +163,7 @@ describe('openZkpayCheckout', () => {
       expect(listeners.onPaid).not.toHaveBeenCalled();
     });
 
-    it('notices that the customer closed the window, and then stops to listen', async () => {
+    it('notices that the customer closed the window, and then stops listening', async () => {
       const { closed } = openPopup();
       popup.closed = true;
       await vi.advanceTimersByTimeAsync(300);

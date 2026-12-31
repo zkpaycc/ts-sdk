@@ -61,6 +61,47 @@ describe('<zkpay-pay-button>', () => {
     expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
   });
 
+  it('makes the link from a payment id', async () => {
+    await show({ 'payment-id': 'zkpay1abc', 'pay-origin': 'https://pay.example' });
+    await click('[data-pay]');
+
+    expect(assign).toHaveBeenCalledWith('https://pay.example/p/zkpay1abc');
+  });
+
+  it('opens a popup and passes its news on', async () => {
+    const popup = { closed: false, close: vi.fn() };
+    vi.stubGlobal('open', vi.fn(() => popup));
+    vi.stubGlobal('innerWidth', 1280);
+    await show({ mode: 'popup', 'checkout-url': CHECKOUT_URL });
+    const news = ['zkpay-seen', 'zkpay-paid', 'zkpay-done', 'zkpay-cancel', 'zkpay-close'];
+    const heard: string[] = [];
+    for (const type of news) element.addEventListener(type, () => heard.push(type));
+    const tell = (type: string): void => {
+      const data = { type: `zkpay:checkout:${type}`, paymentId: 'zkpay1abc' };
+      const message = Object.assign(new Event('message'), {
+        data,
+        origin: 'https://pay.zkpay.cc',
+        source: popup,
+      });
+      window.dispatchEvent(message);
+    };
+
+    await click('[data-pay]');
+    for (const type of ['seen', 'paid', 'done']) tell(type);
+    await click('[data-pay]');
+    tell('cancelled');
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(heard).toEqual([
+      'zkpay-seen',
+      'zkpay-paid',
+      'zkpay-done',
+      'zkpay-close',
+      'zkpay-cancel',
+      'zkpay-close',
+    ]);
+  });
+
   it('reports that it has no payment', async () => {
     await show();
     await click('[data-pay]');
@@ -115,6 +156,50 @@ describe('<zkpay-pay-button>', () => {
       expect(findButton('[data-pay]').disabled).toBe(false);
     });
 
+    it('never opens its own payment for an option that has none', async () => {
+      await show({ 'checkout-url': CHECKOUT_URL, options: JSON.stringify([OPTION]) });
+      await click('[data-pay]');
+      await click('[data-option="0"]');
+
+      expect(assign).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(
+        'openZkpayCheckout needs the checkoutUrl or the paymentId of a payment',
+      );
+    });
+
+    it('stays open when the page sets the same options again, and uses the new ones', async () => {
+      const createOld = vi.fn(() => Promise.resolve({ checkoutUrl: 'https://old.example' }));
+      const createNew = vi.fn(() => Promise.resolve({ checkoutUrl: CHECKOUT_URL }));
+      await show();
+      element.options = [{ ...OPTION, createPayment: createOld }];
+      await flush();
+      await click('[data-pay]');
+      element.options = [{ ...OPTION, createPayment: createNew }];
+      await flush();
+      expect(isChoosing()).toBe(true);
+
+      await click('[data-option="0"]');
+      expect(createOld).not.toHaveBeenCalled();
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+
+    it('uses the attribute when that is set after the property', async () => {
+      await show();
+      element.options = [{ ...OPTION, checkoutUrl: 'https://old.example' }];
+      element.setAttribute('options', JSON.stringify([{ ...OPTION, checkoutUrl: CHECKOUT_URL }]));
+      await flush();
+      await click('[data-option="0"]');
+
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+
+    it('shows their names as text', async () => {
+      const name = '<img src=x>';
+      await show({ options: JSON.stringify([{ id: 'x', label: name, network: name, asset: name }]) });
+
+      expect(findButton('[data-option="0"]').textContent).toBe(`${name}${name} / ${name}`);
+    });
+
     it('can be used again after a payment could not be created', async () => {
       await show();
       const createPayment = () => Promise.reject(new Error('No answer from the shop'));
@@ -135,10 +220,25 @@ describe('<zkpay-pay-button>', () => {
     it.each([
       ['[{', '"options" is not valid JSON'],
       ['{}', '"options" has to be a list'],
+      ['[null]', 'Every entry of "options" needs "label"'],
+      ['[{"label":"Base","network":"Base"}]', 'Every entry of "options" needs "asset"'],
     ])('reports a list that it cannot read: %s', async (options, message) => {
       await show({ options });
 
-      expect(onError).toHaveBeenCalledWith(message);
+      expect(onError).toHaveBeenCalledExactlyOnceWith(message);
+      expect(findButton('[data-pay]').textContent).toBe('Pay with zkpay');
+    });
+
+    it('reports the same mistake once, so that a page which answers it with a change ends', async () => {
+      await show();
+      const broken = () => [{ ...OPTION, asset: '' }];
+      element.addEventListener('zkpay-error', () => {
+        element.options = broken();
+      });
+      element.options = broken();
+      await flush();
+
+      expect(onError).toHaveBeenCalledOnce();
     });
   });
 });

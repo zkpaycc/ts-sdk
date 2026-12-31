@@ -3,8 +3,9 @@ import { openZkpayCheckout, type OpenZkpayCheckoutOptions } from '../popup.js';
 import {
   BaseElement,
   adoptEarlyProperty,
-  afterChanges,
   emit,
+  isText,
+  oncePerBatch,
   readList,
   readText,
   type ListProperty,
@@ -30,9 +31,14 @@ export class ZkpayPayButtonElement extends BaseElement {
   static readonly observedAttributes = ['label', 'display-amount', 'asset', 'disabled', 'options'];
 
   private readonly root = this.attachShadow({ mode: 'open' });
-  private ownOptions: ListProperty<PayOption>;
+  private list: ListProperty<PayOption>;
+  private choices: readonly PayOption[] = [];
+  private mistake: string | undefined;
+  private shown: string | undefined;
   private isBusy = false;
-  private readonly update = afterChanges(() => {
+  private readonly update = oncePerBatch(() => {
+    if (!this.isConnected) return;
+    this.readOptions();
     this.render();
   });
 
@@ -42,11 +48,11 @@ export class ZkpayPayButtonElement extends BaseElement {
   }
 
   get options(): ListProperty<PayOption> {
-    return this.ownOptions;
+    return this.list;
   }
 
   set options(list: ListProperty<PayOption>) {
-    this.ownOptions = list;
+    this.list = list;
     this.update();
   }
 
@@ -55,8 +61,9 @@ export class ZkpayPayButtonElement extends BaseElement {
     this.update();
   }
 
-  attributeChangedCallback(_name: string, before: string | null, after: string | null): void {
-    if (before !== after) this.update();
+  attributeChangedCallback(name: string, _before: string | null, after: string | null): void {
+    if (name === 'options') this.list = after;
+    this.update();
   }
 
   private describe(): string {
@@ -67,39 +74,43 @@ export class ZkpayPayButtonElement extends BaseElement {
     return readText(this, 'label') ?? (isPriced ? `Pay ${amount} ${asset}` : 'Pay with zkpay');
   }
 
-  private readOptions(): readonly PayOption[] {
+  private readOptions(): void {
     try {
-      return readList(this, 'options', this.ownOptions) ?? [];
+      this.choices = readList('options', this.list, ['label', 'network', 'asset']);
+      this.mistake = undefined;
     } catch (error: unknown) {
-      this.report(error);
-      return [];
+      this.choices = [];
+      const mistake = String(error);
+      if (mistake !== this.mistake) this.report(error);
+      this.mistake = mistake;
     }
   }
 
   private render(): void {
-    if (!this.isConnected) return;
-    const options = this.readOptions();
     const disabled = this.isBusy || this.hasAttribute('disabled') ? 'disabled' : '';
-    this.root.innerHTML = `
+    const html = `
       <button type="button" class="btn" data-pay ${disabled}>${escapeHtml(this.describe())}</button>
       <dialog aria-label="Choose network">
         <div class="dialog-head">
           <h2 class="dialog-title">Choose network</h2>
           <button type="button" class="btn outline" data-close>Close</button>
         </div>
-        <div class="opt-list">${options.map(renderOption).join('')}</div>
+        <div class="opt-list">${this.choices.map(renderOption).join('')}</div>
       </dialog>`;
+    if (html === this.shown) return;
+    this.shown = html;
+    this.root.innerHTML = html;
 
     const dialog = this.root.querySelector('dialog');
     this.onClick('[data-close]', () => dialog?.close());
     this.onClick('[data-pay]', () => {
-      if (options.length > 0) dialog?.showModal();
-      else void this.pay({});
+      if (this.choices.length > 0) dialog?.showModal();
+      else void this.pay(() => this.readOwnLink());
     });
-    for (const [index, option] of options.entries()) {
+    for (const index of this.choices.keys()) {
       this.onClick(`[data-option="${String(index)}"]`, () => {
         dialog?.close();
-        void this.pay(option);
+        void this.pay(() => this.linkOf(this.choices[index]));
       });
     }
   }
@@ -108,18 +119,21 @@ export class ZkpayPayButtonElement extends BaseElement {
     this.root.querySelector(selector)?.addEventListener('click', handle);
   }
 
-  private async pay(option: Partial<PayOption>): Promise<void> {
+  private async pay(findLink: () => CheckoutLink | Promise<CheckoutLink>): Promise<void> {
     try {
-      this.open(await this.findLink(option));
+      this.open(await findLink());
     } catch (error: unknown) {
       this.report(error);
     }
   }
 
-  private async findLink({ checkoutUrl, paymentId, createPayment }: Partial<PayOption>): Promise<CheckoutLink> {
-    if (checkoutUrl !== undefined || paymentId !== undefined) return { checkoutUrl, paymentId };
-    if (createPayment === undefined) {
-      return { checkoutUrl: readText(this, 'checkout-url'), paymentId: readText(this, 'payment-id') };
+  private readOwnLink(): CheckoutLink {
+    return { checkoutUrl: readText(this, 'checkout-url'), paymentId: readText(this, 'payment-id') };
+  }
+
+  private async linkOf({ checkoutUrl, paymentId, createPayment }: Partial<PayOption> = {}): Promise<CheckoutLink> {
+    if (createPayment === undefined || isText(checkoutUrl) || isText(paymentId)) {
+      return { checkoutUrl, paymentId };
     }
     this.setBusy(true);
     try {

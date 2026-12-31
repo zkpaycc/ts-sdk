@@ -99,7 +99,7 @@ export async function mintOn(
 ): Promise<MintedId> {
   const network = resolveNetwork(chains.registry, params.network);
   const adapter = adapterOn(chains, network);
-  const anchor = target.anchor ?? anchorForNewPayment(chains, network, adapter);
+  const anchor = anchorForNewPayment(chains, network, adapter, target.anchor);
   const { raw } = resolveAsset(params.asset, network, chains.registry, adapter);
   const { destination } = target;
   const id = encodeId({

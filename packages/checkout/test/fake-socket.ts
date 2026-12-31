@@ -1,5 +1,6 @@
 export class FakeSocket extends EventTarget {
   static opened: FakeSocket[] = [];
+  static isBlocked = false;
 
   static get latest(): FakeSocket {
     const socket = FakeSocket.opened.at(-1);
@@ -10,15 +11,18 @@ export class FakeSocket extends EventTarget {
   readonly url: string;
   readonly sent: string[] = [];
   isClosed = false;
+  isSilent = false;
 
   constructor(url: string) {
     super();
+    if (FakeSocket.isBlocked) throw new DOMException('Blocked', 'SecurityError');
     this.url = url;
     FakeSocket.opened.push(this);
   }
 
   send(text: string): void {
     this.sent.push(text);
+    if (text === 'ping' && !this.isSilent) this.receive('pong');
   }
 
   close(): void {

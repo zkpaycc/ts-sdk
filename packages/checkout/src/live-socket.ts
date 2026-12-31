@@ -10,10 +10,8 @@ interface LiveSocketOptions {
   readonly onClose: () => void;
 }
 
-/** Spreads the pages out, so that they do not all come back in the same second. */
-function pauseAfter(failures: number): number {
-  const pause = Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** failures);
-  return pause * (0.8 + Math.random() * 0.4);
+function withJitter(pause: number): number {
+  return pause * (0.5 + Math.random());
 }
 
 export function keepSocketOpen({
@@ -23,43 +21,74 @@ export function keepSocketOpen({
   onMessage,
   onClose,
 }: LiveSocketOptions): () => void {
-  let isStopped = false;
   let failures = 0;
   let socket: WebSocket | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
   let reconnect: ReturnType<typeof setTimeout> | undefined;
 
-  function connect(): void {
-    const current = new WebSocketCtor(url);
-    socket = current;
-    current.addEventListener('open', () => {
-      if (isStopped) {
-        current.close();
+  /** Safari and Firefox throw when the Content Security Policy of the page forbids the server. */
+  function createSocket(): WebSocket | undefined {
+    try {
+      return new WebSocketCtor(url);
+    } catch {
+      return undefined;
+    }
+  }
+
+  function hangUp(): void {
+    clearInterval(ping);
+    const last = socket;
+    socket = undefined;
+    last?.close();
+  }
+
+  function connectLater(): void {
+    hangUp();
+    const pause = Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** failures);
+    failures += 1;
+    reconnect = setTimeout(connect, withJitter(pause));
+    onClose();
+  }
+
+  function keepAwake(current: WebSocket): void {
+    let hasAnswered = true;
+    current.addEventListener('message', () => {
+      hasAnswered = true;
+    });
+    ping = setInterval(() => {
+      if (!hasAnswered) {
+        connectLater();
         return;
       }
-      ping = setInterval(() => {
-        failures = 0;
-        current.send('ping');
-      }, PING_MS);
+      failures = 0;
+      hasAnswered = false;
+      current.send('ping');
+    }, PING_MS);
+  }
+
+  function connect(): void {
+    const current = createSocket();
+    socket = current;
+    if (current === undefined) {
+      connectLater();
+      return;
+    }
+    current.addEventListener('open', () => {
+      if (socket !== current) return;
+      keepAwake(current);
       onOpen();
     });
     current.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-      if (!isStopped && typeof data === 'string' && data !== 'pong') onMessage(data);
+      if (socket === current && typeof data === 'string' && data !== 'pong') onMessage(data);
     });
     current.addEventListener('close', () => {
-      clearInterval(ping);
-      if (isStopped) return;
-      reconnect = setTimeout(connect, pauseAfter(failures));
-      failures += 1;
-      onClose();
+      if (socket === current) connectLater();
     });
   }
   connect();
 
   return () => {
-    isStopped = true;
-    clearInterval(ping);
     clearTimeout(reconnect);
-    socket?.close();
+    hangUp();
   };
 }

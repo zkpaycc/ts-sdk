@@ -13,6 +13,7 @@ import { eip155Adapter } from '@zkpay/sdk/evm';
 import { anchorFromRegistry } from '@zkpay/sdk/mint';
 import { solanaAdapter } from '@zkpay/sdk/solana';
 import { suiAdapter } from '@zkpay/sdk/sui';
+import { isText } from './element.js';
 
 export interface ChannelAddress {
   readonly paymentId: string;
@@ -38,7 +39,7 @@ function requireServed({ caip2 }: Network, scheme: string): void {
 
 export async function readChannelAddress(
   paymentId: string,
-  expectedDestination = '',
+  expectedDestination?: string | null,
 ): Promise<ChannelAddress> {
   const decoded = decodeId(paymentId);
   const { networkRef, destination, scheme, anchor: contract } = decoded.fields;
@@ -46,9 +47,13 @@ export async function readChannelAddress(
   const network = getNetworkByRef(adapter.family, networkRef);
   if (network === undefined) throw new Error('zkpay does not list the network of this payment id');
   if (!decoded.payable) throw new Error('This payment id needs a newer version of zkpay');
-  const expected = expectedDestination.trim();
-  if (expected !== '' && !bytesEqual(adapter.parseAddress(expected), destination)) {
-    throw new Error('This payment id does not pay the expected wallet');
+  if (expectedDestination !== undefined) {
+    if (!isText(expectedDestination)) {
+      throw new Error('The wallet that has to get the money is missing');
+    }
+    if (!bytesEqual(adapter.parseAddress(expectedDestination.trim()), destination)) {
+      throw new Error('This payment id does not pay the expected wallet');
+    }
   }
 
   requireServed(network, `${adapter.family}/${String(scheme)}`);

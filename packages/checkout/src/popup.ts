@@ -1,4 +1,4 @@
-import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
+import { toPageUrl, toPaymentPage } from './checkout-page.js';
 
 export type CheckoutMode = 'redirect' | 'popup';
 
@@ -51,19 +51,16 @@ const MOBILE_BREAKPOINT = 640;
 const CLOSE_POLL_MS = 300;
 const PAYMENT_PATH = /\/p\/(zkpay1[0-9a-z]+)/i;
 
-function toCheckoutPage(link: string, payOrigin: string): URL {
-  const url = new URL(link, payOrigin);
-  if (url.protocol === 'https:' || url.protocol === 'http:') return url;
-  throw new Error('openZkpayCheckout opens only https:// and http:// links');
-}
-
 function resolveTarget({
   checkoutUrl,
-  paymentId = '',
-  payOrigin = DEFAULT_ENDPOINTS.pay,
+  paymentId,
+  payOrigin,
 }: OpenZkpayCheckoutOptions): CheckoutTarget {
-  const url = toCheckoutPage(checkoutUrl ?? `/p/${paymentId.trim().toLowerCase()}`, payOrigin);
-  const [, shownId] = PAYMENT_PATH.exec(url.pathname) ?? PAYMENT_PATH.exec(url.hash) ?? [];
+  const page = toPaymentPage((paymentId ?? '').trim().toLowerCase(), payOrigin);
+  const url = checkoutUrl == null ? page : toPageUrl(checkoutUrl, page.origin);
+  const [, shownId] = [url.pathname, url.hash, page.pathname]
+    .map((text) => PAYMENT_PATH.exec(text))
+    .find((match) => match !== null) ?? [];
   if (shownId === undefined) {
     throw new Error('openZkpayCheckout needs the checkoutUrl or the paymentId of a payment');
   }
@@ -112,15 +109,18 @@ function followPopup(
   { paymentId, url: { origin } }: CheckoutTarget,
   { onReady, onSeen, onPaid, onDone, onCancel, onClose }: OpenZkpayCheckoutOptions,
 ): Pick<CheckoutHandle, 'close' | 'closed'> {
-  const { promise: closed, resolve } = Promise.withResolvers<undefined>();
   const following = new AbortController();
+  const closed = new Promise<void>((resolve) => {
+    following.signal.addEventListener('abort', () => {
+      resolve();
+    });
+  });
 
   function finish(): void {
     if (following.signal.aborted) return;
     following.abort();
     clearInterval(timer);
     onClose?.();
-    resolve(undefined);
   }
 
   function close(): void {

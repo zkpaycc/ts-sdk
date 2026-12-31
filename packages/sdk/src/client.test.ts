@@ -1,6 +1,8 @@
 import { UnsupportedAnchorError } from '@zkpay/core';
+import { NETWORKS } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import { FOREIGN_WALLET, WALLETS } from '../test/merchant.js';
+import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
+import { anchorFromRegistry } from './anchors.js';
 import { DEFAULT_LAUNCH_ADAPTERS } from './chains.js';
 import { createZkpay, type VerifiedWebhook } from './index.js';
 import { TEST_WEBHOOK_SIGNER, createWebhookFixtures, signTestEvent } from './testing.js';
@@ -24,6 +26,16 @@ describe('createPaymentId', () => {
     await expect(
       zkpay.createPaymentId({ network: 'base', asset: 'USDC', destination: WALLETS.evm }),
     ).rejects.toBeInstanceOf(UnsupportedAnchorError);
+  });
+
+  it('refuses a contract that is closed, also when the config names it', async () => {
+    const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'recovery-only');
+    const anchor = anchorFromRegistry(snapshot, 'eip155', 1, NETWORKS.BASE_SEPOLIA);
+    const zkpay = createZkpay({ snapshot, anchorOverrides: { 'base-sepolia': anchor } });
+
+    await expect(
+      zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC', destination: WALLETS.evm }),
+    ).rejects.toThrow('is closed for new payments');
   });
 
   it('requires a non-empty destination', async () => {
