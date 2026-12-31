@@ -23,7 +23,6 @@ describe('unified lazy @zkpay/sdk/pay', () => {
 
     const res = await pay(unified, {
       from: FUNDED_WALLET.address,
-      chainId: 31_337,
       provider: {
         request: ({ method }: { readonly method: string }) => {
           if (method === 'wallet_sendCalls') {

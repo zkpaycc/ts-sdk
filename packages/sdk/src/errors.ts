@@ -108,7 +108,7 @@ export class PaymentUnconfirmedError extends ZkpayError {
   constructor(batchId: string | undefined, options?: ErrorOptions) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The wallet took the payment, but it does not name the transaction. Don't send it again before you know that it failed",
+      "The wallet took the payment, but it does not say whether it went through. Don't send it again before you know that it failed",
       options,
     );
     this.batchId = batchId;

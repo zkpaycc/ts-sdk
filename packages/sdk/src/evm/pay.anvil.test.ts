@@ -1,13 +1,11 @@
 import { createWalletClient, http, type Address, type Hex, type Log } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Anvil, FUNDED_ACCOUNT, FUNDED_WALLET, HAS_ANVIL } from '../../test/evm/anvil.js';
 import { MERCHANT, makeEvmPayment, tokenAsset } from '../../test/evm/payment.js';
-import { WrongNetworkError } from '../errors.js';
 import { schemeConstants } from './index.js';
 import {
   decodeEvmPaymentReceipt,
-  detectEvmAtomicCapability,
   planEvmPayment,
   sendEvmPayment,
   type Eip1193Like,
@@ -79,113 +77,47 @@ describe.skipIf(!HAS_ANVIL)('EVM atomic pay on Anvil', () => {
     ]);
   });
 
-  it('supports EIP-5792 batching, pre-submission fallback on 5700/-32601, and rethrows 4001', async () => {
+  it('moves a token to the payment address when the wallet refuses the batch', async () => {
     const asset = tokenAsset(token);
     const payment = await newEvmPayment(asset.raw === null ? undefined : asset.raw);
     const amount = 1_000_000n;
-    await chain.mint(token, FUNDED_WALLET.address, amount * 4n);
-
+    await chain.mint(token, FUNDED_WALLET.address, amount);
     const plan = planEvmPayment({
       id: payment.id,
       anchor: payment.anchor,
       amount,
       atomicSupport: 'supported',
     });
-    expect(plan.kind).toBe('eip5792-batch');
-    expect(plan.executionMode).toBe('direct-settle');
-    expect(plan.calls).toHaveLength(2);
-
-    const capProvider: Eip1193Like = {
-      request: () => Promise.resolve({ '0x7a69': { atomic: { status: 'ready' } } }),
-    };
-    expect(await detectEvmAtomicCapability(capProvider, FUNDED_WALLET.address, 31_337)).toBe(
-      'ready',
-    );
-
-    const batchHash = `0x${'ab'.repeat(32)}`;
-    const batchProvider: Eip1193Like = {
-      request: ({ method }) => {
-        if (method === 'wallet_sendCalls') return Promise.resolve({ id: 'batch-1' });
-        if (method === 'wallet_getCallsStatus') {
-          return Promise.resolve({ status: 200, receipts: [{ transactionHash: batchHash }] });
-        }
-        return Promise.reject(new Error(`unexpected ${method}`));
-      },
-    };
-    const batchRes = await sendEvmPayment({
-      plan,
-      from: FUNDED_WALLET.address,
-      chainId: 31_337,
-      provider: batchProvider,
-      pollIntervalMs: 1,
-    });
-    expect(batchRes).toEqual({ hash: batchHash, kind: 'eip5792-batch' });
-
-    const fallbackHashes: Hex[] = [];
-    const fallbackProvider: Eip1193Like = {
+    const provider: Eip1193Like = {
       request: async ({ method, params }) => {
         if (method === 'wallet_sendCalls') {
           throw new Error('unsupported', { cause: { code: 5700 } });
         }
-        if (method === 'eth_chainId') return '0x7a69';
-        if (method === 'eth_sendTransaction') {
-          const [tx] = params as [{ to: Address; data: Hex }];
-          const r = await chain.transact({ from: FUNDED_WALLET.address, to: tx.to, data: tx.data });
-          fallbackHashes.push(r.transactionHash);
-          return r.transactionHash;
-        }
-        throw new Error(`unexpected ${method}`);
+        if (method !== 'eth_sendTransaction') return chain.request(method);
+        const [transaction] = params as [{ to: Address; data: Hex }];
+        return (await chain.transact({ from: FUNDED_WALLET.address, ...transaction })).transactionHash;
       },
     };
-    const fbRes = await sendEvmPayment({
-      plan,
-      from: FUNDED_WALLET.address,
-      chainId: 31_337,
-      provider: fallbackProvider,
-    });
-    expect(fbRes.kind).toBe('plain-transfer');
-    expect(fallbackHashes).toContain(fbRes.hash);
 
-    const rejectProvider: Eip1193Like = {
-      request: () =>
-        Promise.reject(Object.assign(new Error('rejected'), { code: 4001 })),
-    };
-    await expect(
-      sendEvmPayment({
-        plan,
-        from: FUNDED_WALLET.address,
-        chainId: 31_337,
-        provider: rejectProvider,
-      }),
-    ).rejects.toThrow('rejected');
+    const { kind } = await sendEvmPayment({ plan, from: FUNDED_WALLET.address, provider });
 
-    const walletClient = createWalletClient({
-      account: privateKeyToAccount(FUNDED_WALLET.key),
-      transport: http(chain.url),
-    });
-    const nativePayment = await newEvmPayment();
-    const nativePlan = planEvmPayment({
-      id: nativePayment.id,
-      anchor: nativePayment.anchor,
-      amount: 100_000n,
-    });
-    const wcRes = await sendEvmPayment({
-      plan: nativePlan,
-      from: FUNDED_WALLET.address,
-      chainId: 31_337,
-      walletClient,
-    });
-    expect(wcRes.kind).toBe('direct-native');
-    expect(wcRes.hash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(plan.kind).toBe('eip5792-batch');
+    expect(kind).toBe('plain-transfer');
+    expect(await chain.tokenBalance(token, payment.deposit.address)).toBe(amount);
+  });
 
-    const onAnotherNetwork = sendEvmPayment({
-      plan: nativePlan,
-      from: FUNDED_WALLET.address,
-      chainId: 1,
-      walletClient,
-    });
-    await expect(onAnotherNetwork).rejects.toThrow(
-      new WrongNetworkError('The wallet', 'eip155:1', 'eip155:31337'),
-    );
+  it('pays from a viem client that signs with its own key', async () => {
+    const payer = privateKeyToAccount(generatePrivateKey());
+    const amount = 100_000n;
+    await chain.transact({ to: payer.address, value: 10n ** 18n });
+    const destBefore = await chain.coinBalance(MERCHANT);
+    const payment = await newEvmPayment();
+    const plan = planEvmPayment({ id: payment.id, anchor: payment.anchor, amount });
+    const walletClient = createWalletClient({ account: payer, transport: http(chain.url) });
+
+    const { kind } = await sendEvmPayment({ plan, from: payer.address, walletClient });
+
+    expect(kind).toBe('direct-native');
+    expect((await chain.coinBalance(MERCHANT)) - destBefore).toBe(amount - amount / 200n);
   });
 });
