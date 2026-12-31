@@ -1642,7 +1642,7 @@ export type components = {
              */
             readonly exceptions: readonly string[];
             /**
-             * @description The fees that the contract paid zkpay on those forwards, in the smallest unit of `asset`.
+             * @description The fees that the contract took for zkpay on those forwards, in the smallest unit of `asset`.
              * @example 50000
              */
             readonly fee_amount: string;
@@ -2160,7 +2160,7 @@ export type components = {
              */
             readonly block_time: string;
             /**
-             * @description The fee that the contract paid zkpay, in the smallest unit of `asset`.
+             * @description The fee that the contract took for zkpay, in the smallest unit of `asset`.
              * @example 50000
              */
             readonly fee_amount: string;
