@@ -61,6 +61,7 @@ Every error of the `@zkpay/*` packages extends `ZkpayError` and has a `code` tha
 | Chain | `code` | The destination |
 | --- | --- | --- |
 | EVM | `destination_rejects_native` | is a contract that doesn't take the chain's own coin |
+| EVM | `destination_is_token` | is a token contract, where any money sent to it is lost |
 | Solana | `destination_executable` | is a program |
 | Solana | `destination_token_account` | is a token account |
 | Solana | `destination_program_owned` | belongs to a program |

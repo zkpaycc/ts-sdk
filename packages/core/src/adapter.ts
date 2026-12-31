@@ -35,6 +35,7 @@ export type AnchorCheck =
 export const DESTINATION_REFUSAL_CODES = {
   eip155: {
     rejectsNative: 'destination_rejects_native',
+    isToken: 'destination_is_token',
   },
   solana: {
     executable: 'destination_executable',

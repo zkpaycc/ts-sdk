@@ -39,6 +39,9 @@ const COIN = nativeAsset();
 const ONE_COIN = 1_000_000_000_000_000_000n;
 const REFUSES_COIN = '0x60006000fd';
 const TAKES_COIN = '0x60006000a000';
+const ANSWERS_TWO_WORDS = '0x60406000f3';
+const TOKEN_THAT_TAKES_COIN = '0x60206000f3';
+const TOKEN_THAT_REFUSES_COIN = '0x34156008575f5ffd5b60206000f3';
 const WRITES_60_SLOTS = '0x61003c5b808055600190038060035700';
 const NICK_PROXY_CODE_HASH = '0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989';
 
@@ -145,28 +148,29 @@ describe.skipIf(!HAS_ANVIL)('a sweep on a local EVM chain', () => {
     });
   });
 
-  it('accepts for a destination what the contract can pay', async () => {
-    const accounts: Record<string, string> = {
-      '0x0000000000000000000000000000000000005afe': TAKES_COIN,
-      '0x000000000000000000000000000000000000dEaD': REFUSES_COIN,
-      '0x0000000000000000000000000000000000007701':
-        '0xef01000000000000000000000000000000000000005afe',
-      '0x0000000000000000000000000000000000007702':
-        '0xef0100000000000000000000000000000000000000dead',
-      '0x90F79bf6EB2c4f870365E785982E1f101E93b906': '0x',
-    };
-    for (const [address, code] of Object.entries(accounts)) {
-      await chain.request('anvil_setCode', [address, code]);
-    }
+  const REJECTS_NATIVE = DESTINATION_REFUSAL_CODES.eip155.rejectsNative;
+  const IS_TOKEN = DESTINATION_REFUSAL_CODES.eip155.isToken;
 
-    const checks = await Promise.all(
-      Object.keys(accounts).map((address) =>
-        eip155Adapter.checkDestination(parseEip55Address(address.toLowerCase()), new Uint8Array(), reader),
-      ),
+  it.each([
+    ['accepts a wallet without code', '0x', undefined],
+    ['accepts a contract wallet', TAKES_COIN, undefined],
+    ['accepts a wallet that delegates to one', '0xef01000000000000000000000000000000000000005afe', undefined],
+    ['accepts a contract that answers every call with two words', ANSWERS_TWO_WORDS, undefined],
+    ['refuses a contract that takes no coin', REFUSES_COIN, REJECTS_NATIVE],
+    ['refuses a wallet that delegates to one', '0xef0100000000000000000000000000000000000000dead', REJECTS_NATIVE],
+    ['refuses a token that takes the coin, as WETH does', TOKEN_THAT_TAKES_COIN, IS_TOKEN],
+    ['refuses a token that takes no coin, as USDC does', TOKEN_THAT_REFUSES_COIN, IS_TOKEN],
+  ])('%s as a destination', async (_label, code, refusal) => {
+    const destination = '0x0000000000000000000000000000000000007701';
+    await chain.request('anvil_setCode', ['0x0000000000000000000000000000000000005afe', TAKES_COIN]);
+    await chain.request('anvil_setCode', ['0x000000000000000000000000000000000000dEaD', REFUSES_COIN]);
+    await chain.request('anvil_setCode', [destination, code]);
+
+    await expect(
+      eip155Adapter.checkDestination(parseEip55Address(destination), new Uint8Array(), reader),
+    ).resolves.toEqual(
+      refusal === undefined ? { status: 'accepted' } : { status: 'refused', code: refusal },
     );
-    const refused = { status: 'refused', code: DESTINATION_REFUSAL_CODES.eip155.rejectsNative };
-    const accepted = { status: 'accepted' };
-    expect(checks).toEqual([accepted, refused, accepted, refused, accepted]);
   });
 
   it('derives 1,000 deposits like the factory', async () => {
