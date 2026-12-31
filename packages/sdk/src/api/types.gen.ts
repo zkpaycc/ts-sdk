@@ -518,7 +518,7 @@ export type paths = {
         };
         /**
          * Get the registry
-         * @description Returns the networks, assets, minimums and contracts that zkpay knows, as one JSON file. The `x-zkpay-registry-sha256` header holds the SHA-256 hash of the file.
+         * @description Returns the networks, assets and contracts that zkpay knows, as one JSON file. The `x-zkpay-registry-sha256` header holds the SHA-256 hash of the file.
          */
         readonly get: operations["HealthController_getRegistry"];
         readonly put?: never;
@@ -1075,7 +1075,9 @@ export type components = {
              * @description The body that you will send to the route of the change, without the nonce and the signature. If the path of that route has an id, add it as `destination_id`, `endpoint_id` or `wallet_id`.
              * @example {
              *       "destination": "0x1111111111111111111111111111111111111111",
-             *       "family": "eip155"
+             *       "networks": [
+             *         "eip155:84532"
+             *       ]
              *     }
              */
             readonly params: {
@@ -1388,7 +1390,7 @@ export type components = {
              * @description The wallet that signed the text, as a CAIP-10 account id.
              * @example eip155:84532:0x70997970c51812dc3a010c7d01b50e0d17dc79c8
              */
-            readonly signed_by: string | null;
+            readonly signed_by: string;
             /**
              * @description The text that the owner wallet signed, so that you can check the signature yourself.
              * @example zkpay: add a destination
@@ -1402,7 +1404,7 @@ export type components = {
              *     Nonce: a38caa2e82d26142e6ec0f4bda813be4
              *     Issued At: 2026-12-27T09:04:30Z
              */
-            readonly signed_text: string | null;
+            readonly signed_text: string;
             /**
              * @description `active`: new payments on this network can go to it. `replaced`: another wallet took its place on this network. `retired`: you retired it on this network. Payments that already pay the wallet keep paying it in every case.
              * @example active
