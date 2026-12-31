@@ -1,5 +1,5 @@
 import { UnsupportedFamilyError, decodeId, familyNameByCode } from '@zkpay/core';
-import { createRegistryClient, getSnapshot } from '@zkpay/registry';
+import { bundledRegistry as registry } from '@zkpay/registry';
 import { addressFormatOf } from './address-format.js';
 import type { PayerPayment } from './api/types.js';
 import { DestinationMismatchError } from './errors.js';
@@ -19,7 +19,6 @@ export function parsePayment(id: string, answer: unknown): PayerPayment {
   const family = familyNameByCode(code) ?? String(code);
   const formatAddress = addressFormatOf(family);
   if (formatAddress === undefined) throw new UnsupportedFamilyError(family);
-  const registry = createRegistryClient(getSnapshot());
   const field = findMismatch(payment, decoded, { family, registry, formatAddress });
   if (field !== undefined) {
     throw new DestinationMismatchError(field, `The payment's ${field} disagrees with its own id`);

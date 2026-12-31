@@ -1,4 +1,4 @@
-import type { AnyFamilyAdapter, FamilyReaderMap, ReaderOptions } from '@zkpay/core';
+import type { AnyFamilyAdapter, FamilyReaderMap, ReaderFinality } from '@zkpay/core';
 import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
 import { hexToBytes } from '@zkpay/core/bytes';
 import type { Network, RegistryClient } from '@zkpay/registry';
@@ -35,17 +35,14 @@ function parseSource(source: RpcSource, _network: Network, entry: string): Parse
   throw new SdkConfigError(`${entry} must be an http(s) URL, a list of them, or a reader`);
 }
 
-function toReaderOptions({ networkRef, finality }: Network): ReaderOptions {
-  const { kind, value } = finality;
-  if (kind === 'depth' && typeof value === 'number') {
-    return { network: hexToBytes(networkRef), finality: { depth: value } };
-  }
-  return {
-    network: hexToBytes(networkRef),
-    ...(value === 'confirmed' || value === 'safe' || value === 'finalized'
-      ? { finality: value }
-      : {}),
-  };
+/** A network without a value, such as Sui, never drops what its nodes show. */
+function readFinality({ name, finality: { kind, value } }: Network): ReaderFinality | undefined {
+  if (value === null) return undefined;
+  if (kind === 'depth' && typeof value === 'number') return { depth: value };
+  if (value === 'confirmed' || value === 'safe' || value === 'finalized') return value;
+  throw new SdkConfigError(
+    `This version of @zkpay/sdk cannot tell when a payment on ${name} is final. Update it to the latest version`,
+  );
 }
 
 export function createChainReaders(
@@ -59,7 +56,11 @@ export function createChainReaders(
     const source = sources.get(network.caip2) ?? { urls: getPublicRpcs(network.caip2) };
     if ('reader' in source) return source.reader;
     if (source.urls.length === 0) return undefined;
-    return adapter.createReader(source.urls, toReaderOptions(network));
+    const finality = readFinality(network);
+    return adapter.createReader(source.urls, {
+      network: hexToBytes(network.networkRef),
+      ...(finality === undefined ? {} : { finality }),
+    });
   }
 
   return {

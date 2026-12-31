@@ -57,7 +57,7 @@ export function isSameId(actual: unknown, expected: string | null): boolean {
   return isHex ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
 }
 
-function isSameTime(actual: unknown, seconds: bigint | undefined): boolean {
+export function isSameTime(actual: unknown, seconds: bigint | number | undefined): boolean {
   if (seconds === undefined) return actual === null;
   return typeof actual === 'string' && Date.parse(actual) === Number(seconds) * 1000;
 }

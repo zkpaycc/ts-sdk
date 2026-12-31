@@ -42,7 +42,7 @@ const { payment: anonPayment, checkoutUrl: anonCheckoutUrl } = await anon.create
 });
 ```
 
-Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so without the id you can't tell what the customer paid for.
+Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call without an `idempotencyKey` creates a new payment with its own address, so without the id you can't tell what the customer paid for.
 
 | Option | What it does |
 | --- | --- |
@@ -54,9 +54,13 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 | `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 60 at most, and `0` turns it off |
 | `quoteExpiry` | When the price stops being valid |
 | `referenceId`, `metadata` | Your own labels, such as an order number. `referenceId` needs an `apiKey` |
+| `idempotencyKey` | Needs an `apiKey`. Any text of your own, such as an order number. For 24 hours, the same key with the same options returns the same payment instead of a new one, and with other options it fails with `idempotency_conflict` |
 | `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; with an `apiKey`, it replaces your dashboard endpoints for this payment only |
 
-The SDK retries a failed request safely, using an idempotency key with an `apiKey` and the same payment id without one, so a network error never creates a second payment. If an anonymous `createPayment` still ends in a `TransportError`, the payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
+Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends in a `TransportError`, the payment can exist by then:
+
+- With an `apiKey`, call `createPayment` again with the same options and the same `idempotencyKey`, and you get that payment.
+- Without one, look for it with `getPayment(error.paymentId)` before you create another.
 
 ## Check whether it is paid
 

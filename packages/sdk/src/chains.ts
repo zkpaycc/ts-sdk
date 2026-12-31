@@ -5,8 +5,8 @@ import {
   type AnyFamilyAdapter,
 } from '@zkpay/core';
 import {
+  bundledRegistry,
   createRegistryClient,
-  getSnapshot,
   type Network,
   type RegistryClient,
   type Snapshot,
@@ -27,10 +27,11 @@ export interface Chains {
 }
 
 export function createChains(
-  snapshot: Snapshot = getSnapshot(),
+  snapshot?: Snapshot,
   adapters: readonly AnyFamilyAdapter[] = DEFAULT_LAUNCH_ADAPTERS,
 ): Chains {
-  return { registry: createRegistryClient(snapshot), adapters: createAdapterSet(adapters) };
+  const registry = snapshot === undefined ? bundledRegistry : createRegistryClient(snapshot);
+  return { registry, adapters: createAdapterSet(adapters) };
 }
 
 export function adapterOn({ adapters }: Chains, { family }: Network): AnyFamilyAdapter {
