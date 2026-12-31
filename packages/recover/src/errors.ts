@@ -24,6 +24,11 @@ export class CliError extends Error {
   }
 }
 
+/** Thrown before anything was sent, when somebody else already moved a coin that the sweep names. */
+export class SweepConflictError extends Error {
+  override readonly name = 'SweepConflictError';
+}
+
 export function usageError(message: string): CliError {
   return new CliError(EXIT_CODES.usage, message);
 }

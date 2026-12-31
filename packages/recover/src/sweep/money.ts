@@ -1,3 +1,4 @@
+import type { AssetRef } from '@zkpay/core';
 import type { CommandArgs } from '../args.js';
 import { selectAssets, selectToken } from '../assets.js';
 import { CliError, EXIT_CODES } from '../errors.js';
@@ -30,13 +31,26 @@ async function readChosen(
   return { held: [{ asset, balances: [balance] }], unread: [] };
 }
 
+function toMoney({ held, unread }: Holdings): Money {
+  return {
+    holdings: held.filter(isWorthSweeping),
+    unread: unread.map(({ asset, problem }) => {
+      return { asset, reason: 'balance-unreadable', detail: problem };
+    }),
+  };
+}
+
+export async function readMoney(
+  payment: OpenPayment,
+  assets: readonly AssetRef[],
+): Promise<Money> {
+  return toMoney(await readHoldings(payment, assets));
+}
+
 export async function findMoney(payment: OpenPayment, args: CommandArgs): Promise<Money> {
-  const { held, unread } = await readChosen(payment, args);
-  const holdings = held.filter(isWorthSweeping);
-  const open = unread.map(({ asset, problem }): OpenAsset => {
-    return { asset, reason: 'balance-unreadable', detail: problem };
-  });
-  if (holdings.length > 0) return { holdings, unread: open };
+  const money = toMoney(await readChosen(payment, args));
+  const { holdings, unread: open } = money;
+  if (holdings.length > 0) return money;
   if (open.length === 0) {
     throw new CliError(
       EXIT_CODES.nothingToSweep,

@@ -93,7 +93,9 @@ Amounts are in the smallest unit of the asset. `unconfirmed` names each asset th
 
 The tool prints the hash of every transaction before it sends it. It sends the same signed transaction again when an RPC does not answer, so a lost answer cannot pay twice or hide a payment.
 
-Solana takes one transaction for each asset. Sui takes one for each asset and for every 500 coin objects, the largest first. With `--print-unsigned` on Sui you get one transaction at a time, because each names the coin that pays its fee. `remaining` says how often to run the command again.
+Anyone can forward a payment, also while the tool runs. On Sui that can break its next transaction. It then reads what is left and forwards that.
+
+Solana takes one transaction for each asset. Sui takes one for each asset and for every 500 coin objects, the largest first. Coin objects of a single unit stay, because the contract hands them back. With `--print-unsigned` on Sui you get one transaction at a time, because each names the coin that pays its fee. `remaining` says how often to run the command again.
 
 ## Money on another EVM network
 

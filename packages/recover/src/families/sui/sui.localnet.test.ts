@@ -1,7 +1,7 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
-import { decodeId, encodeId, type DecodedId } from '@zkpay/core';
+import { decodeId, encodeId } from '@zkpay/core';
 import { createSuiGrpcReader, type SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -9,12 +9,9 @@ import {
   START_TIMEOUT_MS,
   SuiNetwork,
 } from '../../../../sdk/test/sui/local-network.js';
-import { makeSuiPayment, SUI } from '../../../../sdk/test/sui/payment.js';
+import { makeSuiPayment } from '../../../../sdk/test/sui/payment.js';
 import { TestCoin } from '../../../../sdk/test/sui/test-coin.js';
 import { FAST_CLOCK, runCli, type Person } from '../../../test/io.js';
-import { planSweep } from '../../sweep/plan.js';
-import { sendSweeps } from '../../sweep/send.js';
-import { createSweeper } from './sweeper.js';
 
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -183,103 +180,63 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     await expect(network.readBalance(deposit)).resolves.toBe(7_000n);
   });
 
-  async function churnDust(
-    targetDeposit: string,
-    paymentId: DecodedId,
-    signer: Ed25519Keypair,
-  ): Promise<boolean> {
-    const listed = await reader.listCoins(targetDeposit, '0x2::sui::SUI');
-    const dust = listed.find(({ balance }) => balance === 1n);
-    if (dust === undefined) return false;
-    const tx = new Transaction();
-    network.sweepCallsFor(tx, paymentId).sweepCoins('0x2::sui::SUI', [dust]);
-    await network.run(tx, signer);
-    return true;
-  }
+  describe('while a stranger sweeps coins of the same payment', () => {
+    let stranger: Ed25519Keypair;
 
-  it('recovers deterministically when a stranger bumps the 1-unit coin version before signing and simulation', async () => {
-    const payment = await makeSuiPayment(reader, {
-      networkRef: network.networkRef,
-      registry: network.registryId,
-      destination: merchant,
+    const sweepAsStranger = async (amount: bigint): Promise<void> => {
+      const coins = await reader.listCoins(deposit, '0x2::sui::SUI');
+      const coin = coins.find(({ balance }) => balance === amount);
+      if (coin === undefined) throw new Error(`The payment has no coin of ${String(amount)}`);
+      const transaction = new Transaction();
+      network.sweepCallsFor(transaction, decodeId(id)).sweepCoins('0x2::sui::SUI', [coin]);
+      await network.run(transaction, stranger);
+    };
+
+    /** The question comes after the plan and before the first transaction. */
+    const sweepWhile = (strangerActs: () => Promise<void>) =>
+      run('sweep', ['--key', 'env:SUI_KEY'], {
+        ...withKey,
+        answer: async () => {
+          await strangerActs();
+          return 'sweep';
+        },
+      });
+
+    beforeEach(async () => {
+      stranger = await network.createWallet();
     });
-    const payDeposit = payment.deposit.address;
-    await network.pay({ to: payDeposit, coins: [100_000n, 1n] });
 
-    const stranger = await network.createWallet();
-    const bumpDust = async () => {
-      if (!(await churnDust(payDeposit, payment.id, stranger))) {
-        throw new Error('expected 1-unit coin');
-      }
-    };
+    it('forwards the two coins that are left of three', async () => {
+      await network.pay({ to: deposit, coins: [60_000n, 40_000n, 20_000n] });
 
-    const sweeper = createSweeper(payment, reader);
-    const holdings = [
-      {
-        asset: SUI,
-        balances: [
-          { asset: SUI, amount: 100_001n, form: 'coin-objects' },
-          { asset: SUI, amount: 0n, form: 'address-balance' },
-        ],
-      },
-    ];
-    const [stale] = await sweeper.plan(holdings, wallet.toSuiAddress());
-    if (stale === undefined) throw new Error('expected initial sweep');
+      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(40_000n));
 
-    // Churn once before `planSweep` (simulate conflict) and once before `sendSweeps` (signSweep conflict).
-    await bumpDust();
-    let retries = 0;
-    const retryAfterConflict = async (sweep: typeof stale, sender: string) => {
-      retries += 1;
-      return sweeper.retryAfterConflict?.(sweep, sender) ?? null;
-    };
-    const plan = await planSweep(
-      { ...sweeper, plan: () => Promise.resolve([stale]), retryAfterConflict },
-      holdings,
-      wallet.toSuiAddress(),
-    );
-    expect(plan.leftOut).toEqual([]);
-    expect(plan.steps).toHaveLength(1);
-    expect(retries).toBe(1);
-
-    const [freshWithDust] = await sweeper.plan(holdings, wallet.toSuiAddress());
-    if (freshWithDust === undefined) throw new Error('expected second stale sweep');
-    await bumpDust();
-    const signer = await sweeper.parseKey(wallet.getSecretKey());
-    const sent = await sendSweeps(
-      [{ sweep: freshWithDust, expected: { swept: freshWithDust.summary.assets, open: [] } }],
-      signer,
-      { stderr: () => undefined, clock: FAST_CLOCK },
-      retryAfterConflict,
-    );
-    expect(sent.problem).toBeUndefined();
-    expect(retries).toBe(2);
-    expect(sent.result.swept).toMatchObject([{ amount: 100_000n, merchant: 99_500n, fee: 500n }]);
-    await expect(network.readBalance(merchant)).resolves.toBe(99_500n);
-    await expect(network.readBalance(payDeposit)).resolves.toBe(1n);
-  });
-
-  it('still sweeps the largest coin while a stranger keeps sweeping a 1-unit coin', async () => {
-    await network.pay({ to: deposit, coins: [100_000n, 1n] });
-    const stranger = await network.createWallet();
-    const paymentId = decodeId(id);
-    const stop = new AbortController();
-    const churn = (async () => {
-      for (let i = 0; i < 50 && !stop.signal.aborted; i += 1) {
-        const churned = await churnDust(deposit, paymentId, stranger).catch(() => true);
-        if (!churned) break;
-      }
-    })();
-
-    try {
-      const { exitCode, json } = await sweep();
       expect(exitCode).toBe(0);
-      expect(json.txHashes.length).toBeGreaterThanOrEqual(1);
-      await expect(network.readBalance(merchant)).resolves.toBe(99_500n);
-    } finally {
-      stop.abort();
-      await churn;
-    }
+      expect(json).toMatchObject({ assets: [{ amount: '80000' }], unconfirmed: [] });
+      await expect(network.readBalance(deposit)).resolves.toBe(0n);
+      await expect(network.readBalance(merchant)).resolves.toBe(119_400n);
+    });
+
+    it('has nothing left to do when the stranger forwarded everything', async () => {
+      await network.pay({ to: deposit, coins: [60_000n] });
+
+      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(60_000n));
+
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({ assets: [], unconfirmed: [], txHashes: [] });
+      await expect(network.readBalance(merchant)).resolves.toBe(59_700n);
+    });
+
+    it('is not disturbed by a coin of one unit, which the contract hands back', async () => {
+      await network.pay({ to: deposit, coins: [60_000n, 40_000n, 1n] });
+
+      const { exitCode, json } = await sweepWhile(() => sweepAsStranger(1n));
+
+      expect(exitCode).toBe(0);
+      expect(json.txHashes).toHaveLength(1);
+      expect(json.assets).toMatchObject([{ amount: '100000' }]);
+      await expect(network.readBalance(deposit)).resolves.toBe(1n);
+    });
   });
 
   it('sends nothing when the wallet cannot pay for the gas', async () => {

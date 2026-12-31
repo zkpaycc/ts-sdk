@@ -17,9 +17,15 @@ describe('pickSuiSweepCoins', () => {
   });
 
   it('takes all coins of a small deposit', () => {
-    expect(pickSuiSweepCoins([{ balance: 1n }, { balance: 2n }])).toEqual([
+    expect(pickSuiSweepCoins([{ balance: 2n }, { balance: 3n }])).toEqual([
+      { balance: 3n },
       { balance: 2n },
-      { balance: 1n },
     ]);
+  });
+
+  it('leaves out each coin that the contract hands back', () => {
+    const coins = [{ balance: 1n }, { balance: 5n }, { balance: 0n }, { balance: 1n }];
+
+    expect(pickSuiSweepCoins(coins)).toEqual([{ balance: 5n }]);
   });
 });
