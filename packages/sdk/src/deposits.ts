@@ -14,7 +14,6 @@ import type { Network, RegistryClient } from '@zkpay/registry';
 import { resolveAsset, type AssetInput } from './assets.js';
 import { SdkConfigError } from './errors.js';
 import type { Merchant } from './merchant.js';
-import { toNetworkInput } from './networks.js';
 import { assertOptions } from './options.js';
 
 export interface ReadDepositOptions {
@@ -79,7 +78,7 @@ export async function readDeposit(
   const reader = readers.readerOn(network, adapter);
   if (reader === undefined) {
     throw new SdkConfigError(
-      `No RPC for ${network.name}. Set rpcs['${toNetworkInput(network)}'] in createZkpay`,
+      `No RPC for ${network.name}. Set rpcs['${network.slug}'] in createZkpay`,
     );
   }
   const assets = assetsToRead(decoded, network, adapter, registry, options.assets);
