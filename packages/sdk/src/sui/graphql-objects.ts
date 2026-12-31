@@ -1,5 +1,6 @@
 import { base64 } from '@scure/base';
 import type { SuiObjectInfo } from '@zkpay/core';
+import { TransportError } from '../errors.js';
 import { normalizeSuiAddress } from './address.js';
 import type { SuiObjectMetadata } from './anchor.js';
 import type { GraphqlQuery, Nullable } from './graphql.js';
@@ -53,6 +54,12 @@ function toObjectInfo({ address, owner, asMoveObject }: ObjectNode): SuiObjectIn
 const readBytes = (transaction: Nullable<TransactionNode>): Uint8Array | undefined =>
   transaction?.transactionBcs ? base64.decode(transaction.transactionBcs) : undefined;
 
+function readPublish({ previousTransaction }: PackageNode): Uint8Array {
+  const bytes = readBytes(previousTransaction);
+  if (bytes !== undefined) return bytes;
+  throw new TransportError('The transaction that published the package could not be read');
+}
+
 /** `null` says that the object does not exist. An absent field says nothing. */
 export function objectQuery(
   id: string,
@@ -70,7 +77,7 @@ export function publishQuery(
   return {
     query: PUBLISH_QUERY,
     variables: { id: packageId },
-    read: ({ object }) => object && readBytes(object.previousTransaction),
+    read: ({ object }) => object && readPublish(object),
   };
 }
 

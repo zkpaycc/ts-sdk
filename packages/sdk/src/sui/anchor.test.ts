@@ -73,21 +73,24 @@ describe.each([
   });
 
   it('is verified when an address balance paid for the publish', async () => {
-    const packageId = createdId(CONTRACT.digest, 1);
-    node.chain.showContract({ ...CONTRACT, packageId });
-    const id = makeSuiId({ registry: createdId(CONTRACT.digest, 2) });
-    await expect(check(id)).resolves.toMatchObject({
+    const contract = await publishContract(undefined, { gasFrom: 'an address balance' });
+    node.chain.showContract(contract);
+    const { packageId, registryId } = contract;
+    await expect(check(makeSuiId({ registry: registryId }))).resolves.toMatchObject({
       status: 'verified',
-      anchor: { constants: { packageId } },
+      anchor: { constants: { packageId, registryId } },
     });
   });
 
   it.each<[string, () => Promise<ShownContract>]>([
-    ["somebody else's copy of the contract", () => publishContract(undefined, OTHER_ID)],
+    ["somebody else's copy of the contract", () => publishContract(undefined, { sender: OTHER_ID })],
     ['another package', () => Promise.resolve({ ...CONTRACT, packageId: OTHER_ID })],
     [
       'another publish transaction',
-      async () => ({ ...(await publishContract(undefined, OTHER_ID)), packageId: PACKAGE_ID }),
+      async () => ({
+        ...(await publishContract(undefined, { sender: OTHER_ID })),
+        packageId: PACKAGE_ID,
+      }),
     ],
   ])('is refused when the node names %s', async (_case, lie) => {
     node.chain.showContract(await lie());
@@ -96,20 +99,28 @@ describe.each([
 
   it('is refused when the node shows our code for the Registry of another contract', async () => {
     const other = await publishContract(publishOnly().tx);
-    node.chain.showContract({ ...other, transaction: CONTRACT.transaction });
+    node.chain.showContract({ ...CONTRACT, packageId: other.packageId });
     await expect(check(makeSuiId({ registry: other.registryId }))).resolves.toEqual({
       status: 'unsupported',
       reason: 'anchor-mismatch',
     });
   });
 
-  it('is refused when the id names another object of the publish transaction', async () => {
-    const cap = createdId(CONTRACT.digest, 2);
-    await expect(check(makeSuiId({ registry: cap }))).resolves.toEqual({
-      status: 'unsupported',
-      reason: 'anchor-mismatch',
-    });
-  });
+  it.each([
+    ['FeeCollectorCap', 'Registry', 'a coin', 2],
+    ['package', 'gas coin', 'an address balance', 1],
+  ] as const)(
+    'is refused when the id names the %s and the node calls the %s a package',
+    async (_named, _shown, gasFrom, number) => {
+      const contract = await publishContract(undefined, { gasFrom });
+      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, number - 1) });
+      const id = makeSuiId({ registry: createdId(contract.digest, number) });
+      await expect(check(id)).resolves.toEqual({
+        status: 'unsupported',
+        reason: 'anchor-mismatch',
+      });
+    },
+  );
 
   it('is of another network when the node serves one', async () => {
     await expect(check(makeSuiId({ networkRef: MAINNET_REF }))).resolves.toEqual({
@@ -221,7 +232,11 @@ describe.each([
 
   it('stays unchecked when the node pruned the publish transaction', async () => {
     node.chain.publish = 'pruned';
-    await expect(check()).resolves.toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
+    await expect(check()).resolves.toMatchObject({
+      status: 'unchecked',
+      reason: 'reader-failed',
+      cause: { message: expect.stringMatching(/published the package,? could not be read/) as string },
+    });
   });
 });
 

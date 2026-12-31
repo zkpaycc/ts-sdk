@@ -1,3 +1,4 @@
+import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { TransportError } from '../errors.js';
 import { transactionQuery } from './graphql-objects.js';
 import type { GraphqlClient } from './graphql.js';
@@ -50,7 +51,11 @@ export async function readPublishTransaction(
     throw new TransportError(`Incomplete answer from ${node.origin}: no publish transaction`);
   }
   try {
-    return await readTransaction(node, history, digest);
+    const bytes = await readTransaction(node, history, digest);
+    if (TransactionDataBuilder.getDigestFromBytes(bytes) !== digest) {
+      throw new Error('the endpoint returned another transaction');
+    }
+    return bytes;
   } catch (cause: unknown) {
     throw new TransportError(
       `Transaction ${digest}, which published the package, could not be read: ${(cause as Error).message}`,

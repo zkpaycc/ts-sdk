@@ -150,7 +150,10 @@ describe('a Sui gRPC node that pruned the transaction which published the packag
 
   it('does not trust the history endpoint', async () => {
     node.history.set(digest, (await publishContract(new Transaction())).transaction);
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
+    await expect(check()).resolves.toMatchObject({
+      status: 'unchecked',
+      cause: { message: expect.stringContaining('another transaction') as string },
+    });
   });
 
   it('does not ask the history endpoint while the node has the transaction', async () => {
