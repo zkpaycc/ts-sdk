@@ -32,11 +32,18 @@ const FIXTURES = new URL('fixtures/', import.meta.url);
 export const PROGRAM_ELF = Uint8Array.from(readFileSync(new URL('zkpay.so', FIXTURES)));
 
 const PREFLIGHT_FAILED = -32_002;
+const INVALID_PARAMS = -32_602;
 const BLOCKHASH_LIFETIME = 150;
 
 type RpcMethod = (...params: readonly never[]) => unknown;
 
+interface SendConfig {
+  readonly encoding?: string;
+  readonly skipPreflight?: boolean;
+}
+
 interface SimulationConfig {
+  readonly encoding?: string;
   readonly sigVerify?: boolean;
   readonly replaceRecentBlockhash?: boolean;
 }
@@ -67,7 +74,12 @@ function encodeProgramData(elf: Uint8Array, upgradeAuthority?: string): Uint8Arr
   return data;
 }
 
-function decodeTransaction(wire: string): Transaction {
+/** A node reads base58 unless the call names another encoding. */
+function decodeTransaction(wire: string, encoding = 'base58'): Transaction {
+  if (encoding !== 'base64') {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- the JSON-RPC error itself
+    throw { code: INVALID_PARAMS, message: `invalid ${encoding} encoding` };
+  }
   return getTransactionDecoder().decode(getBase64Encoder().encode(wire));
 }
 
@@ -92,7 +104,7 @@ export class SolanaCluster {
   readonly svm = new LiteSVM();
   blockHeight = 1_000;
   readonly slot = 1_200;
-  confirmationStatus: 'processed' | 'confirmed' = 'confirmed';
+  confirmationStatus: 'processed' | 'confirmed' | 'finalized' = 'confirmed';
   transactionVersion = 0;
   private areStatusesOld = false;
   beforeLanding: (() => void) | undefined;
@@ -181,17 +193,18 @@ export class SolanaCluster {
     }),
     simulateTransaction: (
       wire: string,
-      { sigVerify = false, replaceRecentBlockhash = false }: SimulationConfig = {},
+      { encoding, sigVerify = false, replaceRecentBlockhash = false }: SimulationConfig = {},
     ) => {
+      const transaction = decodeTransaction(wire, encoding);
       this.svm.withSigverify(sigVerify).withBlockhashCheck(!replaceRecentBlockhash);
-      const result = this.svm.simulateTransaction(decodeTransaction(wire));
+      const result = this.svm.simulateTransaction(transaction);
       this.svm.withSigverify(true).withBlockhashCheck(true);
       const meta = result.meta();
       const unitsConsumed = Number(meta.computeUnitsConsumed());
       return { value: { err: errorOf(result), logs: meta.logs(), unitsConsumed } };
     },
-    sendTransaction: (wire: string, config?: { readonly skipPreflight?: boolean }) =>
-      this.send(decodeTransaction(wire), config),
+    sendTransaction: (wire: string, { encoding, skipPreflight = false }: SendConfig = {}) =>
+      this.send(decodeTransaction(wire, encoding), skipPreflight),
     getSignatureStatuses: (
       signatures: readonly Signature[],
       { searchTransactionHistory = false }: { readonly searchTransactionHistory?: boolean } = {},
@@ -249,9 +262,9 @@ export class SolanaCluster {
     throw { code: PREFLIGHT_FAILED, message, data: { err, logs: preflight.meta().logs() } };
   }
 
-  private send(transaction: Transaction, { skipPreflight = false } = {}): string {
-    if (!skipPreflight) this.requirePreflight(transaction);
+  private send(transaction: Transaction, skipPreflight: boolean): string {
     this.beforeLanding?.();
+    if (!skipPreflight) this.requirePreflight(transaction);
     this.svm.sendTransaction(transaction);
     return getSignatureFromTransaction(transaction);
   }

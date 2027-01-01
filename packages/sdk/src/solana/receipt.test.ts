@@ -8,6 +8,15 @@ import { decodeSolanaPaymentReceipt } from './receipt.js';
 
 const DEPOSIT = formatSolanaAddress(new Uint8Array(32).fill(0x61));
 const PAYER = formatSolanaAddress(new Uint8Array(32).fill(0x62));
+const TREASURY = formatSolanaAddress(new Uint8Array(32).fill(0x63));
+const OTHER_PROGRAM = formatSolanaAddress(new Uint8Array(32).fill(0x64));
+const TO_TREASURY = Uint8Array.of(0);
+/** The one that `record` is about. */
+const { address: RECORDED_DEPOSIT } = deriveSolanaDepositPda(
+  parseSolanaAddress(PROGRAM_ID),
+  parseSolanaAddress(MERCHANT),
+  DIGEST,
+);
 
 function tokenBalance(accountIndex: number, mint: string, amount: string, owner: string) {
   return { accountIndex, mint, uiTokenAmount: { amount }, owner };
@@ -52,18 +61,13 @@ describe('decodeSolanaPaymentReceipt', () => {
   it('says why the money stays in the deposit', () => {
     const deferred = record('zkpay.deferred', NATIVE, u64(77n), Uint8Array.of(1));
     const logs = call(PROGRAM_ID, 1, deferred);
-    const { address: deposit } = deriveSolanaDepositPda(
-      parseSolanaAddress(PROGRAM_ID),
-      parseSolanaAddress(MERCHANT),
-      DIGEST,
-    );
 
     expect(decodeSolanaPaymentReceipt({ logs }, { programId: PROGRAM_ID })).toEqual({
       credits: [],
       settlements: [
         {
           kind: 'deferred',
-          deposit,
+          deposit: RECORDED_DEPOSIT,
           destination: MERCHANT,
           mint: null,
           merchantAmount: 77n,
@@ -71,6 +75,46 @@ describe('decodeSolanaPaymentReceipt', () => {
           reason: 'destination-below-rent',
         },
       ],
+    });
+  });
+
+  it('credits the deposit once for tokens that go on to the merchant at once', () => {
+    const waiting = 200_000n;
+    const swept = parseSolanaAddress(USDC_MINT);
+    const sweep = record('zkpay.swept', swept, u64(1_194_000n), u64(6_000n), TO_TREASURY);
+    const receipt = {
+      logs: call(PROGRAM_ID, 1, sweep),
+      preTokenBalances: [
+        tokenBalance(1, USDC_MINT, '5000000', PAYER),
+        tokenBalance(2, USDC_MINT, String(waiting), RECORDED_DEPOSIT),
+      ],
+      postTokenBalances: [
+        tokenBalance(1, USDC_MINT, '4000000', PAYER),
+        tokenBalance(3, USDC_MINT, '1194000', MERCHANT),
+        tokenBalance(4, USDC_MINT, '6000', TREASURY),
+      ],
+    };
+
+    const { credits, settlements } = decodeSolanaPaymentReceipt(receipt, { programId: PROGRAM_ID });
+
+    expect(credits).toEqual([
+      { to: RECORDED_DEPOSIT, mint: USDC_MINT, amount: 1_000_000n },
+      { to: MERCHANT, mint: USDC_MINT, amount: 1_194_000n },
+      { to: TREASURY, mint: USDC_MINT, amount: 6_000n },
+    ]);
+    expect(settlements).toMatchObject([
+      { deposit: RECORDED_DEPOSIT, mint: USDC_MINT, merchantAmount: 1_194_000n, feeAmount: 6_000n },
+    ]);
+  });
+
+  it('believes no record that another program wrote', () => {
+    const real = record('zkpay.swept', NATIVE, u64(995n), u64(5n), TO_TREASURY);
+    const forged = record('zkpay.swept', NATIVE, u64(1_990_000n), u64(10_000n), TO_TREASURY);
+    const logs = [...call(OTHER_PROGRAM, 1, forged), ...call(PROGRAM_ID, 1, real)];
+
+    expect(decodeSolanaPaymentReceipt({ logs }, { programId: PROGRAM_ID })).toMatchObject({
+      credits: [{ to: RECORDED_DEPOSIT, mint: null, amount: 1_000n }],
+      settlements: [{ merchantAmount: 995n, feeAmount: 5n }],
     });
   });
 

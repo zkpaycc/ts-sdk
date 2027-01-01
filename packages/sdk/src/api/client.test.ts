@@ -31,9 +31,6 @@ describe('the API client', () => {
     api.intercept = () => replies[api.requests.length - 1] ?? replies.at(-1);
   }
 
-  const waits = (): readonly number[] =>
-    api.requests.slice(1).map((sent, i) => sent.receivedAt - (api.requests[i]?.receivedAt ?? 0));
-
   it('returns the JSON of a successful answer', async () => {
     reply(OK);
 
@@ -148,50 +145,55 @@ describe('the API client', () => {
     expect(api.requests).toHaveLength(1);
   });
 
-  it('waits longer before each further attempt', async () => {
-    reply(refusal(503, 'service_unavailable'));
+  describe('waiting before another attempt', () => {
+    const NOW = Date.parse('2036-01-31T12:00:00Z');
 
-    await expect(request(READ)).rejects.toThrow();
+    /** Answers 429 with each of these `Retry-After`, and returns how long the client waits after it. */
+    async function waitsAfter(...times: readonly (string | undefined)[]): Promise<unknown> {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      const wait = vi.spyOn(globalThis, 'setTimeout').mockImplementation((run) => {
+        (run as () => void)();
+        return 0 as unknown as NodeJS.Timeout;
+      });
+      const answers = [
+        ...times.map((time) =>
+          Response.json(refusal(429, 'rate_limited').body, {
+            status: 429,
+            headers: time === undefined ? {} : { 'retry-after': time },
+          }),
+        ),
+        Response.json({ ok: true }),
+      ];
+      try {
+        await request(READ, { fetch: () => Promise.resolve(answers.shift() ?? Response.error()) });
+        return wait.mock.calls.map(([, ms]) => ms);
+      } finally {
+        wait.mockRestore();
+      }
+    }
 
-    const [first = 0, second = 0] = waits();
-    expect(first).toBeGreaterThanOrEqual(249);
-    expect(second).toBeGreaterThanOrEqual(499);
-  });
-
-  it('waits as long as the API says, in seconds or until a time', async () => {
-    const inTwoSeconds = new Date(Date.now() + 2_000).toUTCString();
-    const refused = refusal(429, 'rate_limited');
-    reply(
-      { ...refused, headers: { 'retry-after': '1' } },
-      { ...refused, headers: { 'retry-after': inTwoSeconds } },
-      OK,
-    );
-
-    await request(READ);
-
-    const [first = 0, second = 0] = waits();
-    expect(first).toBeGreaterThanOrEqual(999);
-    expect(second).toBeLessThan(1_100);
-  });
-
-  it('never waits longer than 30 seconds', async () => {
-    const wait = vi.spyOn(globalThis, 'setTimeout').mockImplementation((run) => {
-      (run as () => void)();
-      return 0 as unknown as NodeJS.Timeout;
+    afterEach(() => {
+      vi.restoreAllMocks();
     });
-    const answers = [
-      Response.json(refusal(429, 'rate_limited').body, {
-        status: 429,
-        headers: { 'retry-after': '3600' },
-      }),
-      Response.json({ ok: true }),
-    ];
-    const fetch = () => Promise.resolve(answers.shift() ?? Response.error());
 
-    await request(READ, { fetch });
+    it.each([
+      ['the shortest', 0, [250, 500]],
+      ['the longest', 1, [375, 750]],
+    ])('takes longer each time, %s', async (_label, random, waits) => {
+      vi.spyOn(Math, 'random').mockReturnValue(random);
 
-    expect(wait.mock.calls.map(([, ms]) => ms)).toEqual([30_000]);
-    wait.mockRestore();
+      await expect(waitsAfter(undefined, undefined)).resolves.toEqual(waits);
+    });
+
+    it('takes as long as the API says, in seconds or until a time', async () => {
+      const inTwoSeconds = new Date(NOW + 2_000).toUTCString();
+
+      await expect(waitsAfter('1', inTwoSeconds)).resolves.toEqual([1_000, 2_000]);
+    });
+
+    it('takes 30 seconds at most', async () => {
+      await expect(waitsAfter('3600')).resolves.toEqual([30_000]);
+    });
   });
 
   it('logs a further attempt, without the key or the body', async () => {

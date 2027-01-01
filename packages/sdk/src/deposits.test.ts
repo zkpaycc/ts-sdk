@@ -1,4 +1,5 @@
 import { encodeId } from '@zkpay/core';
+import { getSnapshot } from '@zkpay/registry';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startEvmNode } from '../test/evm/fake-node.js';
 import { makeEvmId } from '../test/evm/payment.js';
@@ -75,6 +76,23 @@ describe('readDeposit', () => {
       .filter(({ method }) => ['eth_getBalance', 'eth_call'].includes(method))
       .map(({ params }) => params[1]);
     expect(new Set(tags)).toEqual(new Set(['0x384']));
+  });
+
+  it('refuses a network whose rule for a final payment it does not know', async () => {
+    const snapshot = getSnapshot();
+    const networks = snapshot.networks.map((network) => ({
+      ...network,
+      finality: { ...network.finality, kind: 'votes', value: 7 },
+    }));
+    const outdated = createZkpay({
+      rpcs: { 'base-sepolia': node.url },
+      snapshot: { ...snapshot, networks },
+    });
+
+    await expect(outdated.readDeposit(await mint('USDC'))).rejects.toThrow(
+      'does not know when a payment on Base Sepolia counts as confirmed',
+    );
+    expect(node.calls).toEqual([]);
   });
 
   it('never reports an empty deposit when the RPC does not answer', async () => {
