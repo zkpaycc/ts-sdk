@@ -16,6 +16,7 @@ export const API_ERROR_CODES = Object.freeze({
   unknownTerm: 'unknown_term',
   destinationInvalid: 'destination_invalid',
   destinationRejectsNative: 'destination_rejects_native',
+  destinationIsToken: 'destination_is_token',
   destinationManagedByAccount: 'destination_managed_by_account',
   destinationNotPinned: 'destination_not_pinned',
   kindNotSupported: 'kind_not_supported',

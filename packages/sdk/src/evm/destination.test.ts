@@ -26,15 +26,20 @@ describe('checkDestination', () => {
     await expect(check({ result: '0x01' })).resolves.toEqual({ status: 'accepted' });
   });
 
-  it('refuses a destination that did not', async () => {
-    await expect(check({ result: '0x00' })).resolves.toEqual({
-      status: 'refused',
-      code: DESTINATION_REFUSAL_CODES.eip155.rejectsNative,
-    });
+  it.each([
+    ['did not take the coin', '0x00', DESTINATION_REFUSAL_CODES.eip155.rejectsNative],
+    ['is a token that did not take the coin', '0x02', DESTINATION_REFUSAL_CODES.eip155.isToken],
+    ['is a token, although it took the coin', '0x03', DESTINATION_REFUSAL_CODES.eip155.isToken],
+  ])('refuses a destination that %s', async (_label, result, code) => {
+    await expect(check({ result })).resolves.toEqual({ status: 'refused', code });
   });
 
-  it('does not say accepted when the node ignores the state override', async () => {
-    await expect(check({ result: '0x' })).resolves.toEqual({
+  it.each([
+    ['ignores the state override', '0x'],
+    ['answers something else', '0x04'],
+    ['answers with more than one byte', '0x0001'],
+  ])('does not say accepted when the node %s', async (_label, result) => {
+    await expect(check({ result })).resolves.toEqual({
       status: 'unchecked',
       reason: 'reader-failed',
     });

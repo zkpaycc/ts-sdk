@@ -3,15 +3,16 @@ import path from 'node:path';
 import { buildSync } from 'esbuild';
 import { preProcessFile } from 'typescript';
 
-const NEEDS_CHAIN_LIBRARY = [
-  './evm/pay',
-  './evm/sweep',
-  './solana/pay',
-  './solana/sweep',
-  './sui/pay',
-  './sui/sweep',
-  './sui/grpc',
-];
+/** The README tells apps to install these next to the SDK, and only for these imports. */
+const CHAIN_LIBRARIES: Readonly<Record<string, string>> = {
+  './evm/pay': 'viem',
+  './evm/sweep': 'viem',
+  './solana/pay': '@solana/kit',
+  './solana/sweep': '@solana/kit',
+  './sui/pay': '@mysten/sui',
+  './sui/sweep': '@mysten/sui',
+  './sui/grpc': '@mysten/sui',
+};
 
 interface SdkManifest {
   readonly name?: string;
@@ -59,10 +60,12 @@ export function findUndeclaredImports(sdkDir: string): string[] {
   return Object.entries(exports).flatMap(([name, target]) => {
     const file = path.join(sdkDir, target.default);
     if (!existsSync(file)) return [`${packageName}: "${name}" is not built`];
-    if (packageName === '@zkpay/sdk' && NEEDS_CHAIN_LIBRARY.includes(name)) return [];
+    const chainLibrary = packageName === '@zkpay/sdk' ? CHAIN_LIBRARIES[name] : undefined;
+    const isDeclared = (library: string): boolean =>
+      library === chainLibrary || Object.hasOwn(dependencies, library);
     const types = listTypeImports(path.resolve(sdkDir, target.types));
     return [...new Set([...listExternalImports(file), ...types])]
-      .filter((specifier) => !Object.hasOwn(dependencies, packageOf(specifier)))
+      .filter((specifier) => !isDeclared(packageOf(specifier)))
       .map((specifier) => `${packageName}: "${name}" loads ${specifier}, which is not a dependency`);
   });
 }
