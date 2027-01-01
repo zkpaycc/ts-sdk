@@ -24,6 +24,7 @@ import {
 import { ZKPAY_DEPOSIT_FACTORY_ABI } from './abi.js';
 import { formatEip55Address } from './address.js';
 import { deriveDeposit } from './deposit.js';
+import { EIP7708_SYSTEM_ADDRESS } from './system-address.js';
 
 export type EvmAtomicCapability = 'supported' | 'ready' | 'unsupported';
 
@@ -103,7 +104,8 @@ const DEFAULT_POLL_TIMEOUT_MS = 60_000;
 const ANSWER_MS = 10_000;
 /** viem gives this code to an error without one, and keeps the wallet's own error in `cause`. */
 const VIEM_UNKNOWN_CODE = -1;
-const EIP7708_SYSTEM = '0xfffffffffffffffffffffffffffffffffffffffe' as Address;
+/** EIP-5792 lists under this id what a wallet can do on every chain. */
+const ALL_CHAINS = 0;
 
 /** `undefined` when the wallet stays silent. */
 async function answerInTime(answer: Promise<unknown>): Promise<unknown> {
@@ -118,21 +120,30 @@ async function answerInTime(answer: Promise<unknown>): Promise<unknown> {
   }
 }
 
+interface WalletCapabilities {
+  readonly atomic?: { readonly status?: unknown };
+}
+
+function atomicOn(
+  byChain: Readonly<Record<string, WalletCapabilities>>,
+  chainId: number,
+): WalletCapabilities['atomic'] {
+  return Object.entries(byChain).find(([chain]) => Number(chain) === chainId)?.[1].atomic;
+}
+
 export async function detectEvmAtomicCapability(
   provider: Eip1193Like,
   account: Address,
   chainId: number,
 ): Promise<EvmAtomicCapability> {
-  const chainHex = `0x${chainId.toString(16)}`;
   try {
-    const question = { method: 'wallet_getCapabilities', params: [account, [chainHex]] };
+    const params = [account, [toHexQuantity(chainId)]];
+    const question = { method: 'wallet_getCapabilities', params };
     const raw = await answerInTime(provider.request(question));
     if (typeof raw !== 'object' || raw === null) return 'unsupported';
-    const byChain = raw as Record<string, Record<string, { status?: unknown } | undefined> | undefined>;
-    const entry = byChain[chainHex] ?? byChain[chainHex.toLowerCase()] ?? byChain[chainHex.toUpperCase()];
-    const status = entry?.['atomic']?.status;
-    if (status === 'supported' || status === 'ready') return status;
-    return 'unsupported';
+    const byChain = raw as Readonly<Record<string, WalletCapabilities>>;
+    const status = (atomicOn(byChain, chainId) ?? atomicOn(byChain, ALL_CHAINS))?.status;
+    return status === 'supported' || status === 'ready' ? status : 'unsupported';
   } catch {
     return 'unsupported';
   }
@@ -282,7 +293,7 @@ async function sendSingle(
   const transaction = { chainId: toHexQuantity(chainId), from, ...toRpcCall(call) };
   const hash = await wallet.submit({ method: 'eth_sendTransaction', params: [transaction] });
   if (typeof hash === 'string' && isHash(hash)) return hash;
-  throw new PaymentUnconfirmedError(undefined);
+  throw new PaymentUnconfirmedError();
 }
 
 async function assertOnNetwork(wallet: PayerWallet, chainId: number): Promise<void> {
@@ -355,7 +366,7 @@ function readBatchHash(answer: CallsStatusAnswer['answer'], batchId: string): He
   const wasNeverSent = status >= 400 && status < 500;
   if (wasNeverSent) throw new PaymentFailedError('the wallet gave the batch up');
   // Without a receipt it proves nothing: MetaMask says 500 also for a batch that the payer sped up.
-  if (status >= 500) throw new PaymentUnconfirmedError(batchId);
+  if (status >= 500) throw new PaymentUnconfirmedError({ batchId });
   const hash = receipt?.transactionHash ?? '';
   return isHash(hash) ? hash : undefined;
 }
@@ -365,7 +376,7 @@ async function waitForBatch(
   { id }: SubmittedBatch,
   { pollIntervalMs, pollTimeoutMs }: { readonly pollIntervalMs: number; readonly pollTimeoutMs: number },
 ): Promise<Hex> {
-  if (id === undefined) throw new PaymentUnconfirmedError(undefined);
+  if (id === undefined) throw new PaymentUnconfirmedError();
   const deadline = Date.now() + pollTimeoutMs;
   for (;;) {
     // A phone stops the page while its owner is in the wallet, so look once more after the deadline.
@@ -374,7 +385,7 @@ async function waitForBatch(
     const hash = readBatchHash(answer, id);
     if (hash !== undefined) return hash;
     if (isLastLook || UNKNOWN_METHOD_CODES.includes(errorCodeOf(error))) {
-      throw new PaymentUnconfirmedError(id, { cause: error });
+      throw new PaymentUnconfirmedError({ batchId: id, cause: error });
     }
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
   }
@@ -422,7 +433,7 @@ export function decodeEvmPaymentReceipt(
   })) {
     if (log.args.value === 0n) continue;
     if (context.deposit !== undefined && !isAddressEqual(log.args.to, context.deposit)) continue;
-    const isNative = isAddressEqual(log.address, EIP7708_SYSTEM);
+    const isNative = isAddressEqual(log.address, EIP7708_SYSTEM_ADDRESS);
     transfers.push({
       to: log.args.to,
       asset: isNative ? null : log.address,

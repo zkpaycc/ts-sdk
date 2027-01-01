@@ -4,7 +4,7 @@ import { runRecoverCli } from '../src/run.js';
 
 export interface Person {
   readonly env?: Readonly<Record<string, string>>;
-  readonly answer?: string;
+  readonly answer?: string | (() => Promise<string>);
   readonly secret?: string;
 }
 
@@ -50,12 +50,12 @@ export async function runCli(
   const out: string[] = [];
   const err: string[] = [];
   const questions: string[] = [];
-  const reply = (text: string | undefined): Io['ask'] =>
+  const reply = (text: Person['answer']): Io['ask'] =>
     text === undefined
       ? undefined
-      : (question) => {
+      : async (question) => {
           questions.push(question);
-          return Promise.resolve(text);
+          return typeof text === 'string' ? text : await text();
         };
   const exitCode = await runRecoverCli(args, {
     stdout: (text) => out.push(text),

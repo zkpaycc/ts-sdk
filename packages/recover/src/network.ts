@@ -1,10 +1,9 @@
 import { FAMILY_CODES, fromCaip2, toCaip2, type DecodedId } from '@zkpay/core';
 import { bytesToHex, toPrefixedHex } from '@zkpay/core/bytes';
-import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
+import { SUI_NETWORK_REF_MAP, bundledRegistry } from '@zkpay/registry';
 import { SdkConfigError } from '@zkpay/sdk';
 import { resolveNetwork, type AssetNetwork } from '@zkpay/sdk/mint';
 import { usageError } from './errors.js';
-import { REGISTRY } from './registry.js';
 
 export function describeNetwork(family: number, ref: Uint8Array): string {
   const known = toCaip2(family, ref, SUI_NETWORK_REF_MAP);
@@ -23,7 +22,7 @@ export function networkOfPayment({ fields }: DecodedId): AssetNetwork {
 
 function findListedNetwork(text: string): AssetNetwork | undefined {
   try {
-    const { caip2, networkRef } = resolveNetwork(REGISTRY, text);
+    const { caip2, networkRef } = resolveNetwork(bundledRegistry, text);
     return { caip2, name: caip2, networkRef };
   } catch (err: unknown) {
     if (err instanceof SdkConfigError) return undefined;

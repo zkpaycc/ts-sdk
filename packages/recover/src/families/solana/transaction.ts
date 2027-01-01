@@ -36,6 +36,15 @@ interface LandedTransaction {
   readonly meta: { readonly logMessages: readonly string[] | null } | null;
 }
 
+/** Without logs nobody can say what the transaction moved. */
+function toOutcome(sweep: UnsignedSweep, logs: readonly string[] | null): SweepOutcome {
+  if (logs !== null) return readSweepOutcome(sweep, logs);
+  const unconfirmed = sweep.summary.assets.map(({ asset }) => {
+    return { asset, reason: 'records-truncated' } as const;
+  });
+  return { swept: [], unconfirmed };
+}
+
 async function readLifetime(request: Request): Promise<SolanaTransactionLifetime> {
   const { value } = (await request({ method: 'getLatestBlockhash', params: [CONFIRMED] })) as {
     readonly value: { readonly blockhash: Blockhash; readonly lastValidBlockHeight: number };
@@ -59,7 +68,8 @@ export async function signSweep(
   const wire = getBase64EncodedWireTransaction(transaction);
   const id = getSignatureFromTransaction(transaction);
 
-  async function readLogs(): Promise<readonly string[] | undefined> {
+  /** `undefined` while the node does not have the transaction yet. */
+  async function readLogs(): Promise<readonly string[] | null | undefined> {
     const config = {
       ...CONFIRMED,
       encoding: 'base64',
@@ -69,8 +79,7 @@ export async function signSweep(
       method: 'getTransaction',
       params: [id, config],
     })) as LandedTransaction | null;
-    if (landed === null || landed.meta === null) return undefined;
-    return landed.meta.logMessages ?? [];
+    return landed?.meta?.logMessages;
   }
 
   async function readStatus(): Promise<TransactionStatus<SweepOutcome>> {
@@ -91,7 +100,7 @@ export async function signSweep(
     }
     const logs = await readLogs();
     if (logs === undefined) return { state: 'pending' };
-    return { state: 'landed', result: readSweepOutcome(sweep, logs) };
+    return { state: 'landed', result: toOutcome(sweep, logs) };
   }
 
   return {

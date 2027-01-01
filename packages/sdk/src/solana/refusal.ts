@@ -53,7 +53,7 @@ function reasonOf(err: TransactionError): PaymentRefusalReason {
 }
 
 /** Kit leaves its own words out of production builds. */
-function quoteNetwork(trial: SimulationResult): string {
+export function quoteNetwork(trial: SimulationResult): string {
   const toJsonValue = (_key: string, value: unknown): unknown =>
     typeof value === 'bigint' ? Number(value) : value;
   return findFailure(trial) ?? JSON.stringify(trial.err, toJsonValue);

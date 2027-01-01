@@ -42,7 +42,7 @@ const { payment: anonPayment, checkoutUrl: anonCheckoutUrl } = await anon.create
 });
 ```
 
-Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so without the id you can't tell what the customer paid for.
+Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call without an `idempotencyKey` creates a new payment with its own address, so without the id you can't tell what the customer paid for.
 
 | Option | What it does |
 | --- | --- |
@@ -54,9 +54,13 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 | `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 60 at most, and `0` turns it off |
 | `quoteExpiry` | When the price stops being valid |
 | `referenceId`, `metadata` | Your own labels, such as an order number. `referenceId` needs an `apiKey` |
+| `idempotencyKey` | Needs an `apiKey`. Any text of your own, such as an order number. For 24 hours, the same key with the same options returns the same payment instead of a new one, and with other options it fails with `idempotency_conflict` |
 | `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; with an `apiKey`, it replaces your dashboard endpoints for this payment only |
 
-The SDK retries a failed request safely, using an idempotency key with an `apiKey` and the same payment id without one, so a network error never creates a second payment. If an anonymous `createPayment` still ends in a `TransportError`, the payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
+Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends in a `TransportError`, the payment can exist by then:
+
+- With an `apiKey`, call `createPayment` again with the same options and `error.idempotencyKey`, and you get that payment. It is your own `idempotencyKey` if you set one.
+- Without one, look for it with `getPayment(error.paymentId)` before you create another.
 
 ## Check whether it is paid
 
@@ -181,9 +185,9 @@ To change your destination wallet, update it in the dashboard. New payments go t
 
 | Method | What it does |
 | --- | --- |
-| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin |
+| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin. It also refuses an address that is no wallet, such as an ERC-20 or ERC-721 contract, a program on Solana or an object on Sui |
 | `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
-| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base and seconds elsewhere |
+| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts money once the registry calls it confirmed: after 6 blocks on Ethereum (about a minute), 100 on Base (20 seconds), and when it is final elsewhere (seconds). Ethereum and Base can in rare cases still undo such a block |
 | `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
 
 Before you ship on the answer of `readDeposit`, set your own RPC in `rpcs`: a dishonest one can report money that is not there.
@@ -198,15 +202,15 @@ Every error extends `ZkpayError` and has a `code`.
 | --- | --- |
 | `SdkConfigError`, `AmountError`, `AddressError` | An option, an amount or an address is wrong. The message says what to write instead |
 | `UnsupportedAnchorError` | The network is not open for payments |
-| `DestinationRefusedError` | Your wallet can't take the network's own coin. Only checked when you set an RPC for the network |
+| `DestinationRefusedError` | Your wallet can't take the network's own coin, or it isn't a wallet, such as a token contract. `reason` says which. Only checked when you set an RPC for the network |
 | `ZkpayApiError` | The API refused the request. It has `status`, `code`, `param` and `requestId` |
 | `TransportError` | No usable answer came back, from the API, an RPC or the payer's wallet |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
-| `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Sui, `cause` has the reason |
-| `PaymentUnconfirmedError` | The payer's wallet took a payment but doesn't say whether it went through. The payment can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later |
-| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
+| `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Solana and Sui, `cause` has the reason |
+| `PaymentUnconfirmedError` | A payment went out, but nobody says yet whether it went through. It can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later. On Solana, ask `getSignatureStatuses` for the `signature` with `searchTransactionHistory: true`. It can't arrive any more when the network still doesn't know it after the block height has passed `lastValidBlockHeight`, about a minute later |
+| `PaymentRefusedError` | A payment on Solana is tried when you plan it and again just before it goes out. The network would not take it, so nothing was sent. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 
@@ -231,7 +235,6 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/mint` | `mintId` creates an id for any destination, with no HTTP code, for browsers and points of sale |
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
-| `@zkpay/sdk/pay` | `planPayment`, `pay` and `readPaymentReceipt`, for wallets and checkouts that send the payment themselves. They need the network's library from the table below. An app that Vite or esbuild bundles takes the network's own `/pay` import from that table instead, because a bundler doesn't find the parts that this one loads. On Solana, `planPayment` tries the payment first, on the `solanaRpc` that you give it. After a `PaymentFailedError` from `pay` nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error, look first whether the payment went through |
 
 ### Chain adapters
 
@@ -247,11 +250,21 @@ Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`
 
 To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. It also finds a contract that is closed, because its payments stay. zkpay doesn't forward from every closed one, so before you pay, ask `isServed` from `@zkpay/registry` about the deployment. `adapter.checkAnchor(id, { reader })` checks the contract itself, so it also works for one that isn't listed. On Solana it takes your RPC's word for the code, on Sui only that the contract exists, so use `anchorFromRegistry` for one that is listed.
 
+Each `/pay` is for a wallet or a checkout that sends the payment itself. It has a function to plan the payment, one to send it and one to read the receipt:
+
+| Networks | Plan | Send | Read the receipt |
+| --- | --- | --- | --- |
+| EVM | `planEvmPayment`, with the answer of `detectEvmAtomicCapability` as `atomicSupport` | `sendEvmPayment` | `decodeEvmPaymentReceipt` |
+| Solana | `prepareSolanaPayment`, which also tries the payment on your RPC | `sendSolanaPayment` | `decodeSolanaPaymentReceipt` |
+| Sui | `buildSuiPaymentTransaction` | `sendSuiPayment` | `decodeSuiPaymentReceipt` |
+
+When sending fails with a `PaymentFailedError`, nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error from sending, look first whether the payment went through.
+
 Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds. `computeProtocolFee` from `@zkpay/sdk` splits an amount into what the merchant gets and the fee, the same way on every network.
 
 - `/evm/sweep` also has `buildDeployFactoryTx`, for a chain without the zkpay contract.
 - `/solana/sweep` also has `toTransactionMessage`, which gives Kit the message to sign. `assetDetails[].tokenAccount` in `buildSweep` names a token account other than the associated one. A token sweep also opens the merchant's token account if there is none, and whoever sends it pays the rent for that, even when nothing is there to forward. So send it only when `simulateSweep` answers with something in `outcome.swept`. If you build the instructions yourself, `getCreateAssociatedTokenIdempotentInstruction` opens the account.
-- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. Sweep again for the rest. All assets go into one transaction, so one coin that can't move, for example because its issuer has blocked the merchant, stops the others too. Sweep them without it.
+- `/sui/sweep` also has `buildImmutablePublishTx`. `buildSweep` takes at most 500 coins of an asset, the largest first, because a Sui transaction holds no more. It leaves coins of a single unit out while there are larger ones, because anyone could use them to stop the sweep. Sweep again for the rest. All assets go into one transaction, so one coin that can't move, for example because its issuer has blocked the merchant, stops the others too. Sweep them without it.
 - `createSuiGrpcReader` from `/sui/grpc` takes a `historyUrl`, a Sui GraphQL URL. Full nodes drop old transactions, and `checkAnchor` needs the one that published the contract. The answer is checked against the full node's digest, so that URL doesn't have to be trusted.
 
 ## Docs

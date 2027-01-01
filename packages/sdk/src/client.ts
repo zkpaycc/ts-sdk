@@ -36,7 +36,10 @@ import {
 } from './webhook/verify.js';
 
 export interface ZkpayClient {
-  /** Every call creates a new payment, so save `payment.id` before you show the address. */
+  /**
+   * Every call without an `idempotencyKey` creates a new payment, so save `payment.id` before you
+   * show the address.
+   */
   createPayment(params: CreatePaymentParams): Promise<CreatedPayment>;
   /** Needs an `apiKey`. */
   getOrCreateChannel(params: GetOrCreateChannelParams): Promise<ChannelResult>;
@@ -68,6 +71,7 @@ const CREATE_OPTIONS: OptionNames<CreatePaymentParams> = {
   autoRedirectSeconds: true,
   webhookUrl: true,
   kind: true,
+  idempotencyKey: true,
 };
 
 const CREATE_ID_OPTIONS: OptionNames<CreatePaymentIdParams> = {

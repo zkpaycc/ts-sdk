@@ -1,6 +1,7 @@
 import { bytesToUtf8Strict } from '@zkpay/core/bytes';
 import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/types.js';
 import { WebhookVerificationError } from '../errors.js';
+import { isRecord, parseJson } from '../json.js';
 
 export interface WebhookEvent {
   readonly object: string;
@@ -20,21 +21,8 @@ export interface WebhookEvent {
   };
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseJson(body: Uint8Array): unknown {
-  const text = bytesToUtf8Strict(body);
-  try {
-    return text === null ? undefined : JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 export function parseEvent(body: Uint8Array, webhookId: string): WebhookEvent {
-  const event = parseJson(body);
+  const event = parseJson(bytesToUtf8Strict(body) ?? '');
   if (!isRecord(event) || event['id'] !== webhookId) {
     throw new WebhookVerificationError(
       'id_mismatch',
