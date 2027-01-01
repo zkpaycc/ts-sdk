@@ -321,6 +321,46 @@ describe('a Solana payment', () => {
         expect(cluster.sent).toEqual([]);
       });
 
+      describe('because the same transaction went out before its blockhash expired', () => {
+        let sendAgain: () => ReturnType<typeof sendSolanaPayment>;
+
+        beforeEach(async () => {
+          const plan = await prepare(payment, 2_000_000n);
+          const lifetime = {
+            blockhash: cluster.svm.latestBlockhash(),
+            lastValidBlockHeight: 1_150n,
+          };
+          sendAgain = () => sendSolanaPayment({ plan, signer: payer, rpc, lifetime });
+        });
+
+        it('finds the payment that arrived', async () => {
+          const { signature } = await sendAgain();
+          cluster.expireBlockhash();
+
+          await expect(sendAgain()).resolves.toMatchObject({ signature });
+          expect(cluster.sent).toHaveLength(1);
+        });
+
+        it('says so when that payment failed', async () => {
+          cluster.beforeLanding = () => {
+            leavePayerWith(1_000_000n);
+          };
+          await sendAgain();
+          cluster.expireBlockhash();
+
+          await expect(sendAgain()).rejects.toMatchObject({ name: 'PaymentFailedError' });
+        });
+
+        it('does not call it refused when no node says what became of it', async () => {
+          await sendAgain();
+          cluster.expireBlockhash();
+          cluster.intercept = ({ method }) =>
+            method === 'getSignatureStatuses' ? 'connection lost' : undefined;
+
+          await expect(sendAgain()).rejects.toMatchObject({ name: 'PaymentUnconfirmedError' });
+        });
+      });
+
       it('is sent when only one of two nodes is behind and does not know the blockhash', async () => {
         const plan = await prepare(payment, 2_000_000n);
         const behind = await startJsonRpcServer((call) => {

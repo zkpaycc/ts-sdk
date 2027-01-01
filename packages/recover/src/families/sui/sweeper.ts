@@ -13,10 +13,12 @@ interface Part {
 
 type Batches = readonly (readonly SuiCoinObject[])[];
 
-/** The contract leaves a batch alone that is worth at most one unit. */
+/** The contract leaves a single unit where it is. */
+const LEFT_ALONE = 1n;
+
 function split(coins: readonly SuiCoinObject[], size: number): Batches {
   const batch = pickSuiSweepCoins(coins).slice(0, size);
-  if (batch.reduce((sum, { balance }) => sum + balance, 0n) <= 1n) return [];
+  if (batch.reduce((sum, { balance }) => sum + balance, 0n) <= LEFT_ALONE) return [];
   const picked = new Set(batch);
   return [batch, ...split(coins.filter((coin) => !picked.has(coin)), size * 2)];
 }
@@ -26,14 +28,14 @@ function split(coins: readonly SuiCoinObject[], size: number): Batches {
  * 1, 2, 4 and so on, the largest first: small coins then only stop the batches of small coins.
  */
 function toBatches(coins: readonly SuiCoinObject[], isContested: boolean): Batches {
-  const larger = coins.filter(({ balance }) => balance > 1n);
+  const larger = coins.filter(({ balance }) => balance > LEFT_ALONE);
   if (larger.length === 0) return split(coins, coins.length);
   return split(larger, isContested ? 1 : larger.length);
 }
 
 /** The address balance is one more thing that a stranger can sweep first. */
 function toParts(batches: Batches, addressBalance: bigint, isContested: boolean): readonly Part[] {
-  const goesAlone = isContested && addressBalance > 0n;
+  const goesAlone = isContested && addressBalance > LEFT_ALONE;
   const [first = [], ...others] = goesAlone ? [[], ...batches] : batches;
   return [
     { coins: first, addressBalance },
@@ -53,7 +55,7 @@ export function createSweeper(
     holding: Holding,
     { isContested = false }: SweepPlanOptions,
   ): Promise<readonly Part[]> {
-    const hasCoins = amountIn('coin-objects', holding) > 1n;
+    const hasCoins = amountIn('coin-objects', holding) > LEFT_ALONE;
     const coinType = decodeSuiAssetCoinType(holding.asset.raw);
     const coins = hasCoins ? await reader.listCoins(deposit.address, coinType) : [];
     const batches = toBatches(coins, isContested);

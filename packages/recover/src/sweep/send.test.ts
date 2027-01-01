@@ -152,6 +152,16 @@ describe('sendSweeps', () => {
       expect(result).toEqual({ swept: [], open: [FROZEN] });
     });
 
+    it('still names another asset that the first plan left out, when the new plan lands', async () => {
+      const frozen = { ...FROZEN, asset: USDT };
+      statusOf.mockReturnValueOnce(CONFLICT);
+      planAgain.mockResolvedValue(planOf(rest));
+
+      const { result } = await sendPlan({ steps: [toStep(first)], leftOut: [frozen] });
+
+      expect(result).toMatchObject({ swept: [{ asset: USDC, amount: 75n }], open: [frozen] });
+    });
+
     it('says so when it cannot read what is left', async () => {
       statusOf.mockReturnValueOnce(CONFLICT);
       planAgain.mockRejectedValue(new Error('timeout'));
