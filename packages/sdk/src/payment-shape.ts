@@ -1,5 +1,6 @@
 import type { PayerPayment, Payment, PaymentSettlement, PaymentTransfer } from './api/types.js';
 import { TransportError } from './errors.js';
+import { isRecord } from './json.js';
 
 type Check = (value: unknown) => boolean;
 type Shape<T> = { readonly [Field in keyof T]-?: Check };
@@ -12,10 +13,6 @@ const isCount: Check = (value) => Number.isSafeInteger(value) && (value as numbe
 
 function orNull(check: Check): Check {
   return (value) => value === null || check(value);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function listOf(check: Check): Check {

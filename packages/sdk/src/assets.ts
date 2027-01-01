@@ -54,6 +54,18 @@ export function hasSymbol(asset: Asset, symbol: string): boolean {
   return asset.symbol.toUpperCase() === symbol.toUpperCase();
 }
 
+export function findListedAsset(
+  input: string,
+  network: AssetNetwork,
+  registry: RegistryClient,
+): Asset | undefined {
+  if (!input.includes('/')) {
+    return listAssets(registry, network).find((asset) => hasSymbol(asset, input));
+  }
+  const asset = registry.getAsset(input);
+  return asset?.network === network.caip2 ? asset : undefined;
+}
+
 function toAssetId(
   { caip2, networkRef }: AssetNetwork,
   adapter: AnyFamilyAdapter,
@@ -179,7 +191,7 @@ export function resolveAsset(
     return resolveCustomAsset(input, network, registry, adapter);
   }
   if (input.includes('/')) return resolveCustomAsset({ caip19: input }, network, registry, adapter);
-  const listed = listAssets(registry, network).find((asset) => hasSymbol(asset, input));
+  const listed = findListedAsset(input, network, registry);
   if (listed === undefined) throw unknownAssetError(input, registry, network);
   return toListedRef(listed, adapter);
 }

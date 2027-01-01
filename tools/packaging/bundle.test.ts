@@ -90,6 +90,13 @@ describe('findUndeclaredImports', () => {
     ]);
   });
 
+  it('refuses a sweep export that loads the library of another chain', () => {
+    write({ 'dist/evm/index.js': '', 'dist/evm/sweep.js': 'import "viem";\nimport "@solana/kit";' });
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      '@zkpay/sdk: "./evm/sweep" loads @solana/kit, which is not a dependency',
+    ]);
+  });
+
   it('names an export that is not built', () => {
     expect(findUndeclaredImports(sdkDir)).toEqual([
       '@zkpay/sdk: "./evm" is not built',

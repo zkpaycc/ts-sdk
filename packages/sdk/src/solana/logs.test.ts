@@ -1,38 +1,14 @@
 import { base64 } from '@scure/base';
 import { describe, expect, it } from 'vitest';
 import { PROGRAM_ID } from '../../test/solana/cluster.js';
+import { DIGEST, NATIVE, call, record, u64 } from '../../test/solana/log-lines.js';
 import { MERCHANT, USDC_MINT } from '../../test/solana/payment.js';
 import { parseSolanaAddress } from './address.js';
 import { parseSolanaLogLine, parseSolanaLogLines, parseSolanaLogsByCall } from './logs.js';
 import { SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID } from './programs.js';
 
-const DIGEST = new Uint8Array(32).fill(0xd1);
-const NATIVE = new Uint8Array(32);
-
-function u64(value: bigint): Uint8Array {
-  const bytes = new Uint8Array(8);
-  new DataView(bytes.buffer).setBigUint64(0, value, true);
-  return bytes;
-}
-
-function record(name: string, mint: Uint8Array, ...fields: readonly Uint8Array[]): string {
-  const all = [
-    new TextEncoder().encode(name),
-    Uint8Array.of(1),
-    mint,
-    DIGEST,
-    parseSolanaAddress(MERCHANT),
-    ...fields,
-  ];
-  return `Program data: ${all.map((field) => base64.encode(field)).join(' ')}`;
-}
-
 const SWEPT = record('zkpay.swept', NATIVE, u64(995n), u64(5n), Uint8Array.of(0));
 const DEFERRED = record('zkpay.deferred', NATIVE, u64(77n), Uint8Array.of(1));
-
-function call(program: string, depth: number, ...inner: readonly string[]): readonly string[] {
-  return [`Program ${program} invoke [${String(depth)}]`, ...inner, `Program ${program} success`];
-}
 
 describe('parseSolanaLogLine', () => {
   it('reads what the merchant and the treasury got', () => {

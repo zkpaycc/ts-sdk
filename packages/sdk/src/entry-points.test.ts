@@ -29,7 +29,6 @@ describe('an entry point', () => {
     'index.ts',
     'mint.ts',
     'webhooks.ts',
-    'pay.ts',
     'evm/index.ts',
     'solana/index.ts',
     'sui/index.ts',
@@ -66,6 +65,12 @@ describe('the sources', () => {
     expect(files.length).toBeGreaterThan(50);
     expect(
       files.filter((file) => /\bconsole\./.test(readFileSync(path.join(SOURCES, file), 'utf8'))),
+    ).toEqual([]);
+  });
+
+  it('never load a module by a computed name, because a bundler leaves that one out', () => {
+    expect(
+      files.filter((file) => /\bimport\((?!\s*'[^']*',?\s*\))/.test(readFileSync(path.join(SOURCES, file), 'utf8'))),
     ).toEqual([]);
   });
 });

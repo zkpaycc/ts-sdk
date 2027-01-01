@@ -1,9 +1,9 @@
 import { toCaip19, type AnyFamilyAdapter, type AssetRef, type DecodedId } from '@zkpay/core';
 import { bytesToHex, hexToBytes } from '@zkpay/core/bytes';
+import { bundledRegistry } from '@zkpay/registry';
 import { SdkConfigError } from '@zkpay/sdk';
 import { resolveAsset, type AssetInput, type AssetNetwork } from '@zkpay/sdk/mint';
 import { usageError } from './errors.js';
-import { REGISTRY } from './registry.js';
 
 export type TokenRef = AssetRef & { readonly raw: Uint8Array };
 
@@ -16,14 +16,14 @@ export interface AssetSource {
 }
 
 function listAssets({ network }: AssetSource): readonly { readonly id: string; readonly symbol: string }[] {
-  return REGISTRY.getSnapshot().assets.filter((asset) => asset.network === network.caip2);
+  return bundledRegistry.getSnapshot().assets.filter((asset) => asset.network === network.caip2);
 }
 
 function toRef({ adapter, network }: AssetSource, term?: Uint8Array): AssetRef {
   const { caip2, networkRef } = network;
   const names = { [networkRef.slice(2)]: caip2 };
   const caip19 = toCaip19(adapter.code, hexToBytes(networkRef), term, names) ?? `${caip2}/unknown`;
-  return { caip19, raw: term ?? null, decimals: REGISTRY.getAsset(caip19)?.decimals };
+  return { caip19, raw: term ?? null, decimals: bundledRegistry.getAsset(caip19)?.decimals };
 }
 
 async function toAssetInput(text: string, source: AssetSource): Promise<AssetInput> {
@@ -39,7 +39,7 @@ async function toAssetInput(text: string, source: AssetSource): Promise<AssetInp
 async function parseAsset(text: string, source: AssetSource): Promise<AssetRef> {
   const input = await toAssetInput(text, source);
   try {
-    return resolveAsset(input, source.network, REGISTRY, source.adapter);
+    return resolveAsset(input, source.network, bundledRegistry, source.adapter);
   } catch (err: unknown) {
     if (!(err instanceof SdkConfigError)) throw err;
     const symbols = listAssets(source).map(({ symbol }) => symbol);
@@ -64,7 +64,7 @@ export async function selectAssets(
   return withoutRepeats([
     toRef(source),
     ...(asset === undefined || !isNetworkOfPayment ? [] : [toRef(source, asset)]),
-    ...listAssets(source).map((listed) => resolveAsset(listed.id, network, REGISTRY, adapter)),
+    ...listAssets(source).map((listed) => resolveAsset(listed.id, network, bundledRegistry, adapter)),
   ]);
 }
 

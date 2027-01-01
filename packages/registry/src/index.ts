@@ -20,24 +20,25 @@ export type {
   WebhookSigner,
 } from './types.gen.js';
 
-const bundled = createRegistryClient(BUNDLED_SNAPSHOT);
+/** The registry this version ships with. Building a client indexes all of it, so share this one. */
+export const bundledRegistry = createRegistryClient(BUNDLED_SNAPSHOT);
 
-export const getSnapshot = bundled.getSnapshot;
+export const getSnapshot = bundledRegistry.getSnapshot;
 
-export const getNetwork = bundled.getNetwork;
+export const getNetwork = bundledRegistry.getNetwork;
 
-export const getNetworkBySlug = bundled.getNetworkBySlug;
+export const getNetworkBySlug = bundledRegistry.getNetworkBySlug;
 
-export const getNetworkByRef = bundled.getNetworkByRef;
+export const getNetworkByRef = bundledRegistry.getNetworkByRef;
 
-export const getAsset = bundled.getAsset;
+export const getAsset = bundledRegistry.getAsset;
 
-export const getNativeAsset = bundled.getNativeAsset;
+export const getNativeAsset = bundledRegistry.getNativeAsset;
 
-export const getSchemeDeployment = bundled.getSchemeDeployment;
+export const getSchemeDeployment = bundledRegistry.getSchemeDeployment;
 
-export const listNetworks = bundled.listNetworks;
+export const listNetworks = bundledRegistry.listNetworks;
 
-export const listWebhookSigners = bundled.listWebhookSigners;
+export const listWebhookSigners = bundledRegistry.listWebhookSigners;
 
-export const SUI_NETWORK_REF_MAP = bundled.getSuiNetworkRefMap();
+export const SUI_NETWORK_REF_MAP = bundledRegistry.getSuiNetworkRefMap();

@@ -16,6 +16,7 @@ export const API_ERROR_CODES = Object.freeze({
   unknownTerm: 'unknown_term',
   destinationInvalid: 'destination_invalid',
   destinationRejectsNative: 'destination_rejects_native',
+  destinationIsToken: 'destination_is_token',
   destinationManagedByAccount: 'destination_managed_by_account',
   destinationNotPinned: 'destination_not_pinned',
   kindNotSupported: 'kind_not_supported',
@@ -107,19 +108,31 @@ export class PaymentFailedError extends ZkpayError {
   }
 }
 
-/** The wallet took the payment, so it can still arrive. Sending it again can pay twice. */
+/** The payment went out, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
+  /** Of the transaction on Solana, to look it up. */
+  readonly signature: string | undefined;
+  /** Of the transaction on Solana, which can't arrive any more once the network is past it. */
+  readonly lastValidBlockHeight: bigint | undefined;
 
-  constructor(batchId: string | undefined, options?: ErrorOptions) {
+  constructor(
+    options: ErrorOptions & {
+      readonly batchId?: string;
+      readonly signature?: string;
+      readonly lastValidBlockHeight?: bigint | undefined;
+    } = {},
+  ) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The wallet took the payment, but it does not say whether it went through. Don't send it again before you know that it failed",
+      "The payment went out, but nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
-    this.batchId = batchId;
+    this.batchId = options.batchId;
+    this.signature = options.signature;
+    this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }
 
@@ -130,10 +143,19 @@ export class TransportError extends ZkpayError {
    * `getPayment(paymentId)` before you create another one.
    */
   readonly paymentId: string | undefined;
+  /**
+   * Set instead of `paymentId` when the client has an `apiKey`. The same `createPayment` with this
+   * key returns the payment if it exists.
+   */
+  readonly idempotencyKey: string | undefined;
 
-  constructor(message: string, options: ErrorOptions & { readonly paymentId?: string } = {}) {
+  constructor(
+    message: string,
+    options: ErrorOptions & { readonly paymentId?: string; readonly idempotencyKey?: string } = {},
+  ) {
     super('TRANSPORT', message, options);
     this.paymentId = options.paymentId;
+    this.idempotencyKey = options.idempotencyKey;
   }
 }
 

@@ -36,6 +36,11 @@ const BLOCKHASH_LIFETIME = 150;
 
 type RpcMethod = (...params: readonly never[]) => unknown;
 
+interface SimulationConfig {
+  readonly sigVerify?: boolean;
+  readonly replaceRecentBlockhash?: boolean;
+}
+
 function readProgramId(): string {
   const deployment = getSchemeDeployment(NETWORKS.SOLANA_DEVNET, 'solana/1');
   if (deployment === undefined) throw new Error('The registry has no program on Solana devnet');
@@ -86,6 +91,7 @@ function errorOf(result: unknown): unknown {
 export class SolanaCluster {
   readonly svm = new LiteSVM();
   blockHeight = 1_000;
+  confirmationStatus: 'processed' | 'confirmed' = 'confirmed';
   transactionVersion = 0;
   beforeLanding: (() => void) | undefined;
   intercept: ((call: JsonRpcCall) => JsonRpcReply | undefined) | undefined;
@@ -164,19 +170,24 @@ export class SolanaCluster {
         lastValidBlockHeight: this.blockHeight + BLOCKHASH_LIFETIME,
       },
     }),
-    simulateTransaction: (wire: string) => {
-      this.svm.withSigverify(false).withBlockhashCheck(false);
+    simulateTransaction: (
+      wire: string,
+      { sigVerify = false, replaceRecentBlockhash = false }: SimulationConfig = {},
+    ) => {
+      this.svm.withSigverify(sigVerify).withBlockhashCheck(!replaceRecentBlockhash);
       const result = this.svm.simulateTransaction(decodeTransaction(wire));
       this.svm.withSigverify(true).withBlockhashCheck(true);
       const meta = result.meta();
       const unitsConsumed = Number(meta.computeUnitsConsumed());
       return { value: { err: errorOf(result), logs: meta.logs(), unitsConsumed } };
     },
-    sendTransaction: (wire: string) => this.send(decodeTransaction(wire)),
+    sendTransaction: (wire: string, config?: { readonly skipPreflight?: boolean }) =>
+      this.send(decodeTransaction(wire), config),
     getSignatureStatuses: (signatures: readonly Signature[]) => ({
       value: signatures.map((signature) => {
         const result = this.svm.getTransaction(signature);
-        return result && { err: errorOf(result), confirmationStatus: 'confirmed' };
+        const { confirmationStatus } = this;
+        return result && { err: errorOf(result), confirmationStatus };
       }),
     }),
     getSignaturesForAddress: () => [],
@@ -216,14 +227,17 @@ export class SolanaCluster {
     };
   }
 
-  private send(transaction: Transaction): string {
+  private requirePreflight(transaction: Transaction): void {
     const preflight = this.svm.simulateTransaction(transaction);
-    if (preflight instanceof FailedTransactionMetadata) {
-      const err = errorOf(preflight);
-      const message = `Transaction simulation failed: ${JSON.stringify(err)}`;
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the JSON-RPC error itself
-      throw { code: PREFLIGHT_FAILED, message, data: { err, logs: preflight.meta().logs() } };
-    }
+    if (!(preflight instanceof FailedTransactionMetadata)) return;
+    const err = errorOf(preflight);
+    const message = `Transaction simulation failed: ${JSON.stringify(err)}`;
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- the JSON-RPC error itself
+    throw { code: PREFLIGHT_FAILED, message, data: { err, logs: preflight.meta().logs() } };
+  }
+
+  private send(transaction: Transaction, { skipPreflight = false } = {}): string {
+    if (!skipPreflight) this.requirePreflight(transaction);
     this.beforeLanding?.();
     this.svm.sendTransaction(transaction);
     return getSignatureFromTransaction(transaction);

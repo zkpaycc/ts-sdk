@@ -2,7 +2,6 @@ import {
   FAMILY_CODES,
   type Eip155Reader,
   type FamilyAdapter,
-  type ReaderOptions,
 } from '@zkpay/core';
 import { decodeMinimalUint } from '@zkpay/core/bytes';
 import { formatEip55Address, parseEip55Address } from './address.js';
@@ -28,21 +27,7 @@ export {
   type FetchEip155Reader,
 };
 
-/** Sends the transfer logs of EIP-7708. In lower case, as nodes return it. */
-export const EIP7708_SYSTEM_ADDRESS = '0xfffffffffffffffffffffffffffffffffffffffe';
-
-function toReaderOptions({ network, finality }: ReaderOptions): Eip155ReaderOptions {
-  if (typeof finality === 'object') {
-    return {
-      blockDepth: finality.depth,
-      ...(network === undefined ? {} : { chainId: decodeMinimalUint(network) }),
-    };
-  }
-  return {
-    blockTag: finality === 'safe' || finality === 'finalized' ? finality : 'latest',
-    ...(network === undefined ? {} : { chainId: decodeMinimalUint(network) }),
-  };
-}
+export { EIP7708_SYSTEM_ADDRESS } from './system-address.js';
 
 export const eip155Adapter: FamilyAdapter<'eip155', Eip155Reader> = {
   family: 'eip155',
@@ -59,5 +44,9 @@ export const eip155Adapter: FamilyAdapter<'eip155', Eip155Reader> = {
   paymentRequest: toPaymentRequest,
   readBalances,
   checkDestination: (destination, _network, reader) => checkDestination(destination, reader),
-  createReader: (endpoint, options = {}) => createEip155Reader(endpoint, toReaderOptions(options)),
+  createReader: (endpoint, { network, ...options } = {}) =>
+    createEip155Reader(endpoint, {
+      ...options,
+      ...(network === undefined ? {} : { chainId: decodeMinimalUint(network) }),
+    }),
 };
