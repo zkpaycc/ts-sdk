@@ -6,7 +6,6 @@ export default defineConfig({
     'mint': 'src/mint.ts',
     'webhooks': 'src/webhooks.ts',
     'testing': 'src/testing.ts',
-    'pay': 'src/pay.ts',
     'evm/index': 'src/evm/index.ts',
     'evm/pay': 'src/evm/pay.ts',
     'evm/sweep': 'src/evm/sweep.ts',
