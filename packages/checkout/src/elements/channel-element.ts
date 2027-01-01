@@ -1,5 +1,5 @@
 import { markedGroup } from '@zkpay/core';
-import { createRegistryClient, getSnapshot } from '@zkpay/registry';
+import { getAsset } from '@zkpay/registry';
 import { formatAssetAmount, type PayerPayment, type PaymentTransfer } from '@zkpay/sdk';
 import { toPaymentPage } from '../checkout-page.js';
 import { escapeHtml } from '../html.js';
@@ -27,8 +27,6 @@ const TRANSFER_EVENTS: Readonly<Record<string, string>> = {
   confirmed: 'zkpay-transfer-confirmed',
 };
 
-const registry = createRegistryClient(getSnapshot());
-
 export interface ChannelEntry {
   readonly label?: string | null | undefined;
   readonly paymentId: string;
@@ -49,10 +47,10 @@ interface Money {
 
 /** Anybody can send a worthless token with any amount, so only listed ones get a number and a name. */
 function describeMoney({ amount, network, asset }: PaymentTransfer): Money | undefined {
-  const listed = registry.getAsset(asset);
+  const listed = getAsset(asset);
   if (listed === undefined) return undefined;
   return {
-    amountFormatted: formatAssetAmount(amount, network, asset, registry),
+    amountFormatted: formatAssetAmount(amount, network, asset),
     assetSymbol: listed.symbol,
   };
 }
