@@ -93,9 +93,9 @@ Amounts are in the smallest unit of the asset. `unconfirmed` names each asset th
 
 The tool prints the hash of every transaction before it sends it. It sends the same signed transaction again when an RPC does not answer, so a lost answer cannot pay twice or hide a payment.
 
-Anyone can forward a payment, also while the tool runs. When that breaks its next transaction or leaves it nothing to do, the tool reads what is left and forwards that. On Sui the largest coin object then goes first and alone, so that nobody can hold it up by sweeping small ones.
+Anyone can forward a payment, also while the tool runs. When that breaks one of its transactions or leaves one nothing to do, the tool sends the others, reads what is left and forwards that, up to three times. On Sui it then splits the coin objects over several transactions, the largest alone and first, so that somebody who keeps sweeping small ones cannot hold up the payment. What still stays after that is in `unconfirmed`.
 
-Solana takes one transaction for each asset. Sui takes one for each asset and for every 500 coin objects, the largest first. Coin objects of a single unit go last, and the contract hands back one that is alone. With `--print-unsigned` on Sui you get one transaction at a time, because each names the coin that pays its fee. `remaining` says how often to run the command again. Run it again too when somebody else swept a coin that your transaction names.
+Solana takes one transaction for each asset. Sui takes one for each asset and for every 500 coin objects, the largest first. It takes coin objects of a single unit only when there are no larger ones, and the contract hands back one that is alone. With `--print-unsigned` on Sui you get one transaction at a time, because each names the coin that pays its fee. `remaining` says how often to run the command again. Run it again too when somebody else swept a coin that your transaction names.
 
 ## Money on another EVM network
 
@@ -135,7 +135,7 @@ The tool reads the transaction that published the contract, because only that pr
 | `3` | The contract is unsupported or not on this network, or the RPC serves another network |
 | `4` | Nothing to sweep |
 | `5` | The dry run shows that nothing would be swept, so nothing was sent |
-| `6` | A transaction was refused, failed, has no known outcome or did not forward every asset |
+| `6` | A transaction was refused, failed, has no known outcome or did not forward every asset. With `--print-unsigned`: the printed transactions leave an asset behind |
 | `7` | The chain could not be read, so nothing was sent |
 
 ## Docs

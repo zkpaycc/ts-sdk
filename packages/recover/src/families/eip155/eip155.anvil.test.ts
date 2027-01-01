@@ -422,10 +422,16 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
     });
   });
 
-  describe('--print-unsigned', () => {
-    const print = (id: string, more: readonly string[] = []) =>
-      runCli(['sweep', id, '--rpc', rpc.url, '--print-unsigned', '--json', ...more]);
+  const print = (id: string, more: readonly string[] = []) =>
+    runCli(['sweep', id, '--rpc', rpc.url, '--print-unsigned', '--json', ...more]);
 
+  async function readUnsigned(id: string) {
+    const [unsigned] = ((await print(id)).json as SweepJson).unsigned;
+    if (unsigned === undefined) throw new Error('No transaction was printed');
+    return unsigned;
+  }
+
+  describe('--print-unsigned', () => {
     it('prints a transaction that any wallet can send', async () => {
       const { text, deposit } = await newPayment();
       await chain.transact({ to: deposit, value: 1_000n });
@@ -444,6 +450,36 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       expect(await chain.coinBalance(deposit)).toBe(0n);
     });
 
+    it('prints nothing when somebody else forwards the money before the dry run', async () => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value: 1_000n });
+      const { to, data } = await readUnsigned(text);
+      intercept = async ({ method, params }) => {
+        const isDryRun = method === 'eth_call' && JSON.stringify(params).includes(data.slice(2));
+        if (isDryRun) await chain.transact({ to, data });
+        return undefined;
+      };
+
+      const { exitCode, json } = await print(text);
+
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({ assets: [], unconfirmed: [], unsigned: [], remaining: 0 });
+    });
+
+    it('says so when the printed transaction leaves an asset behind', async () => {
+      const { text, deposit } = await newPayment();
+      await chain.transact({ to: deposit, value: 1_000n });
+
+      const { exitCode, json } = await print(text, ['--asset', COIN.caip19, '--asset', MERCHANT]);
+
+      expect(exitCode).toBe(6);
+      expect(json).toMatchObject({
+        assets: [{ asset: COIN.caip19 }],
+        unconfirmed: [{ reason: 'balance-unreadable' }],
+        unsigned: [{ to: schemeConstants().factory }],
+      });
+    });
+
     it('names the wallet that --sender gives', async () => {
       const { text, deposit } = await newPayment();
       await chain.transact({ to: deposit, value: 1_000n });
@@ -455,7 +491,7 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
 
   describe('the question before signing', () => {
     let payment: Awaited<ReturnType<typeof newPayment>>;
-    const ask = (answer: string) =>
+    const ask = (answer: NonNullable<Person['answer']>) =>
       runCli(['sweep', payment.text, '--rpc', rpc.url, ...KEY], { ...WITH_KEY, answer });
 
     beforeEach(async () => {
@@ -469,6 +505,17 @@ describe.skipIf(!HAS_ANVIL)('zkpay-recover on an EVM chain', () => {
       expect(err).toContain(`  ${COIN.caip19}: total=1000 merchant=995 fee=5`);
       expect(out).toMatch(/^Transaction: 0x[0-9a-f]{64}$/m);
       expect(exitCode).toBe(0);
+    });
+
+    it('sends nothing when somebody else forwards the money before the answer', async () => {
+      const { to, data } = await readUnsigned(payment.text);
+      const { exitCode, out } = await ask(async () => {
+        await chain.transact({ to, data });
+        return 'sweep';
+      });
+      expect(exitCode).toBe(0);
+      expect(out).toContain('Nothing is left to forward.');
+      expect(countSent()).toBe(0);
     });
 
     it('sends nothing for any other answer', async () => {

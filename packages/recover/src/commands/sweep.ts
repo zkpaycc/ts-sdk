@@ -5,7 +5,7 @@ import type { Io } from '../io.js';
 import { readSecret } from '../keys.js';
 import type { Report } from '../output.js';
 import { decodePayment, openPayment } from '../payment.js';
-import { toFailure } from '../sweep/failure.js';
+import { toFailure, toPlanFailure } from '../sweep/failure.js';
 import { findMoney, readMoney, type Money } from '../sweep/money.js';
 import { createPlanner } from '../sweep/plan.js';
 import { createSweepReporter, describeUnsignedSweeps } from '../sweep/report.js';
@@ -44,15 +44,13 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
     ...steps.map((step) => step.expected),
     { swept: [], open: leftOut },
   ]);
-  if (steps.length === 0) {
-    return report(expected, {
-      failure: toFailure({ result: expected, txHashes: [], problems: [] }),
-    });
-  }
+  const failure = toPlanFailure(expected);
   if (!('address' in signer)) {
     const unsigned = await sweeper.exportUnsigned(steps.map((step) => step.sweep));
-    return report(expected, describeUnsignedSweeps(unsigned, steps.length - unsigned.length));
+    const remaining = steps.length - unsigned.length;
+    return report(expected, { ...describeUnsignedSweeps(unsigned, remaining), failure });
   }
+  if (steps.length === 0) return report(expected, { failure });
   if (!args.yes && !(await isConfirmed(report(expected), io))) {
     const { data } = report(expected, { data: { aborted: true } });
     return { data, lines: ['Stopped. Nothing was sent.'] };

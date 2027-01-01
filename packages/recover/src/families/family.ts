@@ -41,7 +41,7 @@ export interface Signer {
 }
 
 export interface SweepPlanOptions {
-  /** Somebody else forwards the same money, so the largest part goes alone and first. */
+  /** Somebody else forwards the same money, so no small part of it may hold up a large one. */
   readonly isContested?: boolean;
 }
 
