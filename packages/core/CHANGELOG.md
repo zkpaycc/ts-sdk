@@ -1,5 +1,11 @@
 # @zkpay/core
 
+## 2.12.0
+
+### Minor Changes
+
+- f758049: `checkDestination` and an anonymous `createPayment` with your own RPC refuse an ERC-20 or ERC-721 contract with the new code `destination_is_token`. WETH, for example, takes the network's coin, so it used to pass, and nobody could have got the payments to it back.
+
 ## 2.11.0
 
 ### Minor Changes

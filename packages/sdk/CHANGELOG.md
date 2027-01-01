@@ -1,5 +1,53 @@
 # @zkpay/sdk
 
+## 2.12.0
+
+### Minor Changes
+
+- 190b24a: - `zkpay-recover sweep` on Sui forwards everything that is left when somebody else swept a part of the payment in the meantime. Before, it forwarded only the largest coin and reported success. Somebody who keeps sweeping small coins cannot hold up the other assets or the larger coins.
+  - When somebody else forwarded an asset first, `zkpay-recover sweep` reads what is left of it, on every network, instead of ending with `no-record`. On EVM it no longer pays for a transaction that would move nothing.
+  - `zkpay-recover sweep` names each asset that stays once, with the reason that came first.
+  - `zkpay-recover sweep --print-unsigned` ends with exit code 6 when an asset stays that no transaction can move. It was 0. On Sui it still prints one transaction at a time, and `remaining` says how many come after it. When nothing is left to forward, it prints `"unsigned": []`.
+  - `zkpay-recover sweep` ends with exit code 7 when nothing was sent and a balance could not be read. It was 5 when another asset could not be forwarded.
+  - `pickSuiSweepCoins` takes coins of a single unit only when there are no larger ones. Anyone could change such a coin again and again for free to stop a sweep.
+  - `isSuiSweepConflict` in `@zkpay/sdk/sui/sweep` says whether a sweep failed because somebody else was faster, with a coin or with the address balance. `simulateSweep` on Sui now reports a `conflict` for the address balance too.
+- 256666b: Remove `@zkpay/sdk/pay`. It failed in apps whose bundler includes the SDK, such as a Vite or esbuild build for the browser, because it loaded the code of each network by a computed name. Import `@zkpay/sdk/evm/pay`, `@zkpay/sdk/solana/pay` or `@zkpay/sdk/sui/pay` instead.
+- f758049: `checkDestination` and an anonymous `createPayment` with your own RPC refuse an ERC-20 or ERC-721 contract with the new code `destination_is_token`. WETH, for example, takes the network's coin, so it used to pass, and nobody could have got the payments to it back.
+- fddcc18: When a node fails to answer `sendSolanaPayment`, the SDK looks the transaction up instead of passing the error on. It returns the signature of a payment that arrived, throws `PaymentFailedError` for one that failed, and otherwise `PaymentUnconfirmedError` with the `txHash` to look up and the `lastValidBlockHeight` after which it can't arrive any more. A payment that went through could look like an error before, and paying again paid twice. A payment that the network would not take any more is now a `PaymentRefusedError`, and nothing is sent. Its `reason` is `expired` when the payer took too long to sign. Sending the same plan again with the same `lifetime` returns the signature of the payment that arrived, also after the blockhash expired. When you pass `signAndSend`, your app sends the payment and has to do all this itself.
+  
+  The constructor of `PaymentUnconfirmedError` takes one object, `{ batchId, txHash, lastValidBlockHeight, cause }`.
+  
+  `detectEvmAtomicCapability` finds what a wallet lists for all chains under `0x0`, as EIP-5792 asks for.
+- 6583714: `<zkpay-channel>`, `<zkpay-pay-button>` and `watchZkpayPayment` keep working where they stopped before:
+  
+  - `import '@zkpay/checkout/browser'` works in an app with a bundler. Bundlers dropped it before.
+  - `<zkpay-channel>` accepts a contract that is closed for new payments, so a channel that exists keeps working. So does `anchorFromRegistry`: ask `isServed` from `@zkpay/registry` before you pay. No payment is created on a closed contract, also not with `anchorOverrides`.
+  - `watchZkpayPayment` connects again after it lost its WebSocket or the server stopped answering, and polls until it has read the payment once more. It asks less often while the API fails, waits as `Retry-After` says for up to a minute, and ends its request when you stop it.
+  - An address that somebody selects and copies by hand has no spaces.
+  - `<zkpay-channel>` keeps the keyboard on the chosen network.
+  - A popup also reports back when `checkoutUrl` is a link of your own that leads to the checkout. Opening a second checkout ends the first, so each event comes once.
+  - `<zkpay-channel>` and `<zkpay-pay-button>` report an invalid list or entry with `zkpay-error`. They ignore a list that is equal to the last one, so a page that renders again no longer closes the choice of networks or changes the tab.
+  
+  What changes for your code:
+  
+  - The callbacks of `watchZkpayPayment` get a `PayerPayment` instead of a `Payment`. Every answer is checked against the payment id, and text that is no payment id throws.
+  - Every failed request reaches `onError` and `zkpay-error` as a `TransportError`. HTTP errors were silent before.
+  - `expected-destination=""` is an error, and so is an entry of `channels` whose `expectedDestination` has no value. Both turned the check off before.
+  - `<zkpay-channel>` marks money on another network or in another token. The event for a token that zkpay doesn't list has no `amountFormatted` and no `assetSymbol`.
+  - `element.channels` and `element.options` return what was set last, which is text when that was the attribute.
+  - `openZkpayCheckout` opens only `https:` and `http:` links, needs a link with a payment id or the `paymentId`, refuses the two when they belong to different payments, and listens only to the window that it opened.
+  - An option of `<zkpay-pay-button>` without a payment no longer opens the button's own payment.
+- 044c6b2: `createPayment` takes an `idempotencyKey`, so a call that failed can be made again without creating a second payment. When `createPayment` ends without a clear answer, the error names the `idempotencyKey` of the call, or the `paymentId` without an `apiKey`. A busy API (429 or 5xx) gives a `ZkpayApiError` with its `code` and `status` for that too, where payments without an `apiKey` used to get a `TransportError`. `getOrCreateChannel` is sent again after a network error, passes the API's warnings to your `logger`, and refuses a channel that doesn't name your `referenceId`. A payment with a price expiry you didn't ask for, or with another `kind` or `referenceId` than the one you did, is refused.
+  
+  `readDeposit` refuses a network whose finality rule it doesn't know, where it used to count the newest block. `createEip155Reader` takes one `finality` option instead of `blockTag` and `blockDepth`, the same one that `adapter.createReader` has. It and `createSolanaRpcReader` refuse an option that they don't have, and a finality that Solana has no name for is read as `finalized`. `parseAssetAmount` and `formatAssetAmount` throw `SdkConfigError` for an unknown asset and list the ones the network has. `@zkpay/registry` exports `bundledRegistry`, the client for the registry it ships with.
+
+### Patch Changes
+
+- Updated dependencies [f758049]
+- Updated dependencies [044c6b2]
+  - @zkpay/core@2.12.0
+  - @zkpay/registry@2.12.0
+
 ## 2.11.0
 
 ### Minor Changes
