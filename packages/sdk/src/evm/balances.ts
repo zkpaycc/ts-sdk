@@ -16,7 +16,7 @@ const GET_ETH_BALANCE_SELECTOR = hexToBytes('0x4d2301cc');
 const MULTICALL3 = hexToBytes(MULTICALL3_ADDRESS);
 const ADDRESS_PADDING = new Uint8Array(12);
 
-function encodeBalanceOf(holder: Uint8Array): Uint8Array {
+export function encodeBalanceOf(holder: Uint8Array): Uint8Array {
   return concatBytes([BALANCE_OF_SELECTOR, ADDRESS_PADDING, holder]);
 }
 

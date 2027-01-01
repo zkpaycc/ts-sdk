@@ -20,7 +20,22 @@ describe('parseAssetAmount', () => {
     expect(() => parseAssetAmount('0.00', 'base', 'USDC')).toThrow();
     expect(() => parseAssetAmount(' 10', 'base', 'USDC')).toThrow();
     expect(() => parseAssetAmount('1.1234567', 'base', 'USDC')).toThrow();
-    expect(() => parseAssetAmount('10', 'base', 'UNKNOWN')).toThrow();
+  });
+
+  it.each([
+    ['0.00', 'must be greater than zero'],
+    [`1${'0'.repeat(80)}`, 'is too large'],
+  ])('says why it refuses %s', (amount, reason) => {
+    expect(() => parseAssetAmount(amount, 'base', 'USDC')).toThrow(reason);
+  });
+
+  it.each([
+    'UNKNOWN',
+    'eip155:84532/erc20:0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  ])('names the assets of the network instead of %s', (asset) => {
+    expect(() => parseAssetAmount('10', 'base', asset)).toThrow(
+      `Unknown asset "${asset}" on Base. Use one of: USDC, ETH`,
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 import { IdError, decodeId, familyNameByCode, type DecodedId } from '@zkpay/core';
 import {
+  bundledRegistry,
   createRegistryClient,
-  getSnapshot,
   type RegistryClient,
   type Snapshot,
 } from '@zkpay/registry';
@@ -76,8 +76,8 @@ export async function verifyWebhook(
   options: VerifyWebhookOptions,
 ): Promise<VerifiedWebhook> {
   assertOptions('verifyWebhook', options, OPTIONS);
-  const { signers, environment, snapshot = getSnapshot() } = options;
-  const registry = createRegistryClient(snapshot);
+  const { signers, environment, snapshot } = options;
+  const registry = snapshot === undefined ? bundledRegistry : createRegistryClient(snapshot);
   return verifyDelivery(rawBody, headers, options, {
     registry,
     signers: signers === undefined ? pinnedSigners(environment) : parseSigners(signers, 'signers'),
