@@ -16,7 +16,7 @@ export interface Plan {
 
 export interface Planner {
   readonly plan: (money: Money) => Promise<Plan>;
-  /** Reads first what is left of the assets, because somebody else swept a part of them. */
+  /** For assets that somebody else forwards too. Reads first what is left of them. */
   readonly planAgain: (assets: readonly AssetRef[]) => Promise<Plan>;
 }
 
@@ -25,15 +25,16 @@ interface Trial {
   readonly simulation: SweepSimulation;
 }
 
-/** Each conflict moved money to the merchant, so more in a row than this are an attack or a bug. */
-export const MOST_CONFLICTS = 3;
-
 export function assetsOf({ summary }: UnsignedSweep): readonly AssetRef[] {
   return summary.assets.map(({ asset }) => asset);
 }
 
+export function isOneOf({ caip19 }: AssetRef, assets: readonly AssetRef[]): boolean {
+  return assets.some((each) => each.caip19 === caip19);
+}
+
 export function touches(sweep: UnsignedSweep, assets: readonly AssetRef[]): boolean {
-  return assetsOf(sweep).some(({ caip19 }) => assets.some((each) => each.caip19 === caip19));
+  return assetsOf(sweep).some((asset) => isOneOf(asset, assets));
 }
 
 function combinePlans(plans: readonly Plan[]): Plan {
@@ -50,70 +51,66 @@ function isConflict(simulation: SweepSimulation): boolean {
 export function createPlanner(
   sweeper: Pick<Sweeper, 'plan' | 'simulate'>,
   sender: string,
-  readMoney: (assets: readonly AssetRef[]) => Promise<Money>,
+  readAgain: (assets: readonly AssetRef[]) => Promise<Money>,
 ): Planner {
-  async function plan(holdings: readonly Holding[], conflictsLeft: number): Promise<Plan> {
+  async function plan({ holdings, unread }: Money): Promise<Plan> {
     const trials: Trial[] = [];
     const changed: AssetRef[] = [];
     for (const sweep of await sweeper.plan(holdings, sender)) {
       if (touches(sweep, changed)) continue;
       const simulation = await sweeper.simulate(sweep);
-      if (conflictsLeft > 0 && isConflict(simulation)) changed.push(...assetsOf(sweep));
+      if (isConflict(simulation)) changed.push(...assetsOf(sweep));
       else trials.push({ sweep, simulation });
     }
-    const plans: Plan[] = [];
-    for (const trial of trials) {
-      if (!touches(trial.sweep, changed)) plans.push(await judge(trial, holdings, conflictsLeft));
-    }
-    if (changed.length > 0) plans.push(await planAgain(changed, conflictsLeft - 1));
+    const current = trials.filter(({ sweep }) => !touches(sweep, changed));
+    const plans = [await judgeAll(current, holdings), { steps: [], leftOut: unread }];
+    if (changed.length > 0) plans.push(await planAgain(changed));
     return combinePlans(plans);
   }
 
-  async function judge(
-    { sweep, simulation }: Trial,
-    holdings: readonly Holding[],
-    conflictsLeft: number,
-  ): Promise<Plan> {
+  async function planAgain(assets: readonly AssetRef[]): Promise<Plan> {
+    const { holdings, unread } = await readAgain(assets);
+    if (holdings.length === 0) return { steps: [], leftOut: unread };
+    const trials: Trial[] = [];
+    for (const sweep of await sweeper.plan(holdings, sender, { isContested: true })) {
+      trials.push({ sweep, simulation: await sweeper.simulate(sweep) });
+    }
+    return combinePlans([await judgeAll(trials, holdings), { steps: [], leftOut: unread }]);
+  }
+
+  async function judgeAll(trials: readonly Trial[], holdings: readonly Holding[]): Promise<Plan> {
+    const plans: Plan[] = [];
+    for (const trial of trials) plans.push(await judge(trial, holdings));
+    return combinePlans(plans);
+  }
+
+  async function judge({ sweep, simulation }: Trial, holdings: readonly Holding[]): Promise<Plan> {
+    const estimate = { swept: sweep.summary.assets, open: [] };
     if (simulation.ok) {
       const { outcome } = simulation;
-      const expected = outcome === null ? { swept: sweep.summary.assets, open: [] } : toResult(outcome);
+      const expected = outcome === null ? estimate : toResult(outcome);
       return expected.swept.length === 0
         ? { steps: [], leftOut: expected.open }
         : { steps: [{ sweep, expected }], leftOut: [] };
     }
+    // Whoever sends it finds out whether it still conflicts then, and plans again.
+    if (isConflict(simulation)) return { steps: [{ sweep, expected: estimate }], leftOut: [] };
+
     const assets = assetsOf(sweep);
-    if (assets.length === 1) {
-      const detail = simulation.error;
-      return {
-        steps: [],
-        leftOut: assets.map((asset) => ({ asset, reason: 'dry-run-failed', detail })),
-      };
-    }
-    return await planOneByOne(
-      holdings.filter(({ asset }) => touches(sweep, [asset])),
-      conflictsLeft,
-    );
+    if (assets.length > 1) return planOneByOne(holdings.filter(({ asset }) => isOneOf(asset, assets)));
+    const detail = simulation.error;
+    return {
+      steps: [],
+      leftOut: assets.map((asset) => ({ asset, reason: 'dry-run-failed', detail })),
+    };
   }
 
   /** One bad asset fails the transaction that it shares with the others. */
-  async function planOneByOne(holdings: readonly Holding[], conflictsLeft: number): Promise<Plan> {
+  async function planOneByOne(holdings: readonly Holding[]): Promise<Plan> {
     const plans: Plan[] = [];
-    for (const holding of holdings) plans.push(await plan([holding], conflictsLeft));
+    for (const holding of holdings) plans.push(await plan({ holdings: [holding], unread: [] }));
     return combinePlans(plans);
   }
 
-  async function planMoney({ holdings, unread }: Money, conflictsLeft: number): Promise<Plan> {
-    if (holdings.length === 0) return { steps: [], leftOut: unread };
-    const { steps, leftOut } = await plan(holdings, conflictsLeft);
-    return { steps, leftOut: [...leftOut, ...unread] };
-  }
-
-  async function planAgain(assets: readonly AssetRef[], conflictsLeft: number): Promise<Plan> {
-    return await planMoney(await readMoney(assets), conflictsLeft);
-  }
-
-  return {
-    plan: (money) => planMoney(money, MOST_CONFLICTS),
-    planAgain: (assets) => planAgain(assets, MOST_CONFLICTS),
-  };
+  return { plan, planAgain };
 }

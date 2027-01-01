@@ -266,13 +266,16 @@ describe('zkpay-recover with SOL', () => {
     ({ id, deposit } = await newPayment());
   });
 
-  it('sends nothing when the merchant account would end below the rent minimum', async () => {
-    const lamportsBelowRent = cluster.svm.minimumBalanceForRentExemption(0n) / 2n;
+  function leaveDepositWith(amount: bigint): void {
     cluster.svm.setAccount({
       ...{ address: address(deposit), programAddress: address(SYSTEM_PROGRAM_ID) },
-      ...{ lamports: lamports(lamportsBelowRent), data: new Uint8Array(), space: 0n },
+      ...{ lamports: lamports(amount), data: new Uint8Array(), space: 0n },
       executable: false,
     });
+  }
+
+  it('sends nothing when the merchant account would end below the rent minimum', async () => {
+    leaveDepositWith(cluster.svm.minimumBalanceForRentExemption(0n) / 2n);
 
     const { exitCode, json } = await sweep(id);
 
@@ -378,11 +381,20 @@ describe('zkpay-recover with SOL', () => {
       expect(cluster.coinBalance(MERCHANT)).toBe(0n);
     });
 
+    it('has nothing left to do when somebody else forwarded the money first', async () => {
+      cluster.beforeLanding = () => {
+        leaveDepositWith(0n);
+      };
+      const { exitCode, json } = await sweep(id);
+      expect(exitCode).toBe(0);
+      expect(json).toMatchObject({ assets: [], unconfirmed: [], txHashes: [expect.any(String)] });
+    });
+
     it('does not report a forward for a transaction without logs', async () => {
       cluster.keepLogs = () => null;
       const { exitCode, json } = await sweep(id);
       expect(exitCode).toBe(6);
-      expect(json).toMatchObject({ assets: [], unconfirmed: [{ reason: 'no-record' }] });
+      expect(json).toMatchObject({ assets: [], unconfirmed: [{ reason: 'records-truncated' }] });
     });
 
     it('says that the logs were cut off', async () => {

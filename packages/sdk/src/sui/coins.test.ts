@@ -23,9 +23,10 @@ describe('pickSuiSweepCoins', () => {
     ]);
   });
 
-  it('leaves out each coin that the contract hands back', () => {
-    const coins = [{ balance: 1n }, { balance: 5n }, { balance: 0n }, { balance: 1n }];
+  it('leaves coins of one unit for the last sweep', () => {
+    const coins = [{ balance: 1n }, { balance: 5n }, { balance: 1n }];
 
     expect(pickSuiSweepCoins(coins)).toEqual([{ balance: 5n }]);
+    expect(pickSuiSweepCoins([{ balance: 1n }, { balance: 1n }])).toHaveLength(2);
   });
 });

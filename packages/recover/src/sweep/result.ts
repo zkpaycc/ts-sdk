@@ -75,6 +75,7 @@ export function toJson({ swept, open }: SweepResult) {
 }
 
 export function toLines({ swept, open }: SweepResult): readonly string[] {
+  if (swept.length === 0 && open.length === 0) return ['  Nothing is left to forward.'];
   return [
     ...swept.map(
       ({ asset, amount, merchant, fee }) =>

@@ -101,6 +101,16 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     );
   });
 
+  it('sweeps coins of one unit together', async () => {
+    await network.pay({ to: deposit, coins: [1n, 1n, 1n] });
+
+    const { exitCode, json } = await sweep();
+
+    expect(exitCode).toBe(0);
+    expect(json).toMatchObject({ assets: [{ amount: '3' }], unconfirmed: [] });
+    await expect(network.readBalance(deposit)).resolves.toBe(0n);
+  });
+
   it('makes no transaction for a last coin that the contract leaves alone', async () => {
     const coins = [...Array.from({ length: 500 }, () => 1_000n), 1n];
     await network.pay({ to: deposit, coins });
@@ -226,6 +236,23 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
       expect(exitCode).toBe(0);
       expect(json).toMatchObject({ assets: [], unconfirmed: [], txHashes: [] });
       await expect(network.readBalance(merchant)).resolves.toBe(59_700n);
+    });
+
+    it('gets the largest coin out while the stranger keeps sweeping small ones', async () => {
+      const dust = Array.from({ length: 60 }, () => 2n);
+      await network.pay({ to: deposit, coins: [100_000n, ...dust] });
+      const isOver = new AbortController();
+      const keepSweeping = async (): Promise<void> => {
+        while (!isOver.signal.aborted) await sweepAsStranger(2n).catch(() => undefined);
+      };
+      const attack = keepSweeping();
+
+      const { json } = await sweep().finally(() => {
+        isOver.abort();
+      });
+      await attack;
+
+      expect(Number((json.assets[0] as { readonly amount: string }).amount)).toBeGreaterThan(99_999);
     });
 
     it('is not disturbed by a coin of one unit, which the contract hands back', async () => {
