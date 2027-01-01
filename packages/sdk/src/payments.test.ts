@@ -208,7 +208,7 @@ describe('payments', () => {
         const params = { ...USDC, idempotencyKey } as CreatePaymentParams;
         await expect(zkpay.createPayment(params)).rejects.toMatchObject({
           name: 'SdkConfigError',
-          message: 
+          message:
             'idempotencyKey must be 1 to 255 printable ASCII characters, without a space at either end',
         });
         expect(api.requests).toEqual([]);
