@@ -1,33 +1,48 @@
 import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
-import { fromBase64 } from '@mysten/sui/utils';
+import { fromBase64, toBase64 } from '@mysten/sui/utils';
 import type { SuiReader } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  OBJECT_DIGEST,
-  type FakeRegistry,
-  type ReadFailure,
-} from '../../test/sui/fake-chain.js';
+import type { FakeRegistry, ReadFailure, ShownContract } from '../../test/sui/fake-chain.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import { MAINNET_REF, PACKAGE_ID, REGISTRY_ID, makeSuiId } from '../../test/sui/payment.js';
+import {
+  COMPILED,
+  CONTRACT,
+  OBJECT_DIGEST,
+  createdId,
+  publishContract,
+  publishedBy,
+} from '../../test/sui/publish.js';
 import { checkAnchor } from './anchor.js';
+import { buildImmutablePublishTx } from './deploy.js';
 import { createSuiGrpcReader } from './grpc.js';
 import { createSuiGraphqlReader } from './reader.js';
-import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
 
-const OTHER_ID = `0x${'22'.repeat(32)}`;
+const OTHER_ID = `0x${'33'.repeat(32)}`;
+const [CODE = ''] = COMPILED.modules;
+const COPY = await publishContract(buildImmutablePublishTx(OTHER_ID));
 
-function publishOnly(): { readonly tx: Transaction; readonly cap: TransactionObjectArgument } {
+function changeOneByte(code: string): string {
+  const bytes = fromBase64(code);
+  return toBase64(bytes.with(-10, (bytes.at(-10) ?? 0) ^ 1));
+}
+
+function publishOnly(change: Partial<typeof COMPILED> = {}): {
+  readonly tx: Transaction;
+  readonly cap: TransactionObjectArgument;
+} {
   const tx = new Transaction();
-  const cap = tx.publish({
-    modules: [...SUI_1_SCHEME.modulesBase64],
-    dependencies: [...SUI_1_SCHEME.dependencies],
-  });
-  return { tx, cap };
+  return { tx, cap: tx.publish({ ...COMPILED, ...change }) };
 }
 
 function makeImmutable(tx: Transaction, cap: TransactionObjectArgument): Transaction {
   tx.moveCall({ target: '0x2::package::make_immutable', arguments: [cap] });
   return tx;
+}
+
+function publishImmutable(change: Partial<typeof COMPILED>): Transaction {
+  const { tx, cap } = publishOnly(change);
+  return makeImmutable(tx, cap);
 }
 
 describe.each([
@@ -58,12 +73,49 @@ describe.each([
     });
   });
 
-  it('is verified when make_immutable takes the only result by its index', async () => {
-    const { tx, cap } = publishOnly();
-    const [first] = cap as unknown as readonly TransactionObjectArgument[];
-    await node.chain.publishWith(makeImmutable(tx, first ?? cap));
-    await expect(check()).resolves.toMatchObject({ status: 'verified' });
+  it('is verified when an address balance paid for the publish', async () => {
+    const contract = await publishContract(undefined, 'an address balance');
+    node.chain.showContract(contract);
+    const { packageId, registryId } = contract;
+    await expect(check(makeSuiId({ registry: registryId }))).resolves.toMatchObject({
+      status: 'verified',
+      anchor: { constants: { packageId, registryId } },
+    });
   });
+
+  it.each<[string, ShownContract]>([
+    ["somebody else's copy of the contract", COPY],
+    ['another package', { ...CONTRACT, packageId: OTHER_ID }],
+    ['another publish transaction', { ...COPY, packageId: PACKAGE_ID }],
+  ])('is refused when the node names %s', async (_case, lie) => {
+    node.chain.showContract(lie);
+    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'anchor-mismatch' });
+  });
+
+  it('is refused when the node shows our code for the Registry of another contract', async () => {
+    const other = await publishContract(publishOnly().tx);
+    node.chain.showContract({ ...CONTRACT, packageId: other.packageId });
+    await expect(check(makeSuiId({ registry: other.registryId }))).resolves.toEqual({
+      status: 'unsupported',
+      reason: 'anchor-mismatch',
+    });
+  });
+
+  it.each([
+    ['FeeCollectorCap', 'Registry', 'a coin', 2],
+    ['package', 'gas coin', 'an address balance', 1],
+  ] as const)(
+    'is refused when the id names the %s and the node calls the %s a package',
+    async (_named, _shown, gasFrom, index) => {
+      const contract = await publishContract(undefined, gasFrom);
+      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, index - 1) });
+      const id = makeSuiId({ registry: createdId(contract.digest, index) });
+      await expect(check(id)).resolves.toEqual({
+        status: 'unsupported',
+        reason: 'anchor-mismatch',
+      });
+    },
+  );
 
   it('is of another network when the node serves one', async () => {
     await expect(check(makeSuiId({ networkRef: MAINNET_REF }))).resolves.toEqual({
@@ -104,30 +156,13 @@ describe.each([
     },
   );
 
-  it('is refused when one byte of the code differs', async () => {
-    const { deposit = new Uint8Array() } = node.chain.modules;
-    const index = deposit.length - 10;
-    node.chain.modules = { deposit: deposit.with(index, (deposit[index] ?? 0) ^ 1) };
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
-  });
-
-  it('is refused when the package has another module', async () => {
-    const { deposit = new Uint8Array() } = node.chain.modules;
-    node.chain.modules = { deposit, other: deposit };
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
-  });
-
-  it('is refused when the module does not have the address of its package', async () => {
-    node.chain.modules = { deposit: fromBase64(SUI_1_SCHEME.modulesBase64[0] ?? '') };
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
-  });
-
-  it('rejects a package that links to a dependency other than 0x1 or 0x2', async () => {
-    node.chain.linkage = ['0x1', '0x2', OTHER_ID];
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'code-mismatch' });
-  });
-
   it.each<[string, () => Transaction]>([
+    ['has other code', () => publishImmutable({ modules: [changeOneByte(CODE)] })],
+    ['has another module', () => publishImmutable({ modules: [CODE, CODE] })],
+    [
+      'links to another package',
+      () => publishImmutable({ dependencies: [...COMPILED.dependencies, OTHER_ID] }),
+    ],
     ['only publishes', () => publishOnly().tx],
     [
       'transfers the UpgradeCap',
@@ -144,6 +179,10 @@ describe.each([
         const otherCap = { objectId: OTHER_ID, version: '1', digest: OBJECT_DIGEST };
         return makeImmutable(tx, tx.objectRef(otherCap));
       },
+    ],
+    [
+      'names the UpgradeCap by its place in the result',
+      () => makeImmutable(publishOnly().tx, { $kind: 'NestedResult', NestedResult: [0, 0] }),
     ],
     [
       'calls make_immutable of another package',
@@ -177,8 +216,21 @@ describe.each([
       },
     ],
   ])('is refused when the publish transaction %s', async (_case, build) => {
-    await node.chain.publishWith(build());
-    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'not-immutable' });
+    const contract = await publishContract(build());
+    node.chain.showContract(contract);
+    await expect(check(makeSuiId({ registry: contract.registryId }))).resolves.toEqual({
+      status: 'unsupported',
+      reason: 'code-mismatch',
+    });
+  });
+
+  it('is refused when the publish is a transaction of another version', async () => {
+    const contract = publishedBy(CONTRACT.transaction.with(0, 1));
+    node.chain.showContract(contract);
+    await expect(check(makeSuiId({ registry: contract.registryId }))).resolves.toEqual({
+      status: 'unsupported',
+      reason: 'code-mismatch',
+    });
   });
 
   it('stays unchecked when the package does not name its publish transaction', async () => {
@@ -186,13 +238,14 @@ describe.each([
     await expect(check()).resolves.toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
   });
 
-  it.each(['pruned', 'genesis'] as const)(
-    'stays unchecked when the publish transaction is %s',
-    async (publish) => {
-      node.chain.publish = publish;
-      await expect(check()).resolves.toMatchObject({ status: 'unchecked', reason: 'reader-failed' });
-    },
-  );
+  it('stays unchecked when the node pruned the publish transaction', async () => {
+    node.chain.publish = 'pruned';
+    await expect(check()).resolves.toMatchObject({
+      status: 'unchecked',
+      reason: 'reader-failed',
+      cause: { message: expect.stringMatching(/published the package,? could not be read/) as string },
+    });
+  });
 });
 
 describe('a Sui anchor', () => {
