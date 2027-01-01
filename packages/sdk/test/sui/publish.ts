@@ -16,8 +16,8 @@ function readCompiledPackage() {
 
 export const COMPILED = readCompiledPackage();
 
-export function createdId(transactionDigest: string, number: number): string {
-  const preimage = [0xf1, ...fromBase58(transactionDigest), number, ...new Uint8Array(7)];
+export function createdId(transactionDigest: string, index: number): string {
+  const preimage = [0xf1, ...fromBase58(transactionDigest), index, ...new Uint8Array(7)];
   return `0x${toHex(blake2b(Uint8Array.from(preimage), { dkLen: 32 }))}`;
 }
 
@@ -28,14 +28,14 @@ export interface PublishedContract {
   readonly registryId: string;
 }
 
-/** Without gas coins `packageNumber` is 1: Sui makes a coin of an address balance first. */
-export function publishedBy(transaction: Uint8Array, packageNumber = 0): PublishedContract {
+/** Without gas coins `packageIndex` is 1: Sui makes a coin of an address balance first. */
+export function publishedBy(transaction: Uint8Array, packageIndex = 0): PublishedContract {
   const digest = TransactionDataBuilder.getDigestFromBytes(transaction);
   return {
     transaction,
     digest,
-    packageId: createdId(digest, packageNumber),
-    registryId: createdId(digest, packageNumber + 1),
+    packageId: createdId(digest, packageIndex),
+    registryId: createdId(digest, packageIndex + 1),
   };
 }
 

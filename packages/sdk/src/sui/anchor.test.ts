@@ -106,10 +106,10 @@ describe.each([
     ['package', 'gas coin', 'an address balance', 1],
   ] as const)(
     'is refused when the id names the %s and the node calls the %s a package',
-    async (_named, _shown, gasFrom, number) => {
+    async (_named, _shown, gasFrom, index) => {
       const contract = await publishContract(undefined, gasFrom);
-      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, number - 1) });
-      const id = makeSuiId({ registry: createdId(contract.digest, number) });
+      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, index - 1) });
+      const id = makeSuiId({ registry: createdId(contract.digest, index) });
       await expect(check(id)).resolves.toEqual({
         status: 'unsupported',
         reason: 'anchor-mismatch',
@@ -179,6 +179,10 @@ describe.each([
         const otherCap = { objectId: OTHER_ID, version: '1', digest: OBJECT_DIGEST };
         return makeImmutable(tx, tx.objectRef(otherCap));
       },
+    ],
+    [
+      'names the UpgradeCap by its place in the result',
+      () => makeImmutable(publishOnly().tx, { $kind: 'NestedResult', NestedResult: [0, 0] }),
     ],
     [
       'calls make_immutable of another package',

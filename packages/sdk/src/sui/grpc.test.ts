@@ -119,6 +119,17 @@ describe('a Sui gRPC node that pruned the transaction which published the packag
     await expect(check()).resolves.toMatchObject({ status: 'verified' });
   });
 
+  it('can do the same after an answer without the bytes of the transaction', async () => {
+    const transaction = GrpcTypes.ExecutedTransaction.create();
+    const body = GrpcTypes.BatchGetTransactionsResponse.toBinary({
+      transactions: [{ result: { oneofKind: 'transaction', transaction } }],
+    });
+    node.intercept = ({ method }) =>
+      method === 'BatchGetTransactions' ? { body: encodeGrpcAnswer(body) } : undefined;
+    node.history.set(digest, publish);
+    await expect(check()).resolves.toMatchObject({ status: 'verified' });
+  });
+
   it('still refuses a package whose transaction keeps the UpgradeCap', async () => {
     const transaction = new Transaction();
     const cap = transaction.publish({ modules: [], dependencies: [] });

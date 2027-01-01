@@ -26,11 +26,11 @@ const hash = (parts: readonly Uint8Array[]): Uint8Array => blake2b(concatBytes(p
 
 function hasCreated(transaction: Uint8Array, { packageId, registryId }: PublishedIds): boolean {
   const digest = hash([utf8ToBytes('TransactionData::'), transaction]);
-  const createdId = (number: number): string =>
-    formatSuiAddress(hash([REGULAR_OBJECT_ID, digest, Uint8Array.of(number, 0, 0, 0, 0, 0, 0, 0)]));
-  /** Without gas coins an address balance pays. Sui then makes a coin of it, which is number 0. */
-  const packageNumber = transaction[GAS_COINS_START] === 0 ? 1 : 0;
-  return createdId(packageNumber) === packageId && createdId(packageNumber + 1) === registryId;
+  const createdId = (index: number): string =>
+    formatSuiAddress(hash([REGULAR_OBJECT_ID, digest, Uint8Array.of(index, 0, 0, 0, 0, 0, 0, 0)]));
+  /** Without gas coins an address balance pays. Sui then makes a coin of it before the package. */
+  const packageIndex = transaction[GAS_COINS_START] === 0 ? 1 : 0;
+  return createdId(packageIndex) === packageId && createdId(packageIndex + 1) === registryId;
 }
 
 /**

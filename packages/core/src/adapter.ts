@@ -147,7 +147,7 @@ export interface SuiBalanceBreakdown {
 export interface SuiReader {
   chainIdentifier(): Promise<string>;
   getObject(id: string): Promise<SuiObjectInfo | null>;
-  /** The BCS of the transaction that published a package, `null` when there is no such package. */
+  /** The BCS of the transaction that published a package, `null` when nothing has this id. */
   getPublishTransaction(packageId: string): Promise<Uint8Array | null>;
   listCoins(owner: string, coinType: string): Promise<readonly SuiCoinObject[]>;
   getBalance(owner: string, coinType: string): Promise<SuiBalanceBreakdown>;
