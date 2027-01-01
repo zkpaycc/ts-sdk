@@ -181,7 +181,7 @@ To change your destination wallet, update it in the dashboard. New payments go t
 
 | Method | What it does |
 | --- | --- |
-| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin |
+| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin. It also refuses an address that is no wallet, such as an ERC-20 or ERC-721 contract, a program on Solana or an object on Sui |
 | `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
 | `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base and seconds elsewhere |
 | `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
@@ -198,7 +198,7 @@ Every error extends `ZkpayError` and has a `code`.
 | --- | --- |
 | `SdkConfigError`, `AmountError`, `AddressError` | An option, an amount or an address is wrong. The message says what to write instead |
 | `UnsupportedAnchorError` | The network is not open for payments |
-| `DestinationRefusedError` | Your wallet can't take the network's own coin. Only checked when you set an RPC for the network |
+| `DestinationRefusedError` | Your wallet can't take the network's own coin, or it isn't a wallet, such as a token contract. `reason` says which. Only checked when you set an RPC for the network |
 | `ZkpayApiError` | The API refused the request. It has `status`, `code`, `param` and `requestId` |
 | `TransportError` | No usable answer came back, from the API, an RPC or the payer's wallet |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
