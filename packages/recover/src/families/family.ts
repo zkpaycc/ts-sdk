@@ -40,10 +40,16 @@ export interface Signer {
   readonly sign: (sweep: UnsignedSweep) => Promise<SignedTransaction<SweepOutcome>>;
 }
 
+export interface SweepPlanOptions {
+  /** Somebody else forwards the same money, so the largest part goes alone and first. */
+  readonly isContested?: boolean;
+}
+
 export interface Sweeper {
   readonly plan: (
     holdings: readonly Holding[],
     sender: string,
+    options?: SweepPlanOptions,
   ) => Promise<readonly UnsignedSweep[]>;
   readonly simulate: (sweep: UnsignedSweep) => Promise<SweepSimulation>;
   /** Can return fewer, because some have to wait until the one before them landed. */

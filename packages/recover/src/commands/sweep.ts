@@ -1,31 +1,26 @@
+import type { AssetRef } from '@zkpay/core';
 import type { CommandArgs } from '../args.js';
-import { EXIT_CODES } from '../errors.js';
 import { familyOf } from '../families/index.js';
 import type { Io } from '../io.js';
 import { readSecret } from '../keys.js';
 import type { Report } from '../output.js';
 import { decodePayment, openPayment } from '../payment.js';
-import { findMoney, readMoney } from '../sweep/money.js';
+import { toFailure } from '../sweep/failure.js';
+import { findMoney, readMoney, type Money } from '../sweep/money.js';
 import { createPlanner } from '../sweep/plan.js';
 import { createSweepReporter, describeUnsignedSweeps } from '../sweep/report.js';
-import { combineResults, type SweepResult } from '../sweep/result.js';
-import { sendSweeps, type SentSweep } from '../sweep/send.js';
+import { combineResults } from '../sweep/result.js';
+import { sendSweeps } from '../sweep/send.js';
 import { chooseWallet } from '../sweep/wallet.js';
 
 const CONFIRMATION = 'sweep';
+/** A node can list a coin for a moment after somebody swept it. */
+const LIST_DELAY_MS = 1_000;
 
 async function isConfirmed(preview: Report, { ask, stderr }: Io): Promise<boolean> {
   stderr(preview.lines.join('\n'));
   const answer = await ask?.(`Type "${CONFIRMATION}" to sign and send: `);
   return answer?.trim().toLowerCase() === CONFIRMATION;
-}
-
-function findFailure({ problem, txHashes }: SentSweep, { open }: SweepResult): Report['failure'] {
-  if (problem !== undefined && txHashes.length === 0) {
-    return { exitCode: EXIT_CODES.unreadable, message: `${problem}\nNothing was sent.` };
-  }
-  if (problem === undefined && open.length === 0) return undefined;
-  return { exitCode: EXIT_CODES.notConfirmed, message: problem ?? 'Not every asset was forwarded.' };
 }
 
 export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
@@ -35,15 +30,24 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
   const money = await findMoney(payment, args);
   const signer = 'key' in wallet ? await sweeper.parseKey(await readSecret(wallet.key, io)) : wallet;
   const sender = 'address' in signer ? signer.address : signer.sender;
-  const planner = createPlanner(sweeper, sender, (assets) => readMoney(payment, assets));
-  const { steps, leftOut } = await planner.plan(money);
+  const readAgain = async (assets: readonly AssetRef[]): Promise<Money> => {
+    io.stderr('Somebody else forwards this payment too. Checking what is left.');
+    await io.clock.sleep(LIST_DELAY_MS);
+    return await readMoney(payment, args, assets);
+  };
+  const planner = createPlanner(sweeper, sender, readAgain);
+  const plan = await planner.plan(money);
+  const { steps, leftOut } = plan;
 
   const report = createSweepReporter(payment, args);
-  const notTried: SweepResult = { swept: [], open: leftOut };
-  const expected = combineResults([...steps.map((step) => step.expected), notTried]);
+  const expected = combineResults([
+    ...steps.map((step) => step.expected),
+    { swept: [], open: leftOut },
+  ]);
   if (steps.length === 0) {
-    const message = 'Nothing was sent, because the dry run shows that nothing would be forwarded.';
-    return report(expected, { failure: { exitCode: EXIT_CODES.wouldMoveNothing, message } });
+    return report(expected, {
+      failure: toFailure({ result: expected, txHashes: [], problems: [] }),
+    });
   }
   if (!('address' in signer)) {
     const unsigned = await sweeper.exportUnsigned(steps.map((step) => step.sweep));
@@ -53,11 +57,11 @@ export async function sweep(args: CommandArgs, io: Io): Promise<Report> {
     const { data } = report(expected, { data: { aborted: true } });
     return { data, lines: ['Stopped. Nothing was sent.'] };
   }
-  const sent = await sendSweeps(steps, signer, io, planner.planAgain);
-  const result = combineResults([sent.result, notTried]);
+  const sent = await sendSweeps(plan, signer, io, planner.planAgain);
+  const { result, txHashes } = sent;
   return report(result, {
-    data: { txHashes: sent.txHashes },
-    lines: sent.txHashes.map((hash) => `Transaction: ${hash}`),
-    failure: findFailure(sent, result),
+    data: { txHashes },
+    lines: txHashes.map((hash) => `Transaction: ${hash}`),
+    failure: toFailure(sent),
   });
 }

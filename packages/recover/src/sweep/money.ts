@@ -1,6 +1,6 @@
 import type { AssetRef } from '@zkpay/core';
 import type { CommandArgs } from '../args.js';
-import { selectAssets, selectToken } from '../assets.js';
+import { selectAssets, selectToken, type TokenRef } from '../assets.js';
 import { CliError, EXIT_CODES } from '../errors.js';
 import type { Holding } from '../families/family.js';
 import { readHoldings, type Holdings } from '../holdings.js';
@@ -17,18 +17,35 @@ function isWorthSweeping({ balances }: Holding): boolean {
   return balances.some(({ amount }) => amount > 1n);
 }
 
-async function readChosen(
+function isToken(asset: AssetRef): asset is TokenRef {
+  return asset.raw !== null;
+}
+
+async function chooseAssets(
   payment: OpenPayment,
   { tokenAccount, assets }: CommandArgs,
+): Promise<readonly AssetRef[]> {
+  const source = toAssetSource(payment);
+  return tokenAccount === undefined
+    ? await selectAssets(source, assets)
+    : [await selectToken(source, assets)];
+}
+
+async function readFrom(
+  payment: OpenPayment,
+  { tokenAccount }: CommandArgs,
+  assets: readonly AssetRef[],
 ): Promise<Holdings> {
   const { connection, deposit } = payment;
-  const source = toAssetSource(payment);
-  if (tokenAccount === undefined || connection.readTokenAccount === undefined) {
-    return await readHoldings(payment, await selectAssets(source, assets));
+  const { readTokenAccount } = connection;
+  if (tokenAccount === undefined || readTokenAccount === undefined) {
+    return await readHoldings(payment, assets);
   }
-  const asset = await selectToken(source, assets);
-  const balance = await connection.readTokenAccount(tokenAccount, asset, deposit);
-  return { held: [{ asset, balances: [balance] }], unread: [] };
+  const readToken = async (asset: TokenRef): Promise<Holding> => ({
+    asset,
+    balances: [await readTokenAccount(tokenAccount, asset, deposit)],
+  });
+  return { held: await Promise.all(assets.filter(isToken).map(readToken)), unread: [] };
 }
 
 function toMoney({ held, unread }: Holdings): Money {
@@ -42,13 +59,14 @@ function toMoney({ held, unread }: Holdings): Money {
 
 export async function readMoney(
   payment: OpenPayment,
+  args: CommandArgs,
   assets: readonly AssetRef[],
 ): Promise<Money> {
-  return toMoney(await readHoldings(payment, assets));
+  return toMoney(await readFrom(payment, args, assets));
 }
 
 export async function findMoney(payment: OpenPayment, args: CommandArgs): Promise<Money> {
-  const money = toMoney(await readChosen(payment, args));
+  const money = await readMoney(payment, args, await chooseAssets(payment, args));
   const { holdings, unread: open } = money;
   if (holdings.length > 0) return money;
   if (open.length === 0) {
