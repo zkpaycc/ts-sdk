@@ -83,8 +83,9 @@ function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary
 }
 
 /**
- * Takes the 500 largest coins of each asset. Only `readSweepOutcome` says what a sent sweep moved.
- * The summary is an estimate. All assets share one transaction, so one refused coin stops the others.
+ * Takes the 500 largest coins of each asset, and those of one unit only when there are no larger ones.
+ * The summary is an estimate. Only `readSweepOutcome` says what a sent sweep moved. All assets share
+ * one transaction, so one refused coin stops the others.
  */
 export async function buildSweep(
   id: DecodedId,
