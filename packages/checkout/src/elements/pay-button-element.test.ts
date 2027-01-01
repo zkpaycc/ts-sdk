@@ -76,6 +76,8 @@ describe('<zkpay-pay-button>', () => {
     const news = ['zkpay-seen', 'zkpay-paid', 'zkpay-done', 'zkpay-cancel', 'zkpay-close'];
     const heard: string[] = [];
     for (const type of news) element.addEventListener(type, () => heard.push(type));
+    const onClose = vi.fn<(event: Event) => void>();
+    element.addEventListener('zkpay-close', onClose);
     const tell = (type: string): void => {
       const data = { type: `zkpay:checkout:${type}`, paymentId: 'zkpay1abc' };
       const message = Object.assign(new Event('message'), {
@@ -100,6 +102,8 @@ describe('<zkpay-pay-button>', () => {
       'zkpay-cancel',
       'zkpay-close',
     ]);
+    const lastMessages = onClose.mock.calls.map(([event]) => (event as CustomEvent<{ type: string }>).detail.type);
+    expect(lastMessages).toEqual(['zkpay:checkout:done', 'zkpay:checkout:cancelled']);
   });
 
   it('reports that it has no payment', async () => {
@@ -166,6 +170,82 @@ describe('<zkpay-pay-button>', () => {
         expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
       });
       expect(findButton('[data-pay]').disabled).toBe(false);
+    });
+
+    it('opens a link of the shop when the answer says which payment that is', async () => {
+      const checkoutUrl = 'https://shop.example/checkout/4411';
+      await show();
+      element.options = [{ ...OPTION, createPayment: () => Promise.resolve({ checkoutUrl, paymentId: 'zkpay1abc' }) }];
+      await flush();
+      await click('[data-option="0"]');
+
+      await vi.waitFor(() => {
+        expect(assign).toHaveBeenCalledWith(checkoutUrl);
+      });
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    describe('in a popup', () => {
+      const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+      const open = vi.fn(() => popup);
+      const choose = async (
+        createPayment: () => Promise<object>,
+        attributes: Readonly<Record<string, string>> = {},
+      ): Promise<void> => {
+        await show({ mode: 'popup', ...attributes });
+        element.options = [{ ...OPTION, createPayment }];
+        await flush();
+        findButton('[data-option="0"]').click();
+      };
+
+      beforeEach(() => {
+        vi.stubGlobal('open', open);
+        vi.stubGlobal('innerWidth', 1280);
+      });
+
+      it('opens the window at the click, before the shop has the payment', async () => {
+        const { promise, resolve } = Promise.withResolvers<object>();
+        await choose(() => promise);
+        expect(open).toHaveBeenCalledWith(
+          expect.stringMatching('^https://pay.zkpay.cc/p/opening#mode=popup'),
+          expect.anything(),
+          expect.anything(),
+        );
+
+        resolve({ paymentId: 'zkpay1abc' });
+
+        await vi.waitFor(() => {
+          expect(popup.location.replace).toHaveBeenCalledWith(expect.stringMatching(`^${CHECKOUT_URL}#mode=popup`));
+        });
+        expect(findButton('[data-pay]').disabled).toBe(false);
+      });
+
+      it('opens a payment of the checkout that the page names', async () => {
+        await choose(() => Promise.resolve({ paymentId: 'zkpay1abc' }), { 'pay-origin': 'https://pay.example' });
+
+        await vi.waitFor(() => {
+          expect(popup.location.replace).toHaveBeenCalledWith(
+            expect.stringMatching('^https://pay.example/p/zkpay1abc#mode=popup'),
+          );
+        });
+      });
+
+      it.each([
+        ['the shop has no answer', () => Promise.reject(new Error('No answer from the shop')), /^No answer from the shop$/],
+        ['the shop answers without a payment', () => Promise.resolve({}), /needs the checkoutUrl or the paymentId/],
+        [
+          'its answer names two payments',
+          () => Promise.resolve({ checkoutUrl: CHECKOUT_URL, paymentId: 'zkpay1xyz' }),
+          /belong to different payments/,
+        ],
+      ])('closes the window again when %s', async (_what, createPayment, message) => {
+        await choose(createPayment);
+
+        await vi.waitFor(() => {
+          expect(onError).toHaveBeenCalledWith(expect.stringMatching(message));
+        });
+        expect(popup.close).toHaveBeenCalledOnce();
+      });
     });
 
     it.each([{ checkoutUrl: CHECKOUT_URL }, { paymentId: 'zkpay1abc' }])(
