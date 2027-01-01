@@ -1,5 +1,6 @@
 import {
   SOLANA_ERROR__TRANSACTION_ERROR__ACCOUNT_NOT_FOUND,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
   SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_FEE,
   SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
   SOLANA_ERROR__TRANSACTION_ERROR__INVALID_ACCOUNT_FOR_FEE,
@@ -34,6 +35,7 @@ const WORDS: Readonly<Partial<Record<PaymentRefusalReason, string>>> = {
   insufficient_funds: 'the payer does not have enough',
   amount_too_small: 'the amount is too small for the account it goes to',
   destination_frozen: 'the token account of the merchant is frozen',
+  expired: 'it was signed too long ago',
 };
 
 /** Agave 4.5 says that an empty wallet is an invalid account for the fee, LiteSVM that it is not found. */
@@ -49,6 +51,7 @@ function reasonOf(err: TransactionError): PaymentRefusalReason {
   if (isSolanaError(error, SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT)) {
     return error.context.accountIndex === PAYER_INDEX ? 'insufficient_funds' : 'amount_too_small';
   }
+  if (isSolanaError(error, SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND)) return 'expired';
   return REASON_OF_PROGRAM_ERROR.get(programErrorOf(err)) ?? 'other';
 }
 

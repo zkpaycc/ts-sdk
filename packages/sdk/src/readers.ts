@@ -14,7 +14,7 @@ type ParsedSource = { readonly urls: readonly string[] } | { readonly reader: Re
 export interface ChainReaders {
   isConfigured(network: Network): boolean;
   readerOn(network: Network, adapter: AnyFamilyAdapter): unknown;
-  /** Counts only what is final. Throws when this version doesn't know the rule of the network. */
+  /** Counts only what the registry calls confirmed. Throws when this version doesn't know that rule. */
   finalReaderOn(network: Network, adapter: AnyFamilyAdapter): unknown;
 }
 
@@ -76,7 +76,7 @@ export function createChainReaders(
       const isOwnReader = source !== undefined && 'reader' in source;
       if (!isOwnReader && toReaderFinality(network) === undefined) {
         throw new SdkConfigError(
-          `This version of @zkpay/sdk cannot tell when a payment on ${network.name} is final. Update it to the latest version`,
+          `This version of @zkpay/sdk does not know when a payment on ${network.name} counts as confirmed. Update it to the latest version`,
         );
       }
       return readerOn(network, adapter);

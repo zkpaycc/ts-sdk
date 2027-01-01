@@ -12,6 +12,7 @@ import {
   createZkpay,
   type CreatePaymentParams,
   type Payment,
+  type TransportError,
   type ZkpayClient,
   type ZkpayConfig,
 } from './index.js';
@@ -23,6 +24,7 @@ const USDC: CreatePaymentParams = {
 };
 const EXPIRY = new Date('2036-01-31T12:00:00Z');
 const AT_ONCE = { 'retry-after': '0' };
+const BUSY: ApiReply = { ...refusal(503, 'service_unavailable'), headers: AT_ONCE };
 
 describe('payments', () => {
   let api: FakeApi;
@@ -33,6 +35,7 @@ describe('payments', () => {
     zkpay = connect();
   });
   afterEach(() => {
+    vi.useRealTimers();
     api.close();
   });
 
@@ -168,19 +171,19 @@ describe('payments', () => {
 
     it.each<[string, ApiReply, string]>([
       ['the API never answers', 'connection lost', 'TransportError'],
-      ['the API stays down', { ...refusal(503, 'service_unavailable'), headers: AT_ONCE }, 'ZkpayApiError'],
+      ['the API stays down', BUSY, 'ZkpayApiError'],
       ['a proxy answers', { status: 502, body: '<html>', headers: AT_ONCE }, 'TransportError'],
-    ])('names the payment that may exist when %s (anonymous)', async (_label, reply, cause) => {
+      ['the answer cannot be read', { body: { id: 'zkpay1' } }, 'TransportError'],
+    ])('names the payment that may exist when %s (anonymous)', async (_label, reply, name) => {
       api.intercept = () => reply;
 
       const created = connectAnon().createPayment({ ...USDC, destination: WALLETS.evm });
 
       await expect(created).rejects.toMatchObject({
-        name: 'TransportError',
-        code: 'TRANSPORT',
+        name,
         message: expect.stringContaining('look for it with getPayment(error.paymentId)') as string,
         paymentId: expect.stringMatching(/^zkpay1/) as string,
-        cause: { name: cause },
+        idempotencyKey: undefined,
       });
       const { paymentId } = (await created.catch((err: unknown) => err)) as { paymentId: string };
       expect(new Set(api.requests.map(({ body }) => (body as Payment).id))).toEqual(
@@ -208,7 +211,7 @@ describe('payments', () => {
         const params = { ...USDC, idempotencyKey } as CreatePaymentParams;
         await expect(zkpay.createPayment(params)).rejects.toMatchObject({
           name: 'SdkConfigError',
-          message: 
+          message:
             'idempotencyKey must be 1 to 255 printable ASCII characters, without a space at either end',
         });
         expect(api.requests).toEqual([]);
@@ -241,18 +244,38 @@ describe('payments', () => {
       await expect(zkpay.createPayment(USDC)).rejects.toMatchObject({ name: 'TransportError' });
     });
 
-    it.each<[string, ApiReply]>([
-      ['the API never answers', 'connection lost'],
-      ['the API stays down', { ...refusal(503, 'service_unavailable'), headers: AT_ONCE }],
-    ])('names the key to call it with again when %s', async (_label, reply) => {
+    it.each<[string, ApiReply, object]>([
+      ['the API never answers', 'connection lost', { name: 'TransportError' }],
+      ['the API stays down', BUSY, { code: 'service_unavailable', status: 503, requestId: 'req_1' }],
+      ['the answer cannot be read', { body: { id: 'zkpay1' } }, { name: 'TransportError' }],
+    ])('names the key to call it with again when %s', async (_label, reply, error) => {
       api.intercept = () => reply;
       const lost = await zkpay.createPayment(USDC).catch((err: unknown) => err);
 
       expect(lost).toMatchObject({
-        name: 'TransportError',
+        ...error,
         message: expect.stringContaining('error.idempotencyKey') as string,
         idempotencyKey: api.requests[0]?.headers['idempotency-key'],
       });
+    });
+
+    it('returns the payment of a call whose answers were all lost', async () => {
+      api.tamper = (payment) => ({ ...payment, sequence: 'unreadable' });
+      const lost = (await zkpay.createPayment(USDC).catch((err: unknown) => err)) as TransportError;
+      api.tamper = (payment) => payment;
+      const { idempotencyKey = '' } = lost;
+
+      const { payment } = await zkpay.createPayment({ ...USDC, idempotencyKey });
+
+      expect([...api.payments.keys()]).toEqual([payment.id]);
+    });
+
+    it('asks for the payment of an earlier call also after its price expired', async () => {
+      const call = { ...USDC, quoteExpiry: EXPIRY, idempotencyKey: 'ORD-4411' };
+      const first = await zkpay.createPayment(call);
+      vi.useFakeTimers({ toFake: ['Date'], now: EXPIRY.getTime() + 1_000 });
+
+      await expect(zkpay.createPayment(call)).resolves.toEqual(first);
     });
 
     it('refuses a payment that carries the referenceId of another order', async () => {

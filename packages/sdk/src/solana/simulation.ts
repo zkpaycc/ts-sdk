@@ -21,13 +21,17 @@ export interface SimulationResult {
 async function requestSimulation(
   rpc: SolanaRpcLike,
   transaction: Transaction,
-  checks: { readonly sigVerify: boolean; readonly replaceRecentBlockhash: boolean },
+  options: {
+    readonly sigVerify: boolean;
+    readonly replaceRecentBlockhash: boolean;
+    readonly minContextSlot?: number;
+  },
 ): Promise<SimulationResult> {
   const { value } = (await rpc.request({
     method: 'simulateTransaction',
     params: [
       getBase64EncodedWireTransaction(transaction),
-      { commitment: 'confirmed', encoding: 'base64', ...checks },
+      { commitment: 'confirmed', encoding: 'base64', ...options },
     ],
   })) as { readonly value: SimulationResult };
   return value;
@@ -42,12 +46,17 @@ export async function simulate(
   return requestSimulation(rpc, transaction, { sigVerify: false, replaceRecentBlockhash: true });
 }
 
-/** Tries the transaction exactly as it goes out. */
+/** Tries the transaction exactly as it goes out. A node that has not reached the slot answers with an error. */
 export async function simulateSigned(
   transaction: Transaction,
   rpc: SolanaRpcLike,
+  slot: bigint | undefined,
 ): Promise<SimulationResult> {
-  return requestSimulation(rpc, transaction, { sigVerify: true, replaceRecentBlockhash: false });
+  return requestSimulation(rpc, transaction, {
+    sigVerify: true,
+    replaceRecentBlockhash: false,
+    ...(slot === undefined ? {} : { minContextSlot: Number(slot) }),
+  });
 }
 
 /** The code with which a program refused its instruction. */

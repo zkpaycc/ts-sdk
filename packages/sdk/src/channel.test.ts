@@ -83,7 +83,12 @@ describe('getOrCreateChannel', () => {
     const [first, second] = api.requests;
     expect(api.requests).toHaveLength(2);
     expect(second?.body).toEqual(first?.body);
-    expect(second?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
+  });
+
+  it('leaves no idempotency key behind, because asking twice gives the same channel', async () => {
+    await zkpay.getOrCreateChannel(ALICE);
+
+    expect(api.requests[0]?.headers).not.toHaveProperty('idempotency-key');
   });
 
   it('logs what the API warns about', async () => {
