@@ -86,6 +86,8 @@ export type PaymentRefusalReason =
   | 'amount_too_small'
   | 'destination_frozen'
   | 'unknown_token'
+  /** A new try with a new signature can work. */
+  | 'expired'
   | 'other';
 
 /** Nothing was sent, and sending it would not have moved the money. */
@@ -108,19 +110,34 @@ export class PaymentFailedError extends ZkpayError {
   }
 }
 
-/** The wallet took the payment, so it can still arrive. Sending it again can pay twice. */
+/** The payment may have gone out, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
+  /** To look the transaction up, if it is known. On Solana, this is its signature. */
+  readonly txHash: string | undefined;
+  /**
+   * A transaction on Solana can't arrive any more once the network is past this height. Not set when
+   * the wallet chose the lifetime itself.
+   */
+  readonly lastValidBlockHeight: bigint | undefined;
 
-  constructor(batchId: string | undefined, options?: ErrorOptions) {
+  constructor(
+    options: ErrorOptions & {
+      readonly batchId?: string;
+      readonly txHash?: string;
+      readonly lastValidBlockHeight?: bigint | undefined;
+    } = {},
+  ) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The wallet took the payment, but it does not say whether it went through. Don't send it again before you know that it failed",
+      "The payment may have gone out, and nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
-    this.batchId = batchId;
+    this.batchId = options.batchId;
+    this.txHash = options.txHash;
+    this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }
 

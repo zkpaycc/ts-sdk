@@ -8,7 +8,7 @@ import {
   type UnsignedSweep,
 } from '@zkpay/core';
 import { hexToBytes, toPrefixedHex } from '@zkpay/core/bytes';
-import { encodeFunctionData, type Address } from 'viem';
+import { encodeFunctionData, type Address, type RpcLog } from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Anvil, FUNDED_ACCOUNT, HAS_ANVIL } from '../../test/evm/anvil.js';
 import {
@@ -26,6 +26,7 @@ import {
   schemeConstants,
 } from './index.js';
 import { callInOrder } from './multicall.js';
+import { decodeEvmPaymentReceipt } from './pay.js';
 import { createEip155Reader, type FetchEip155Reader } from './reader.js';
 import {
   ZKPAY_DEPOSIT_FACTORY_ABI,
@@ -236,13 +237,17 @@ describe.skipIf(!HAS_ANVIL)('a payment on a local chain with the rules of Glamst
   });
   afterAll(() => chain.stop());
 
-  it('leaves a log in the name of the EIP-7708 address', async () => {
+  it('leaves a log in the name of the EIP-7708 address, which a receipt counts as the coin', async () => {
     const { deposit } = await newPayment();
 
     const { logs } = await chain.transact({ to: deposit.address, value: ONE_COIN });
 
     expect(logs).toMatchObject([
       { address: EIP7708_SYSTEM_ADDRESS, data: `0x${ONE_COIN.toString(16).padStart(64, '0')}` },
+    ]);
+    const factory = schemeConstants().factory as Address;
+    expect(decodeEvmPaymentReceipt(logs as RpcLog[], { factory }).transfers).toEqual([
+      { to: deposit.address, asset: null, amount: ONE_COIN },
     ]);
   });
 });

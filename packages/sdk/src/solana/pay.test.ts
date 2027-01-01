@@ -1,17 +1,28 @@
 import {
   AccountRole,
   address,
+  assertIsTransactionWithinSizeLimit,
   createSolanaRpc,
   generateKeyPairSigner,
+  isSignature,
+  partiallySignTransaction,
+  type Blockhash,
   type KeyPairSigner,
+  type Nonce,
+  type SignatureBytes,
+  type TransactionModifyingSigner,
+  type TransactionPartialSigner,
+  type TransactionWithLifetime,
 } from '@solana/kit';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forwardTo, startJsonRpcServer } from '../../test/json-rpc-server.js';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
   CPI_GUARD_EXTENSION,
   HOOK_EXTENSIONS,
   HOOK_PROGRAM,
   readTokenAmount,
+  writeAccount,
   writeClassicMint,
   writeToken2022Mint,
   writeTokenAccount,
@@ -26,7 +37,7 @@ import {
   tokenAccountOf,
   type SolanaPayment,
 } from '../../test/solana/payment.js';
-import { PaymentRefusedError, type PaymentRefusalReason } from '../errors.js';
+import { PaymentRefusedError, TransportError, type PaymentRefusalReason } from '../errors.js';
 import { formatSolanaAddress } from './address.js';
 import { encodeSolanaAssetTerm, type SolanaTokenProgramKind } from './asset-term.js';
 import {
@@ -78,12 +89,17 @@ describe('a Solana payment', () => {
 
   const send = (plan: SolanaPaymentPlan) => sendSolanaPayment({ plan, signer: payer, rpc });
 
+  function leavePayerWith(amount: bigint): void {
+    writeAccount(cluster.svm, payer.address, SYSTEM_PROGRAM_ID, new Uint8Array());
+    cluster.give(payer.address, amount);
+  }
+
   async function expectRefusal(
-    plan: Promise<SolanaPaymentPlan>,
+    attempt: Promise<unknown>,
     reason: PaymentRefusalReason,
     message: string,
   ): Promise<void> {
-    const refusal: unknown = await plan.catch((error: unknown) => error);
+    const refusal: unknown = await attempt.catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(PaymentRefusedError);
     expect(refusal).toHaveProperty('reason', reason);
     expect(refusal).toHaveProperty(
@@ -153,6 +169,274 @@ describe('a Solana payment', () => {
       expect(cluster.coinBalance(payment.deposit.address)).toBe(0n);
       expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
       expect(cluster.coinBalance(TREASURY)).toBe(rent + 10_000n);
+    });
+
+    describe('when the answer to the transaction is lost', () => {
+      const unconfirmed = {
+        name: 'PaymentUnconfirmedError',
+        txHash: expect.toSatisfy(isSignature) as string,
+        lastValidBlockHeight: 1_150n,
+        cause: { name: 'TransportError' },
+      };
+      const sendAndLoseAnswer = (plan: SolanaPaymentPlan) => {
+        const request: FetchSolanaReader['request'] = async (call) => {
+          const answer = await rpc.request(call);
+          if (call.method === 'sendTransaction') throw new TransportError('No answer from the RPC');
+          return answer;
+        };
+        return sendSolanaPayment({ plan, signer: payer, rpc: { request } });
+      };
+
+      it.each(['processed', 'confirmed'] as const)('finds the payment once it is %s', async (status) => {
+        cluster.confirmationStatus = status;
+
+        const { signature } = await sendAndLoseAnswer(await prepare(payment, 2_000_000n));
+
+        expect((await readReceipt(signature)).logMessages).not.toEqual([]);
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      describe('and the payment failed', () => {
+        let plan: SolanaPaymentPlan;
+
+        beforeEach(async () => {
+          plan = await prepare(payment, 2_000_000n);
+          cluster.intercept = ({ method }) => {
+            if (method === 'sendTransaction') leavePayerWith(1_000_000n);
+            return undefined;
+          };
+        });
+
+        it.each(['confirmed', 'finalized'] as const)('says so and why once that is %s', async (status) => {
+          cluster.confirmationStatus = status;
+
+          await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject({
+            name: 'PaymentFailedError',
+            message: expect.stringContaining('{"InstructionError":[1,{"Custom":1}]}') as string,
+            cause: { context: { code: 1, index: 1 } },
+          });
+          expect(cluster.coinBalance(MERCHANT)).toBe(rent);
+        });
+
+        it('does not believe it before the network confirmed it', async () => {
+          cluster.confirmationStatus = 'processed';
+
+          await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject(unconfirmed);
+        });
+      });
+
+      it('names the signature of a payment that can still arrive', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        cluster.intercept = ({ method }) =>
+          method === 'sendTransaction' ? 'connection lost' : undefined;
+
+        await expect(send(plan)).rejects.toMatchObject(unconfirmed);
+      });
+
+      it.each<[string, TransactionWithLifetime['lifetimeConstraint']]>([
+        [
+          'a durable nonce',
+          { nonce: NEW_WALLET as Nonce, nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT) },
+        ],
+        [
+          'a blockhash of its own, whose end Kit does not know',
+          { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 2n ** 64n - 1n },
+        ],
+      ])('names no last block height when the wallet signs with %s', async (_label, lifetimeConstraint) => {
+        const plan = await prepare(payment, 2_000_000n);
+        const signer: TransactionModifyingSigner = {
+          address: payer.address,
+          modifyAndSignTransactions: (transactions) =>
+            Promise.all(
+              transactions.map(async (transaction) => {
+                const signed = await partiallySignTransaction([payer.keyPair], transaction);
+                assertIsTransactionWithinSizeLimit(signed);
+                return { ...signed, lifetimeConstraint };
+              }),
+            ),
+        };
+        cluster.intercept = ({ method }) =>
+          method === 'sendTransaction' ? 'connection lost' : undefined;
+
+        await expect(sendSolanaPayment({ plan, signer, rpc })).rejects.toMatchObject({
+          ...unconfirmed,
+          lastValidBlockHeight: undefined,
+        });
+      });
+
+      it('names the signature too when nobody can say what became of it', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        cluster.intercept = ({ method }) =>
+          ['sendTransaction', 'getSignatureStatuses'].includes(method)
+            ? 'connection lost'
+            : undefined;
+
+        await expect(send(plan)).rejects.toMatchObject(unconfirmed);
+      });
+    });
+
+    describe('when it is sent again with the same blockhash', () => {
+      let plan: SolanaPaymentPlan;
+
+      beforeEach(async () => {
+        plan = await prepare(payment, 2_000_000n);
+      });
+
+      it('pays once and names the same transaction', async () => {
+        const first = await send(plan);
+
+        await expect(send(plan)).resolves.toEqual(first);
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      it('does not pass for a payment that was never sent while its outcome is unknown', async () => {
+        const { signature } = await send(plan);
+        cluster.intercept = ({ method }) =>
+          method === 'getSignatureStatuses' ? { result: { value: [null] } } : undefined;
+
+        await expect(send(plan)).rejects.toMatchObject({
+          name: 'PaymentUnconfirmedError',
+          txHash: signature,
+          lastValidBlockHeight: 1_150n,
+        });
+      });
+    });
+
+    describe('when the network would not take it any more', () => {
+      const expired = { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 1n };
+
+      it('is not sent without the money for it', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        leavePayerWith(1_000_000n);
+
+        await expectRefusal(
+          send(plan),
+          'insufficient_funds',
+          `the payer does not have enough (Program ${SYSTEM_PROGRAM_ID} failed: custom program error: 0x1)`,
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
+      it('is not sent with a signature that is wrong', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const signature = new Uint8Array(64).fill(7) as SignatureBytes;
+        const signer: TransactionPartialSigner = {
+          address: payer.address,
+          signTransactions: (transactions) =>
+            Promise.resolve(transactions.map(() => ({ [payer.address]: signature }))),
+        };
+
+        await expectRefusal(
+          sendSolanaPayment({ plan, signer, rpc }),
+          'other',
+          '"SignatureFailure"',
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
+      it('is not sent with a blockhash that has expired', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+
+        await expectRefusal(
+          sendSolanaPayment({ plan, signer: payer, rpc, lifetime: expired }),
+          'expired',
+          'it was signed too long ago ("BlockhashNotFound")',
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
+      describe('because the same transaction went out before its blockhash expired', () => {
+        let sendAgain: () => ReturnType<typeof sendSolanaPayment>;
+
+        beforeEach(async () => {
+          const plan = await prepare(payment, 2_000_000n);
+          const lifetime = {
+            blockhash: cluster.svm.latestBlockhash(),
+            lastValidBlockHeight: 1_150n,
+          };
+          sendAgain = () => sendSolanaPayment({ plan, signer: payer, rpc, lifetime });
+        });
+
+        it('finds the payment that arrived', async () => {
+          const { signature } = await sendAgain();
+          cluster.expireBlockhash();
+
+          await expect(sendAgain()).resolves.toMatchObject({ signature });
+          expect(cluster.sent).toHaveLength(1);
+        });
+
+        it('says so when that payment failed', async () => {
+          cluster.beforeLanding = () => {
+            leavePayerWith(1_000_000n);
+          };
+          await sendAgain();
+          cluster.expireBlockhash();
+
+          await expect(sendAgain()).rejects.toMatchObject({ name: 'PaymentFailedError' });
+        });
+
+        it('does not call it refused when no node says what became of it', async () => {
+          await sendAgain();
+          cluster.expireBlockhash();
+          cluster.intercept = ({ method }) =>
+            method === 'getSignatureStatuses' ? 'connection lost' : undefined;
+
+          await expect(sendAgain()).rejects.toMatchObject({ name: 'PaymentUnconfirmedError' });
+        });
+      });
+
+      it('is sent when only one of two nodes is behind and does not know the blockhash', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const behind = await startJsonRpcServer((call) => {
+          if (call.method === 'getLatestBlockhash') return { status: 503 };
+          if (call.method !== 'simulateTransaction') return forwardTo(cluster.url, call);
+          const { minContextSlot = 0 } = call.params[1] as { readonly minContextSlot?: number };
+          return minContextSlot === cluster.slot
+            ? { error: { code: -32_016, message: 'Minimum context slot has not been reached' } }
+            : { result: { value: { err: 'BlockhashNotFound', logs: [] } } };
+        });
+        const nodes = createSolanaRpcReader([behind.url, cluster.url]);
+
+        await sendSolanaPayment({ plan, signer: payer, rpc: nodes }).finally(() => {
+          behind.close();
+        });
+
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      it('is not sent to another network', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const mainnet = createSolanaRpcReader(cluster.url, { genesisHash: USDC_MINT });
+
+        await expect(
+          sendSolanaPayment({ plan, signer: payer, rpc: mainnet, lifetime: expired }),
+        ).rejects.toMatchObject({ name: 'WrongNetworkError' });
+        expect(cluster.sent).toEqual([]);
+      });
+    });
+
+    it('leaves the signing and the sending to a wallet that does both', async () => {
+      const plan = await prepare(payment, 2_000_000n);
+      const signAndSend = vi.fn(() => Promise.resolve('the signature of the wallet'));
+
+      await expect(sendSolanaPayment({ plan, signAndSend })).resolves.toEqual({
+        signature: 'the signature of the wallet',
+        executionMode: 'direct-settle',
+      });
+      expect(signAndSend).toHaveBeenCalledExactlyOnceWith(plan);
+      expect(cluster.sent).toEqual([]);
+    });
+
+    it.each([
+      ['a signer', () => ({ rpc })],
+      ['an RPC', () => ({ signer: payer })],
+    ])('needs %s when no wallet sends it', async (_label, rest) => {
+      const plan = await prepare(payment, 2_000_000n);
+
+      await expect(sendSolanaPayment({ plan, ...rest() })).rejects.toMatchObject({
+        name: 'SdkConfigError',
+        message: 'sendSolanaPayment needs signAndSend, or a signer and an rpc',
+      });
     });
 
     it('takes along what already waits in the deposit', async () => {

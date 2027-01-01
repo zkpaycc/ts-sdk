@@ -111,7 +111,12 @@ describe('planEvmPayment native priorDepositBalance guard', () => {
 describe('detectEvmAtomicCapability', () => {
   it.each([
     ['ready', { '0x14a34': { atomic: { status: 'ready' } } }],
+    ['ready', { '0x14A34': { atomic: { status: 'ready' } } }],
+    ['supported', { '0x0': { atomic: { status: 'supported' } } }],
+    ['supported', { '0x0': { atomic: { status: 'supported' } }, '0x14a34': { paymasterService: {} } }],
+    ['unsupported', { '0x0': { atomic: { status: 'ready' } }, '0x14a34': { atomic: { status: 'unsupported' } } }],
     ['unsupported', { '0x1': { atomic: { status: 'ready' } } }],
+    ['unsupported', { capabilities: { atomic: { status: 'ready' } } }],
     ['unsupported', null],
   ])('is %s for a wallet that answers %j', async (capability, answer) => {
     const wallet: Eip1193Like = { request: () => Promise.resolve(answer) };
