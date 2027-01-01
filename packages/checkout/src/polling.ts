@@ -1,12 +1,12 @@
-const LONGEST_PAUSE_MS = 60_000;
+import type { FailedReading, Reading } from './payment-request.js';
 
-export interface FailedRead {
-  readonly retryAfterMs: number;
-}
+const LONGEST_PAUSE_MS = 60_000;
 
 interface PollingOptions {
   readonly intervalMs: number;
-  readonly read: () => Promise<FailedRead | undefined>;
+  /** Runs no code of the page, so that a bug there can't stop the polling. */
+  readonly read: () => Promise<Reading>;
+  readonly onReading: (reading: Reading) => void;
   readonly signal: AbortSignal;
 }
 
@@ -16,14 +16,14 @@ export interface Polling {
   readonly resume: () => void;
 }
 
-export function keepReading({ intervalMs, read, signal }: PollingOptions): Polling {
+export function keepReading({ intervalMs, read, onReading, signal }: PollingOptions): Polling {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
   let isReading = false;
   let isResting = false;
   let hasMissedNews = false;
 
-  function pauseAfter({ retryAfterMs }: FailedRead): number {
+  function pauseAfter({ retryAfterMs }: FailedReading): number {
     const pause = Math.max(intervalMs * 2 ** (failures - 1), retryAfterMs);
     return Math.max(intervalMs, Math.min(pause, LONGEST_PAUSE_MS));
   }
@@ -32,11 +32,14 @@ export function keepReading({ intervalMs, read, signal }: PollingOptions): Polli
     timer = setTimeout(() => void readNow(), pause);
   }
 
-  function planNext(failed: FailedRead | undefined): void {
-    if (signal.aborted) return;
-    failures = failed === undefined ? 0 : failures + 1;
-    if (failed !== undefined) readLater(pauseAfter(failed));
-    else if (!isResting) readLater(intervalMs);
+  function planNext(reading: Reading): void {
+    if ('error' in reading) {
+      failures += 1;
+      readLater(pauseAfter(reading));
+      return;
+    }
+    failures = 0;
+    if (!isResting) readLater(intervalMs);
     else if (hasMissedNews) void readNow();
   }
 
@@ -45,13 +48,11 @@ export function keepReading({ intervalMs, read, signal }: PollingOptions): Polli
     timer = undefined;
     isReading = true;
     hasMissedNews = false;
-    let failed: FailedRead | undefined;
-    try {
-      failed = await read();
-    } finally {
-      isReading = false;
-      planNext(failed);
-    }
+    const reading = await read();
+    isReading = false;
+    if (signal.aborted) return;
+    planNext(reading);
+    onReading(reading);
   }
 
   signal.addEventListener('abort', () => {

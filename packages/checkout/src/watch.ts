@@ -3,13 +3,12 @@ import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
 import {
   isDetectedInFull,
   isPaid,
-  parsePayment,
   type PayerPayment,
   type PaymentTransfer,
 } from '@zkpay/sdk';
 import { keepSocketOpen } from './live-socket.js';
-import { requestPayment } from './payment-request.js';
-import { keepReading, type FailedRead } from './polling.js';
+import { readPayment, requestPayment, type Reading } from './payment-request.js';
+import { keepReading } from './polling.js';
 
 export interface WatchZkpayPaymentOptions {
   readonly paymentId: string;
@@ -91,36 +90,22 @@ export function watchZkpayPayment(options: WatchZkpayPaymentOptions): () => void
   const { signal } = stopping;
   const report = createReporter(options, signal);
 
-  function parseAnswer(answer: unknown): PayerPayment | undefined {
-    try {
-      return parsePayment(paymentId, answer);
-    } catch (error: unknown) {
-      options.onError?.(error);
-      return undefined;
-    }
-  }
-
-  async function read(): Promise<FailedRead | undefined> {
-    const answer = await requestPayment({
-      url: toPaymentUrl(apiBaseUrl, paymentId),
-      apiBaseUrl,
-      fetchFn: options.fetchFn ?? callFetch,
-      signal,
-    });
-    if (signal.aborted) return undefined;
-    if ('error' in answer) {
-      options.onError?.(answer.error);
-      return answer;
-    }
-    const payment = parseAnswer(answer.body);
-    if (payment === undefined) return { retryAfterMs: 0 };
-    report(payment);
-    return undefined;
+  function tell(reading: Reading): void {
+    if ('error' in reading) options.onError?.(reading.error);
+    else report(reading.payment);
   }
 
   const polling = keepReading({
     intervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
-    read,
+    read: () =>
+      requestPayment({
+        paymentId,
+        url: toPaymentUrl(apiBaseUrl, paymentId),
+        apiBaseUrl,
+        fetchFn: options.fetchFn ?? callFetch,
+        signal,
+      }),
+    onReading: tell,
     signal,
   });
   keepSocketOpen({
@@ -129,8 +114,7 @@ export function watchZkpayPayment(options: WatchZkpayPaymentOptions): () => void
     onOpen: polling.rest,
     onMessage: (data) => {
       const news = paymentIn(data);
-      const payment = news === undefined ? undefined : parseAnswer(news);
-      if (payment !== undefined) report(payment);
+      if (news !== undefined) tell(readPayment(paymentId, news));
     },
     onClose: polling.resume,
     signal,

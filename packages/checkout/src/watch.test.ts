@@ -230,6 +230,26 @@ describe('watchZkpayPayment', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it('reads again after a failure also when the page fails on hearing of it', async () => {
+    start();
+    await settle();
+    answer = () => new Response('{}', { status: 503 });
+    listeners.onError.mockImplementationOnce(() => {
+      throw new Error('A bug of the page');
+    });
+    const onUnhandled = vi.fn();
+    process.once('unhandledRejection', onUnhandled);
+    FakeSocket.latest.open();
+    await settle();
+    await vi.waitFor(() => {
+      expect(onUnhandled).toHaveBeenCalledOnce();
+    });
+
+    answerWith(toPayment(minted, { sequence: 3 }));
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(sequences()).toEqual([0, 3]);
+  });
+
   it('reads again after the socket opened when the page failed on the read before', async () => {
     const { promise, resolve } = Promise.withResolvers<Response>();
     answer = () => promise;

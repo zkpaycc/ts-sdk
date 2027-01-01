@@ -200,6 +200,26 @@ describe('openZkpayCheckout', () => {
       expect(listeners.onPaid).toHaveBeenCalledOnce();
     });
 
+    it('listens to the second checkout also when the page fails on the end of the first', () => {
+      openPopup();
+      listeners.onClose.mockImplementationOnce(() => {
+        throw new Error('A bug of the page');
+      });
+
+      expect(() => openPopup()).toThrow('A bug of the page');
+      send('paid');
+      expect(listeners.onPaid).toHaveBeenCalledOnce();
+      send('done');
+    });
+
+    it('cannot close the second checkout with the handle of the first', () => {
+      const first = openPopup();
+      openPopup();
+      first.close();
+
+      expect(popup.close).not.toHaveBeenCalled();
+    });
+
     it('notices that the customer closed the window, and then stops listening', async () => {
       const { closed } = openPopup();
       popup.closed = true;

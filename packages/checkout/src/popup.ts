@@ -133,10 +133,8 @@ function followPopup(
     onClose?.();
   }
 
-  finishLast?.();
-  finishLast = finish;
-
   function close(): void {
+    if (following.signal.aborted) return;
     popup.close();
     finish();
   }
@@ -172,6 +170,9 @@ function followPopup(
     },
     { signal: following.signal },
   );
+  const finishPrevious = finishLast;
+  finishLast = finish;
+  finishPrevious?.();
   return { close, closed };
 }
 
