@@ -1,8 +1,8 @@
 import type { Deposit } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
-import { OBJECT_DIGEST } from '../../test/sui/fake-chain.js';
 import { MERCHANT, SUI, USDC_TYPE, coinAsset, makeSuiPayment } from '../../test/sui/payment.js';
+import { OBJECT_DIGEST } from '../../test/sui/publish.js';
 import { readBalances } from './balances.js';
 import { createSuiGrpcReader } from './grpc.js';
 import { createSuiGraphqlReader } from './reader.js';

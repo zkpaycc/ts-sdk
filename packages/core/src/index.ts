@@ -87,7 +87,6 @@ export {
   type SuiBalanceBreakdown,
   type SuiCoinObject,
   type SuiObjectInfo,
-  type SuiPackageInfo,
   type SuiReader,
   type VerifiedAnchor,
   type VerifiedAnchorFields,

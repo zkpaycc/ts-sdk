@@ -29,7 +29,6 @@ export type AnchorFailure =
   | 'network-mismatch'
   | 'code-mismatch'
   | 'upgradeable'
-  | 'not-immutable'
   | 'not-deployed';
 
 export class ZkpayError extends Error {
