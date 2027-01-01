@@ -13,6 +13,7 @@ import {
   type TransactionWithLifetime,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { forwardTo, startJsonRpcServer } from '../../test/json-rpc-server.js';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
   CPI_GUARD_EXTENSION,
@@ -314,10 +315,29 @@ describe('a Solana payment', () => {
 
         await expectRefusal(
           sendSolanaPayment({ plan, signer: payer, rpc, lifetime: expired }),
-          'other',
-          '"BlockhashNotFound"',
+          'expired',
+          'it was signed too long ago ("BlockhashNotFound")',
         );
         expect(cluster.sent).toEqual([]);
+      });
+
+      it('is sent when only one of two nodes is behind and does not know the blockhash', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const behind = await startJsonRpcServer((call) => {
+          if (call.method === 'getLatestBlockhash') return { status: 503 };
+          if (call.method !== 'simulateTransaction') return forwardTo(cluster.url, call);
+          const { minContextSlot = 0 } = call.params[1] as { readonly minContextSlot?: number };
+          return minContextSlot === cluster.slot
+            ? { error: { code: -32_016, message: 'Minimum context slot has not been reached' } }
+            : { result: { value: { err: 'BlockhashNotFound', logs: [] } } };
+        });
+        const nodes = createSolanaRpcReader([behind.url, cluster.url]);
+
+        await sendSolanaPayment({ plan, signer: payer, rpc: nodes }).finally(() => {
+          behind.close();
+        });
+
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
       });
 
       it('is not sent to another network', async () => {

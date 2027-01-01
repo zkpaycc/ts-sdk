@@ -86,6 +86,8 @@ export type PaymentRefusalReason =
   | 'amount_too_small'
   | 'destination_frozen'
   | 'unknown_token'
+  /** A new try with a new signature can work. */
+  | 'expired'
   | 'other';
 
 /** Nothing was sent, and sending it would not have moved the money. */
@@ -108,7 +110,7 @@ export class PaymentFailedError extends ZkpayError {
   }
 }
 
-/** The payment went out, so it can still arrive. Sending it again can pay twice. */
+/** The payment may have gone out, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
@@ -130,7 +132,7 @@ export class PaymentUnconfirmedError extends ZkpayError {
   ) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The payment went out, but nobody says yet whether it went through. Don't send it again before you know that it failed",
+      "The payment may have gone out, and nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
     this.batchId = options.batchId;

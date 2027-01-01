@@ -25,10 +25,11 @@ interface SignatureStatus {
 }
 
 export async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactionLifetime> {
-  const { value } = (await rpc.request({
+  const { context, value } = (await rpc.request({
     method: 'getLatestBlockhash',
     params: [{ commitment: 'confirmed' }],
   })) as {
+    readonly context: { readonly slot: number | string | bigint };
     readonly value: {
       readonly blockhash: Blockhash;
       readonly lastValidBlockHeight: number | string | bigint;
@@ -37,6 +38,7 @@ export async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactio
   return {
     blockhash: value.blockhash,
     lastValidBlockHeight: BigInt(value.lastValidBlockHeight),
+    slot: BigInt(context.slot),
   };
 }
 
@@ -94,9 +96,13 @@ async function requireArrival(
  * that nothing went out. An error from sending proves nothing: a node can pass the transaction on
  * and then fail to answer.
  */
-export async function submit(rpc: SolanaRpcLike, transaction: SignedTransaction): Promise<string> {
+export async function submit(
+  rpc: SolanaRpcLike,
+  transaction: SignedTransaction,
+  slot: bigint | undefined,
+): Promise<string> {
   const signature = getSignatureFromTransaction(transaction);
-  const trial = await simulateSigned(transaction, rpc);
+  const trial = await simulateSigned(transaction, rpc, slot);
   if (trial.err === ALREADY_PROCESSED) {
     await requireArrival(rpc, transaction, getSolanaErrorFromTransactionError(trial.err));
     return signature;
