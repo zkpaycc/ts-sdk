@@ -293,7 +293,7 @@ async function sendSingle(
   const transaction = { chainId: toHexQuantity(chainId), from, ...toRpcCall(call) };
   const hash = await wallet.submit({ method: 'eth_sendTransaction', params: [transaction] });
   if (typeof hash === 'string' && isHash(hash)) return hash;
-  throw new PaymentUnconfirmedError(undefined);
+  throw new PaymentUnconfirmedError();
 }
 
 async function assertOnNetwork(wallet: PayerWallet, chainId: number): Promise<void> {
@@ -366,7 +366,7 @@ function readBatchHash(answer: CallsStatusAnswer['answer'], batchId: string): He
   const wasNeverSent = status >= 400 && status < 500;
   if (wasNeverSent) throw new PaymentFailedError('the wallet gave the batch up');
   // Without a receipt it proves nothing: MetaMask says 500 also for a batch that the payer sped up.
-  if (status >= 500) throw new PaymentUnconfirmedError(batchId);
+  if (status >= 500) throw new PaymentUnconfirmedError({ batchId });
   const hash = receipt?.transactionHash ?? '';
   return isHash(hash) ? hash : undefined;
 }
@@ -376,7 +376,7 @@ async function waitForBatch(
   { id }: SubmittedBatch,
   { pollIntervalMs, pollTimeoutMs }: { readonly pollIntervalMs: number; readonly pollTimeoutMs: number },
 ): Promise<Hex> {
-  if (id === undefined) throw new PaymentUnconfirmedError(undefined);
+  if (id === undefined) throw new PaymentUnconfirmedError();
   const deadline = Date.now() + pollTimeoutMs;
   for (;;) {
     // A phone stops the page while its owner is in the wallet, so look once more after the deadline.
@@ -385,7 +385,7 @@ async function waitForBatch(
     const hash = readBatchHash(answer, id);
     if (hash !== undefined) return hash;
     if (isLastLook || UNKNOWN_METHOD_CODES.includes(errorCodeOf(error))) {
-      throw new PaymentUnconfirmedError(id, { cause: error });
+      throw new PaymentUnconfirmedError({ batchId: id, cause: error });
     }
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
   }

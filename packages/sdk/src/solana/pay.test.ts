@@ -4,6 +4,7 @@ import {
   createSolanaRpc,
   generateKeyPairSigner,
   isSignature,
+  type Blockhash,
   type KeyPairSigner,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -80,12 +81,17 @@ describe('a Solana payment', () => {
 
   const send = (plan: SolanaPaymentPlan) => sendSolanaPayment({ plan, signer: payer, rpc });
 
+  function leavePayerWith(amount: bigint): void {
+    writeAccount(cluster.svm, payer.address, SYSTEM_PROGRAM_ID, new Uint8Array());
+    cluster.give(payer.address, amount);
+  }
+
   async function expectRefusal(
-    plan: Promise<SolanaPaymentPlan>,
+    attempt: Promise<unknown>,
     reason: PaymentRefusalReason,
     message: string,
   ): Promise<void> {
-    const refusal: unknown = await plan.catch((error: unknown) => error);
+    const refusal: unknown = await attempt.catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(PaymentRefusedError);
     expect(refusal).toHaveProperty('reason', reason);
     expect(refusal).toHaveProperty(
@@ -161,6 +167,7 @@ describe('a Solana payment', () => {
       const unconfirmed = {
         name: 'PaymentUnconfirmedError',
         signature: expect.toSatisfy(isSignature) as string,
+        lastValidBlockHeight: 1_150n,
         cause: { name: 'TransportError' },
       };
       const sendAndLoseAnswer = (plan: SolanaPaymentPlan) => {
@@ -179,15 +186,30 @@ describe('a Solana payment', () => {
         expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
       });
 
-      it('says that a payment failed when the network has it as failed', async () => {
-        const plan = await prepare(payment, 2_000_000n);
-        cluster.beforeLanding = () => {
-          writeAccount(cluster.svm, payer.address, SYSTEM_PROGRAM_ID, new Uint8Array());
-          cluster.give(payer.address, 1_000_000n);
-        };
+      describe('and the payment failed', () => {
+        let plan: SolanaPaymentPlan;
 
-        await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject({ name: 'PaymentFailedError' });
-        expect(cluster.coinBalance(MERCHANT)).toBe(rent);
+        beforeEach(async () => {
+          plan = await prepare(payment, 2_000_000n);
+          cluster.beforeLanding = () => {
+            leavePayerWith(1_000_000n);
+          };
+        });
+
+        it('says so and why', async () => {
+          await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject({
+            name: 'PaymentFailedError',
+            message: expect.stringContaining('{"InstructionError":[1,{"Custom":1}]}') as string,
+            cause: { context: { code: 1, index: 1 } },
+          });
+          expect(cluster.coinBalance(MERCHANT)).toBe(rent);
+        });
+
+        it('does not believe it before the network confirmed it', async () => {
+          cluster.confirmationStatus = 'processed';
+
+          await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject(unconfirmed);
+        });
       });
 
       it('names the signature of a payment that can still arrive', async () => {
@@ -201,9 +223,48 @@ describe('a Solana payment', () => {
       it('names the signature too when nobody can say what became of it', async () => {
         const plan = await prepare(payment, 2_000_000n);
         cluster.intercept = ({ method }) =>
-          method === 'getLatestBlockhash' ? undefined : 'connection lost';
+          ['sendTransaction', 'getSignatureStatuses'].includes(method)
+            ? 'connection lost'
+            : undefined;
 
         await expect(send(plan)).rejects.toMatchObject(unconfirmed);
+      });
+    });
+
+    describe('when the network would not take it any more', () => {
+      const expired = { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 1n };
+
+      it('is not sent without the money for it', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        leavePayerWith(1_000_000n);
+
+        await expectRefusal(
+          send(plan),
+          'insufficient_funds',
+          `the payer does not have enough (Program ${SYSTEM_PROGRAM_ID} failed: custom program error: 0x1)`,
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
+      it('is not sent with a blockhash that has expired', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+
+        await expectRefusal(
+          sendSolanaPayment({ plan, signer: payer, rpc, lifetime: expired }),
+          'other',
+          '"BlockhashNotFound"',
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
+      it('is not sent to another network', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const mainnet = createSolanaRpcReader(cluster.url, { genesisHash: USDC_MINT });
+
+        await expect(
+          sendSolanaPayment({ plan, signer: payer, rpc: mainnet, lifetime: expired }),
+        ).rejects.toMatchObject({ name: 'WrongNetworkError' });
+        expect(cluster.sent).toEqual([]);
       });
     });
 

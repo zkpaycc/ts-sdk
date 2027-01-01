@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PROGRAM_ID } from '../../test/solana/cluster.js';
+import { DIGEST, NATIVE, call, record, u64 } from '../../test/solana/log-lines.js';
 import { MERCHANT, PYUSD_MINT, USDC_MINT } from '../../test/solana/payment.js';
-import { formatSolanaAddress } from './address.js';
+import { formatSolanaAddress, parseSolanaAddress } from './address.js';
+import { deriveSolanaDepositPda } from './pda.js';
 import { decodeSolanaPaymentReceipt } from './receipt.js';
 
 const DEPOSIT = formatSolanaAddress(new Uint8Array(32).fill(0x61));
@@ -45,6 +47,47 @@ describe('decodeSolanaPaymentReceipt', () => {
       { to: DEPOSIT, mint: USDC_MINT, amount: 800n },
       { to: MERCHANT, mint: PYUSD_MINT, amount: 7n },
     ]);
+  });
+
+  it('says why the money stays in the deposit', () => {
+    const deferred = record('zkpay.deferred', NATIVE, u64(77n), Uint8Array.of(1));
+    const logs = call(PROGRAM_ID, 1, deferred);
+    const { address: deposit } = deriveSolanaDepositPda(
+      parseSolanaAddress(PROGRAM_ID),
+      parseSolanaAddress(MERCHANT),
+      DIGEST,
+    );
+
+    expect(decodeSolanaPaymentReceipt({ logs }, { programId: PROGRAM_ID })).toEqual({
+      credits: [],
+      settlements: [
+        {
+          kind: 'deferred',
+          deposit,
+          destination: MERCHANT,
+          mint: null,
+          merchantAmount: 77n,
+          feeAmount: 0n,
+          reason: 'destination-below-rent',
+        },
+      ],
+    });
+  });
+
+  it('takes the null of a node that kept no balances', () => {
+    const empty = {
+      logs: [],
+      accountKeys: [DEPOSIT],
+      preBalances: null,
+      postBalances: null,
+      preTokenBalances: null,
+      postTokenBalances: null,
+    };
+
+    expect(decodeSolanaPaymentReceipt(empty, { programId: PROGRAM_ID })).toEqual({
+      credits: [],
+      settlements: [],
+    });
   });
 
   it('credits only the deposit that it is asked for', () => {

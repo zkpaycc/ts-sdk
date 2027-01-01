@@ -2,23 +2,14 @@ import {
   LEGACY_TRANSACTION_SIZE_LIMIT,
   address,
   createNoopSigner,
-  getBase64EncodedWireTransaction,
-  getSignatureFromTransaction,
   getTransactionMessageSize,
   signTransactionMessageWithSigners,
   type Address,
-  type Blockhash,
   type Instruction,
-  type Transaction,
   type TransactionSigner,
 } from '@solana/kit';
 import type { DecodedId, VerifiedAnchor } from '@zkpay/core';
-import {
-  PaymentFailedError,
-  PaymentRefusedError,
-  PaymentUnconfirmedError,
-  SdkConfigError,
-} from '../errors.js';
+import { PaymentRefusedError, SdkConfigError } from '../errors.js';
 import { getPayTokenInstruction } from './generated/instructions/index.js';
 import {
   getCreateAssociatedTokenIdempotentInstruction,
@@ -31,12 +22,8 @@ import { parseSolanaLogLines } from './logs.js';
 import { toAccountInfo, type RpcAccount } from './reader.js';
 import { requireSuccess } from './refusal.js';
 import type { SolanaRpcLike } from './rpc.js';
-import {
-  programErrorOf,
-  simulate,
-  type SimulationResult,
-  type TransactionError,
-} from './simulation.js';
+import { programErrorOf, simulate, type SimulationResult } from './simulation.js';
+import { readLifetime, submit } from './submit.js';
 import {
   deriveDepositAccounts,
   deriveTokenAccounts,
@@ -367,61 +354,6 @@ export async function prepareSolanaPayment(
   if (params.amount <= 0n) throw new RangeError('Payment amount must be positive');
   const payment = await describePayment(params);
   return (await planSettlement(params, payment)) ?? planTransfer(params, payment);
-}
-
-async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactionLifetime> {
-  const { value } = (await rpc.request({
-    method: 'getLatestBlockhash',
-    params: [{ commitment: 'confirmed' }],
-  })) as {
-    readonly value: {
-      readonly blockhash: Blockhash;
-      readonly lastValidBlockHeight: number | string | bigint;
-    };
-  };
-  return {
-    blockhash: value.blockhash,
-    lastValidBlockHeight: BigInt(value.lastValidBlockHeight),
-  };
-}
-
-interface TransactionStatus {
-  readonly err: TransactionError | null;
-}
-
-/** `undefined` when the network does not have the transaction, or nobody can say. */
-async function readStatus(
-  rpc: SolanaRpcLike,
-  signature: string,
-): Promise<TransactionStatus | undefined> {
-  try {
-    const { value } = (await rpc.request({
-      method: 'getSignatureStatuses',
-      params: [[signature]],
-    })) as { readonly value: readonly (TransactionStatus | null)[] };
-    return value[0] ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** An error proves nothing: a node can pass the transaction on and then fail to answer. */
-async function submit(rpc: SolanaRpcLike, transaction: Transaction): Promise<string> {
-  const wire = getBase64EncodedWireTransaction(transaction);
-  const signature = getSignatureFromTransaction(transaction);
-  try {
-    await rpc.request({
-      method: 'sendTransaction',
-      params: [wire, { encoding: 'base64', preflightCommitment: 'confirmed' }],
-    });
-  } catch (cause: unknown) {
-    const status = await readStatus(rpc, signature);
-    if (status === undefined) throw new PaymentUnconfirmedError(undefined, { cause, signature });
-    if (status.err !== null) {
-      throw new PaymentFailedError(`its transaction ${signature} failed`, { cause: status.err });
-    }
-  }
-  return signature;
 }
 
 export async function sendSolanaPayment({

@@ -114,18 +114,24 @@ export class PaymentUnconfirmedError extends ZkpayError {
   readonly batchId: string | undefined;
   /** Of the transaction on Solana, to look it up. */
   readonly signature: string | undefined;
+  /** Of the transaction on Solana, which can't arrive any more once the network is past it. */
+  readonly lastValidBlockHeight: bigint | undefined;
 
   constructor(
-    batchId: string | undefined,
-    options: ErrorOptions & { readonly signature?: string } = {},
+    options: ErrorOptions & {
+      readonly batchId?: string;
+      readonly signature?: string;
+      readonly lastValidBlockHeight?: bigint;
+    } = {},
   ) {
     super(
       'PAYMENT_UNCONFIRMED',
       "The payment went out, but nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
-    this.batchId = batchId;
+    this.batchId = options.batchId;
     this.signature = options.signature;
+    this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }
 

@@ -35,10 +35,10 @@ export interface SolanaReceiptTokenBalance {
 export interface SolanaReceiptInput {
   readonly logs: readonly string[];
   readonly accountKeys?: readonly string[];
-  readonly preBalances?: readonly number[];
-  readonly postBalances?: readonly number[];
-  readonly preTokenBalances?: readonly SolanaReceiptTokenBalance[];
-  readonly postTokenBalances?: readonly SolanaReceiptTokenBalance[];
+  readonly preBalances?: readonly number[] | null;
+  readonly postBalances?: readonly number[] | null;
+  readonly preTokenBalances?: readonly SolanaReceiptTokenBalance[] | null;
+  readonly postTokenBalances?: readonly SolanaReceiptTokenBalance[] | null;
 }
 
 function toSettlement(entry: DecodedSolanaLog, deposit: string): DecodedSolanaReceiptSettlement {
@@ -66,7 +66,7 @@ function coinChanges({
   preBalances,
   postBalances,
 }: SolanaReceiptInput): readonly DecodedSolanaReceiptCredit[] {
-  if (preBalances === undefined || postBalances === undefined) return [];
+  if (!preBalances || !postBalances) return [];
   return accountKeys.map((to, index) => ({
     to,
     mint: null,
@@ -75,14 +75,14 @@ function coinChanges({
 }
 
 function tokenChanges({
-  preTokenBalances = [],
-  postTokenBalances = [],
+  preTokenBalances,
+  postTokenBalances,
 }: SolanaReceiptInput): readonly DecodedSolanaReceiptCredit[] {
   const changesOf = (rows: readonly SolanaReceiptTokenBalance[], sign: bigint) =>
     rows.flatMap(({ owner, mint, uiTokenAmount }) =>
       owner === undefined ? [] : [{ to: owner, mint, amount: sign * BigInt(uiTokenAmount.amount) }],
     );
-  return [...changesOf(preTokenBalances, -1n), ...changesOf(postTokenBalances, 1n)];
+  return [...changesOf(preTokenBalances ?? [], -1n), ...changesOf(postTokenBalances ?? [], 1n)];
 }
 
 /** What went through the deposit in the same transaction does not show in its balance. */

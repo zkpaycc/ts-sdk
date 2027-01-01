@@ -204,9 +204,9 @@ Every error extends `ZkpayError` and has a `code`.
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
-| `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Sui, `cause` has the reason |
-| `PaymentUnconfirmedError` | A payment went out, but nobody says yet whether it went through. It can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later. On Solana, look up the `signature`: once its blockhash has expired, after about a minute, it can't arrive any more |
-| `PaymentRefusedError` | `planPayment` tried the payment on Solana and the network would not take it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
+| `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Solana and Sui, `cause` has the reason |
+| `PaymentUnconfirmedError` | A payment went out, but nobody says yet whether it went through. It can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later. On Solana, ask `getSignatureStatuses` for the `signature` with `searchTransactionHistory: true`. It can't arrive any more when the network still doesn't know it after the block height has passed `lastValidBlockHeight`, about a minute later |
+| `PaymentRefusedError` | A payment on Solana is tried when you plan it and again just before it goes out. The network would not take it, so nothing was sent. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 
