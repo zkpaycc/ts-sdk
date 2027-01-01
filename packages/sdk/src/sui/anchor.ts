@@ -9,10 +9,13 @@ import {
 } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
-import { formatSuiAddress } from './address.js';
+import { formatSuiAddress, normalizeSuiAddress } from './address.js';
 import { chainIdentifierToNetworkRef } from './network.js';
-import { findPackageFailure, parseRegistryPackageId } from './package-check.js';
+import { findPublishFailure } from './publish.js';
 import { schemeConstants } from './scheme.js';
+import { SUI_1_SCHEME } from './schemes/sui-1.gen.js';
+
+const REGISTRY_TYPE = `::${SUI_1_SCHEME.registryModule}::${SUI_1_SCHEME.registryStruct}`;
 
 export interface SuiObjectMetadata {
   readonly ownerType: string;
@@ -30,6 +33,13 @@ function unsupported(reason: AnchorFailure): AnchorCheck {
   return { status: 'unsupported', reason };
 }
 
+function parseRegistryPackageId(type: string): string | null {
+  const packageId = type.slice(0, -REGISTRY_TYPE.length);
+  return type.endsWith(REGISTRY_TYPE) && /^0x[0-9a-f]{1,64}$/i.test(packageId)
+    ? normalizeSuiAddress(packageId)
+    : null;
+}
+
 async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<AnchorCheck> {
   const { networkRef, anchor } = fields;
   if (!bytesEqual(chainIdentifierToNetworkRef(await reader.chainIdentifier()), networkRef)) {
@@ -42,9 +52,9 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
   const packageId = parseRegistryPackageId(registry.type ?? '');
   if (packageId === null || ownerType !== 'Shared') return unsupported('anchor-mismatch');
 
-  const suiPackage = await reader.getPackage(packageId);
-  if (suiPackage === null) return unsupported('not-deployed');
-  const failure = findPackageFailure(packageId, suiPackage);
+  const publish = await reader.getPublishTransaction(packageId);
+  if (publish === null) return unsupported('not-deployed');
+  const failure = findPublishFailure(publish, { packageId, registryId });
   if (failure !== undefined) return unsupported(failure);
 
   const verified = issueVerifiedAnchor({

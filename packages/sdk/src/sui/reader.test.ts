@@ -1,8 +1,9 @@
 import type { SuiCoinObject, SuiReader } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OBJECT_DIGEST, TESTNET_CHAIN_ID } from '../../test/sui/fake-chain.js';
+import { TESTNET_CHAIN_ID } from '../../test/sui/fake-chain.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import { MERCHANT, PACKAGE_ID, REGISTRY_ID, USDC_TYPE } from '../../test/sui/payment.js';
+import { CONTRACT, OBJECT_DIGEST } from '../../test/sui/publish.js';
 import { formatSuiAddress } from './address.js';
 import { createSuiGrpcReader } from './grpc.js';
 import { createSuiGraphqlReader } from './reader.js';
@@ -60,6 +61,10 @@ describe.each([
       type: `${PACKAGE_ID}::deposit::Registry`,
       content: { ownerType: 'Shared' },
     });
+  });
+
+  it('reads the transaction that published a package', async () => {
+    await expect(reader.getPublishTransaction(PACKAGE_ID)).resolves.toEqual(CONTRACT.transaction);
   });
 
   it('lists every coin of an account with 2,500 of them', async () => {

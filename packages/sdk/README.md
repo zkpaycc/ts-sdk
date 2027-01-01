@@ -244,7 +244,7 @@ Wallets, explorers and recovery tools use these. The main imports load no chain 
 
 Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), helpers for addresses and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
 
-To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. `adapter.checkAnchor(id, reader)` reads it from the chain, so it also works for a contract that isn't listed. On Sui it takes your RPC's word for which package a `Registry` belongs to, so use `anchorFromRegistry` when you pay.
+To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. `adapter.checkAnchor(id, { reader })` checks the contract itself, so it also works for one that isn't listed. On Solana it takes your RPC's word for the code, on Sui only that the contract exists, so use `anchorFromRegistry` for one that is listed.
 
 Each `/pay` is for a wallet or a checkout that sends the payment itself. It has a function to plan the payment, one to send it and one to read the receipt:
 
