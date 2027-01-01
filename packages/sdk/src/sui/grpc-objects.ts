@@ -1,11 +1,8 @@
 import { GrpcStatusCode, GrpcTypes } from '@mysten/sui/grpc';
-import type { SuiObjectInfo, SuiPackageInfo } from '@zkpay/core';
+import type { SuiObjectInfo } from '@zkpay/core';
 import { TransportError } from '../errors.js';
 import type { SuiObjectMetadata } from './anchor.js';
-import type { GraphqlClient } from './graphql.js';
 import type { SuiGrpcNode } from './grpc-node.js';
-import { readPublishCommands } from './grpc-publish.js';
-import { isImmutablePublish } from './publish.js';
 
 const NOT_FOUND: number = GrpcStatusCode.NOT_FOUND;
 const { Owner_OwnerKind: OwnerKind } = GrpcTypes;
@@ -18,7 +15,7 @@ const OWNER_TYPES: Partial<Record<GrpcTypes.Owner_OwnerKind, string>> = {
   [OwnerKind.CONSENSUS_ADDRESS]: 'ConsensusAddressOwner',
 };
 
-async function readFields(
+export async function readFields(
   { origin, call }: SuiGrpcNode,
   objectId: string,
   paths: string[],
@@ -46,37 +43,4 @@ export async function readObject(
   }
   const content: SuiObjectMetadata = { ownerType };
   return { objectId, type: objectType, content };
-}
-
-export async function readPackage(
-  node: SuiGrpcNode,
-  history: GraphqlClient | undefined,
-  packageId: string,
-): Promise<SuiPackageInfo | null> {
-  const object = await readFields(node, packageId, [
-    'object_id',
-    'previous_transaction',
-    'package.modules',
-    'package.linkage',
-  ]);
-  if (!object?.package) return null;
-  const modules = object.package.modules.map(
-    ({ name = '', contents = new Uint8Array() }) => [name, contents] as const,
-  );
-  const linkage =
-    object.package.linkage.length === 0
-      ? undefined
-      : object.package.linkage.flatMap(({ originalId, upgradedId }) => [
-          ...(originalId === undefined ? [] : [originalId]),
-          ...(upgradedId === undefined ? [] : [upgradedId]),
-        ]);
-  const { previousTransaction: digest } = object;
-  const commands =
-    digest === undefined ? undefined : await readPublishCommands(node, history, digest);
-  return {
-    packageId,
-    modules: Object.fromEntries(modules),
-    immutable: isImmutablePublish(commands),
-    ...(linkage === undefined ? {} : { linkage }),
-  };
 }

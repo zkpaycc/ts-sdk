@@ -4,7 +4,8 @@ import { normalizeSuiAddress } from './address.js';
 import { createGraphqlClient } from './graphql.js';
 import { listCoins, readBalance } from './grpc-coins.js';
 import { createSuiGrpcNode, type SuiGrpcNode } from './grpc-node.js';
-import { readObject, readPackage } from './grpc-objects.js';
+import { readObject } from './grpc-objects.js';
+import { readPublishTransaction } from './grpc-publish.js';
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
@@ -31,7 +32,8 @@ export function createSuiGrpcReader(
     chainIdentifier: () =>
       node.call(async (client) => (await client.getChainIdentifier()).chainIdentifier),
     getObject: async (id) => readObject(node, normalizeSuiAddress(id)),
-    getPackage: async (id) => readPackage(node, history, normalizeSuiAddress(id)),
+    getPublishTransaction: async (id) =>
+      readPublishTransaction(node, history, normalizeSuiAddress(id)),
     listCoins: async (owner, coinType) => listCoins(node, normalizeSuiAddress(owner), coinType),
     getBalance: async (owner, coinType) => readBalance(node, normalizeSuiAddress(owner), coinType),
   };
