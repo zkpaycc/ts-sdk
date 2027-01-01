@@ -13,7 +13,6 @@ export type { SuiObjectMetadata } from './anchor.js';
 export { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType } from './coin-type.js';
 export { deriveSuiDepositRaw } from './deposit.js';
 export type { SuiGraphqlOptions } from './graphql.js';
-export { patchMoveModuleSelfAddress } from './move-module.js';
 export { chainIdentifierToNetworkRef } from './network.js';
 export { schemeConstants, type SuiSchemeConstants } from './scheme.js';
 export { createSuiGraphqlReader, formatSuiAddress, normalizeSuiAddress, parseSuiAddress };
