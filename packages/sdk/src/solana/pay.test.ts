@@ -9,10 +9,12 @@ import {
   type Blockhash,
   type KeyPairSigner,
   type Nonce,
+  type SignatureBytes,
   type TransactionModifyingSigner,
+  type TransactionPartialSigner,
   type TransactionWithLifetime,
 } from '@solana/kit';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forwardTo, startJsonRpcServer } from '../../test/json-rpc-server.js';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
@@ -185,7 +187,9 @@ describe('a Solana payment', () => {
         return sendSolanaPayment({ plan, signer: payer, rpc: { request } });
       };
 
-      it('finds the payment that arrived', async () => {
+      it.each(['processed', 'confirmed'] as const)('finds the payment once it is %s', async (status) => {
+        cluster.confirmationStatus = status;
+
         const { signature } = await sendAndLoseAnswer(await prepare(payment, 2_000_000n));
 
         expect((await readReceipt(signature)).logMessages).not.toEqual([]);
@@ -202,7 +206,9 @@ describe('a Solana payment', () => {
           };
         });
 
-        it('says so and why', async () => {
+        it.each(['confirmed', 'finalized'] as const)('says so and why once that is %s', async (status) => {
+          cluster.confirmationStatus = status;
+
           await expect(sendAndLoseAnswer(plan)).rejects.toMatchObject({
             name: 'PaymentFailedError',
             message: expect.stringContaining('{"InstructionError":[1,{"Custom":1}]}') as string,
@@ -310,6 +316,23 @@ describe('a Solana payment', () => {
         expect(cluster.sent).toEqual([]);
       });
 
+      it('is not sent with a signature that is wrong', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const signature = new Uint8Array(64).fill(7) as SignatureBytes;
+        const signer: TransactionPartialSigner = {
+          address: payer.address,
+          signTransactions: (transactions) =>
+            Promise.resolve(transactions.map(() => ({ [payer.address]: signature }))),
+        };
+
+        await expectRefusal(
+          sendSolanaPayment({ plan, signer, rpc }),
+          'other',
+          '"SignatureFailure"',
+        );
+        expect(cluster.sent).toEqual([]);
+      });
+
       it('is not sent with a blockhash that has expired', async () => {
         const plan = await prepare(payment, 2_000_000n);
 
@@ -391,11 +414,27 @@ describe('a Solana payment', () => {
       });
     });
 
-    it('needs a signer and an RPC, or somebody else to send it', async () => {
+    it('leaves the signing and the sending to a wallet that does both', async () => {
+      const plan = await prepare(payment, 2_000_000n);
+      const signAndSend = vi.fn(() => Promise.resolve('the signature of the wallet'));
+
+      await expect(sendSolanaPayment({ plan, signAndSend })).resolves.toEqual({
+        signature: 'the signature of the wallet',
+        executionMode: 'direct-settle',
+      });
+      expect(signAndSend).toHaveBeenCalledExactlyOnceWith(plan);
+      expect(cluster.sent).toEqual([]);
+    });
+
+    it.each([
+      ['a signer', () => ({ rpc })],
+      ['an RPC', () => ({ signer: payer })],
+    ])('needs %s when no wallet sends it', async (_label, rest) => {
       const plan = await prepare(payment, 2_000_000n);
 
-      await expect(sendSolanaPayment({ plan, signer: payer })).rejects.toMatchObject({
+      await expect(sendSolanaPayment({ plan, ...rest() })).rejects.toMatchObject({
         name: 'SdkConfigError',
+        message: 'sendSolanaPayment needs signAndSend, or a signer and an rpc',
       });
     });
 
