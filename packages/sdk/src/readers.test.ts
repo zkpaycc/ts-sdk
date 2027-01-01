@@ -74,7 +74,7 @@ describe('createChainReaders', () => {
       const readers = createChainReaders(undefined, registry);
 
       expect(() => readers.finalReaderOn(withRule(rule), adapter)).toThrow(
-        'This version of @zkpay/sdk cannot tell when a payment on Base is final',
+        'This version of @zkpay/sdk does not know when a payment on Base counts as confirmed',
       );
       expect(readers.readerOn(withRule(rule), adapter)).toBeDefined();
     });

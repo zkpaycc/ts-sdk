@@ -19,8 +19,10 @@ export interface ApiRequest {
   readonly path: string;
   readonly query?: Readonly<Record<string, string | number>>;
   readonly body?: unknown;
-  /** The API does the work once for each key. A POST without one is never sent again. */
+  /** The API does the work once for each key. */
   readonly idempotencyKey?: string;
+  /** Sending this POST twice does the same as sending it once, also without a key. */
+  readonly canRepeat?: boolean;
 }
 
 export interface ApiClient {
@@ -38,7 +40,7 @@ function isBusy({ status }: ZkpayApiError): boolean {
   return status === TOO_MANY_REQUESTS || status >= SERVER_ERROR;
 }
 
-export function isTemporary(err: unknown): boolean {
+export function isTemporary(err: unknown): err is TransportError | ZkpayApiError {
   return err instanceof TransportError || (err instanceof ZkpayApiError && isBusy(err));
 }
 
@@ -119,8 +121,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   return {
     async request(request) {
-      const { method, path, idempotencyKey } = request;
-      const attempts = method === 'GET' || idempotencyKey !== undefined ? MAX_ATTEMPTS : 1;
+      const { method, path, idempotencyKey, canRepeat = false } = request;
+      const isSafe = method === 'GET' || idempotencyKey !== undefined || canRepeat;
+      const attempts = isSafe ? MAX_ATTEMPTS : 1;
       for (let attempt = 1; ; attempt += 1) {
         const outcome = await sendOnce(request);
         if (!('error' in outcome)) return outcome.body;

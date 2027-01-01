@@ -12,6 +12,8 @@ import {
   DestinationRefusedError,
   SdkConfigError,
   TransportError,
+  ZkpayApiError,
+  type PaymentTrace,
 } from './errors.js';
 import type { Merchant } from './merchant.js';
 import { resolveNetwork } from './networks.js';
@@ -178,6 +180,35 @@ async function verifyPayment(
   return { ...payment, checkout_url: toCheckoutUrl(checkoutOrigin, payment.id) };
 }
 
+function addTrace(err: unknown, trace: PaymentTrace): unknown {
+  if (!isTemporary(err)) return err;
+  const advice =
+    trace.paymentId === undefined
+      ? 'make the same call again with error.idempotencyKey'
+      : 'look for it with getPayment(error.paymentId)';
+  const { message: reason } = err;
+  const message = `The payment may exist, so ${advice}. ${reason}`;
+  if (err instanceof TransportError) return new TransportError(message, { ...trace, cause: err });
+  const { status, code, param, requestId, details } = err;
+  const answer = { status, code, param, requestId, details };
+  return new ZkpayApiError({ ...answer, ...trace, message, cause: err });
+}
+
+/** The API may have stored the payment although no usable answer came back. */
+async function postPayment(
+  body: unknown,
+  idempotencyKey: string,
+  trace: PaymentTrace,
+  context: PaymentsContext,
+): Promise<Payment> {
+  try {
+    const request = { method: 'POST', path: '/v2/payments', body, idempotencyKey } as const;
+    return await verifyPayment(await context.api.request(request), context);
+  } catch (err: unknown) {
+    throw addTrace(err, trace);
+  }
+}
+
 /** The API runs the same check, so this one runs only on the merchant's own RPC. */
 async function refuseBadDestination(
   network: CreatePaymentParams['network'],
@@ -213,8 +244,8 @@ function assertAsAsked(payment: Payment, asked: RequestBody): void {
   throw new DestinationMismatchError(field, `The API returned a payment with another ${field}`);
 }
 
-function logWarnings({ warnings = [] }: Payment, { logger }: PaymentsContext): void {
-  for (const { code, message } of warnings) logger?.warn(message, { code });
+function logWarnings({ warnings }: Payment, { logger }: PaymentsContext): void {
+  for (const { code, message } of warnings ?? []) logger?.warn(message, { code });
 }
 
 export async function createPaymentWithTerms(
@@ -227,7 +258,8 @@ export async function createPaymentWithTerms(
     );
   }
   const idempotencyKey = readIdempotencyKey(params);
-  assertNotPast(params.quoteExpiry);
+  const canBeRepetition = params.idempotencyKey !== undefined;
+  if (!canBeRepetition) assertNotPast(params.quoteExpiry);
   const { chains, anchorOverrides } = context.merchant;
   const { network, adapter, asset } = resolveTerms(params, context.merchant);
   if (anchorOverrides.get(network.caip2) === undefined) {
@@ -244,15 +276,7 @@ export async function createPaymentWithTerms(
     kind,
   };
 
-  const request = { method: 'POST', path: '/v2/payments', body, idempotencyKey } as const;
-  const answer = await context.api.request(request).catch((err: unknown) => {
-    if (!isTemporary(err)) throw err;
-    throw new TransportError(
-      `The payment may exist, so make the same call again with error.idempotencyKey. ${(err as Error).message}`,
-      { cause: err, idempotencyKey },
-    );
-  });
-  const payment = await verifyPayment(answer, context);
+  const payment = await postPayment(body, idempotencyKey, { idempotencyKey }, context);
   assertAsAsked(payment, body);
   logWarnings(payment, context);
   return { payment, checkoutUrl: payment.checkout_url };
@@ -274,27 +298,13 @@ export async function registerPayment(
   }
   const minted = await mint(destination);
   await refuseBadDestination(params.network, destination, context);
-  let answer: unknown;
-  try {
-    answer = await context.api.request({
-      method: 'POST',
-      path: '/v2/payments',
-      body: {
-        id: minted.id,
-        deposit_address: minted.deposit.address,
-        kind: params.kind,
-        ...toDetails(params),
-      },
-      idempotencyKey: minted.digest,
-    });
-  } catch (err: unknown) {
-    if (!isTemporary(err)) throw err;
-    throw new TransportError(
-      `The payment may exist, look for it with getPayment(error.paymentId). ${(err as Error).message}`,
-      { cause: err, paymentId: minted.id },
-    );
-  }
-  const payment = await verifyPayment(answer, context);
+  const body = {
+    id: minted.id,
+    deposit_address: minted.deposit.address,
+    kind: params.kind,
+    ...toDetails(params),
+  };
+  const payment = await postPayment(body, minted.digest, { paymentId: minted.id }, context);
   if (payment.id !== minted.id) {
     throw new DestinationMismatchError('id', 'The API returned another payment than the new one');
   }
@@ -324,7 +334,7 @@ export async function getOrCreateChannel(
     method: 'POST',
     path: '/v2/payments',
     body,
-    idempotencyKey: globalThis.crypto.randomUUID(),
+    canRepeat: true,
   });
   const payment = await verifyPayment(answer, context);
   assertAsAsked(payment, body);

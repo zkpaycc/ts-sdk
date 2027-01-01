@@ -76,7 +76,7 @@ export function createChainReaders(
       const isOwnReader = source !== undefined && 'reader' in source;
       if (!isOwnReader && toReaderFinality(network) === undefined) {
         throw new SdkConfigError(
-          `This version of @zkpay/sdk cannot tell when a payment on ${network.name} is final. Update it to the latest version`,
+          `This version of @zkpay/sdk does not know when a payment on ${network.name} counts as confirmed. Update it to the latest version`,
         );
       }
       return readerOn(network, adapter);
