@@ -1,6 +1,8 @@
-import { UnsupportedAnchorError } from '@zkpay/core';
+import { UnsupportedAnchorError, decodeId } from '@zkpay/core';
+import { NETWORKS, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
-import { FOREIGN_WALLET, WALLETS } from '../test/merchant.js';
+import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
+import { anchorFromRegistry } from './anchors.js';
 import { DEFAULT_LAUNCH_ADAPTERS } from './chains.js';
 import { createZkpay, type VerifiedWebhook } from './index.js';
 import { TEST_WEBHOOK_SIGNER, createWebhookFixtures, signTestEvent } from './testing.js';
@@ -24,6 +26,20 @@ describe('createPaymentId', () => {
     await expect(
       zkpay.createPaymentId({ network: 'base', asset: 'USDC', destination: WALLETS.evm }),
     ).rejects.toBeInstanceOf(UnsupportedAnchorError);
+  });
+
+  it('goes through the contract that the config names where the registry lists none', async () => {
+    const anchor = anchorFromRegistry(getSnapshot(), 'eip155', 1, NETWORKS.BASE_SEPOLIA);
+    const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');
+    const early = createZkpay({ snapshot, anchorOverrides: { 'base-sepolia': anchor } });
+
+    const { id } = await early.createPaymentId({
+      network: 'base-sepolia',
+      asset: 'USDC',
+      destination: WALLETS.evm,
+    });
+
+    expect(decodeId(id).fields.anchor).toEqual(anchor.anchor);
   });
 
   it('requires a non-empty destination', async () => {

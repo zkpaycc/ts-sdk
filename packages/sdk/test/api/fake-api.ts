@@ -18,7 +18,6 @@ export interface ApiRequest {
   readonly path: string;
   readonly headers: IncomingHttpHeaders;
   readonly body: unknown;
-  readonly receivedAt: number;
 }
 
 export type ApiReply =
@@ -94,7 +93,7 @@ export class FakeApi {
     const content = await text(message);
     const { method = '', url: path = '', headers } = message;
     const body: unknown = content === '' ? undefined : JSON.parse(content);
-    const request = { method, path, headers, body, receivedAt: performance.now() };
+    const request = { method, path, headers, body };
     this.requests.push(request);
     const reply = this.intercept?.(request) ?? (await this.answer(request));
     if (reply === 'no answer') return;
