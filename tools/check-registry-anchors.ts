@@ -1,6 +1,6 @@
 import { createAdapterSet, decodeId, encodeId, type AnyFamilyAdapter } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
-import { getSnapshot, isOpen, type SchemeDeployment, type Snapshot } from '@zkpay/registry';
+import { activeAnchors, getSnapshot, isOpen, type SchemeDeployment, type Snapshot } from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { createEip155Reader, eip155Adapter, schemeConstants } from '@zkpay/sdk/evm';
 import { solanaAdapter } from '@zkpay/sdk/solana';
@@ -16,8 +16,13 @@ export interface DeploymentCheck {
 
 type FindRpcs = (caip2: string) => readonly string[];
 
-function examplePayment(adapter: AnyFamilyAdapter, networkRef: Uint8Array, deployment: SchemeDeployment) {
-  const anchor = adapter.parseAddress(deployment.anchor);
+function examplePayment(
+  adapter: AnyFamilyAdapter,
+  networkRef: Uint8Array,
+  deployment: SchemeDeployment,
+  anchorAddress: string,
+) {
+  const anchor = adapter.parseAddress(anchorAddress);
   const scheme = Number(deployment.scheme.split('/')[1]);
   const nonce = new Uint8Array(16).fill(1);
   const destination = anchor;
@@ -49,10 +54,20 @@ async function findProblem(
   adapter.deploymentConstants(deployment);
   const networkRef = hexToBytes(network.networkRef);
   const reader = adapter.createReader(rpcs, { network: networkRef });
-  const check = await adapter.checkAnchor(examplePayment(adapter, networkRef, deployment), { reader });
-  if (check.status !== 'verified') return `${check.status}: ${check.reason}`;
-  const { packageId } = check.anchor.constants;
-  if (packageId !== deployment.packageId) return `the package on the chain is ${String(packageId)}`;
+  for (const anchorAddress of activeAnchors(deployment)) {
+    const check = await adapter.checkAnchor(
+      examplePayment(adapter, networkRef, deployment, anchorAddress),
+      { reader },
+    );
+    if (check.status !== 'verified') return `${anchorAddress}: ${check.status}: ${check.reason}`;
+    const { packageId, rootId } = check.anchor.constants;
+    if (packageId !== deployment.packageId) {
+      return `${anchorAddress}: the package on the chain is ${String(packageId)}`;
+    }
+    if (deployment.rootId !== undefined && rootId !== deployment.rootId) {
+      return `${anchorAddress}: the root on the chain is ${String(rootId)}`;
+    }
+  }
   if (network.family !== 'eip155') return undefined;
   return findMissingEvmContract(rpcs, BigInt(network.networkRef));
 }

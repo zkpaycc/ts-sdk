@@ -1,5 +1,11 @@
 # @zkpay/registry
 
+## 2.13.0
+
+### Minor Changes
+
+- Sync `registry-v0.1.0-next.10` (`4cce548ba5f84fa2d2e28bcd781b598fb37c3feb`) with `sui/1` multi-registry `rootId` and `registries` fields on Sui Testnet, and export `activeAnchors`.
+
 ## 2.12.0
 
 ### Minor Changes

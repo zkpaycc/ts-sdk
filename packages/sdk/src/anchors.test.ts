@@ -13,6 +13,7 @@ import { anchorForNewPayment, anchorFromRegistry, anchorOfPayment } from './anch
 import { adapterOn, createChains, type Chains } from './chains.js';
 import { eip155Adapter } from './evm/index.js';
 import { resolveNetwork } from './networks.js';
+import { deriveSuiRegistryId } from './sui/deposit.js';
 
 const { BASE_SEPOLIA, SOLANA_DEVNET, SUI_TESTNET } = NETWORKS;
 
@@ -143,9 +144,54 @@ describe('anchorFromRegistry', () => {
 
   it('returns what a sweep on Sui needs', () => {
     expect(anchorFromRegistry(getSnapshot(), 'sui', 1, SUI_TESTNET).constants).toMatchObject({
-      registryId: '0xc5917c590dc622e957c1f83c6e888c81be8822aa5111312d7d460eb07f8e1788',
-      packageId: '0x7722b724eea283751a6d47cb99ad8f03b28a880cf44d6e85f5e9e40be31cd856',
+      registryId: '0xc89e700917bfbe5b25f3893a3de88fa65e618a05680a28321efbb7d37ab527d6',
+      packageId: '0xa9ece30c23be04afd72972f0defae5d5774083f3c31ca8e4f8ef14b57fb5518a',
+      rootId: '0x368129d792a527d36f5169eaed36fca6fa682cb619324773212635a7474001e4',
     });
+  });
+
+  it('picks uniformly across Sui registries and matches future unlisted shards derived from rootId', () => {
+    const chains = createChains();
+    const network = resolveNetwork(chains.registry, 'sui-testnet');
+    const adapter = adapterOn(chains, network);
+    const seen = new Set<string>();
+    for (let i = 0; i < 64; i += 1) {
+      seen.add(String(anchorForNewPayment(chains, network, adapter).constants['registryId']));
+    }
+    expect(seen).toEqual(
+      new Set([
+        '0xc89e700917bfbe5b25f3893a3de88fa65e618a05680a28321efbb7d37ab527d6',
+        '0x271e6faff6850db07acd4dc484876c31da6dded7252a776d97852b8f30a567e1',
+      ]),
+    );
+    const reg2 = deriveSuiRegistryId(
+      '0x368129d792a527d36f5169eaed36fca6fa682cb619324773212635a7474001e4',
+      2,
+    );
+    expect(
+      anchorFromRegistry(
+        getSnapshot(),
+        'sui',
+        1,
+        SUI_TESTNET,
+        undefined,
+        adapter.parseAddress(reg2),
+      ).constants,
+    ).toMatchObject({ registryId: reg2 });
+  });
+
+  it('refuses an unlisted Sui shard override when the deployment is closed', () => {
+    const chains = createChains(withStatus(SUI_TESTNET, 'issuance-closed'));
+    const network = resolveNetwork(chains.registry, 'sui-testnet');
+    const adapter = adapterOn(chains, network);
+    const reg2 = deriveSuiRegistryId(
+      '0x368129d792a527d36f5169eaed36fca6fa682cb619324773212635a7474001e4',
+      2,
+    );
+    const picked = anchorOfPayment(chains, network, adapter, 1, adapter.parseAddress(reg2));
+    expect(() => anchorForNewPayment(chains, network, adapter, picked)).toThrow(
+      'is closed for new payments',
+    );
   });
 
   it.each([

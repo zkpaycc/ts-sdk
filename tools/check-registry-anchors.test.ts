@@ -62,7 +62,7 @@ describe('checkActiveDeployments', () => {
   it('refuses a scheme that the adapter does not know', async () => {
     await serveBaseSepolia();
     expect(await check({ ...onBaseSepolia, scheme: 'eip155/2' })).toEqual([
-      'unsupported: unknown-scheme',
+      `${onBaseSepolia.anchor}: unsupported: unknown-scheme`,
     ]);
   });
 
@@ -100,7 +100,7 @@ describe('checkActiveDeployments', () => {
       ['no package', {}],
     ])('refuses a list that names %s', async (_, named) => {
       const problems = await check({ ...onSuiTestnet, ...named });
-      expect(problems).toEqual([`the package on the chain is ${PACKAGE_ID}`]);
+      expect(problems).toEqual([`${REGISTRY_ID}: the package on the chain is ${PACKAGE_ID}`]);
     });
   });
 

@@ -7,6 +7,7 @@ import {
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual, hexToBytes } from '@zkpay/core/bytes';
 import {
+  activeAnchors,
   isDeployed,
   isOpen,
   type Network,
@@ -14,8 +15,16 @@ import {
   type Snapshot,
 } from '@zkpay/registry';
 import { adapterOn, createChains, type Chains } from './chains.js';
+import { findSuiRegistryIndex } from './sui/deposit.js';
 
 const UPDATE_SDK = 'Update @zkpay/sdk to the latest version.';
+
+function randomIndex(length: number): number {
+  if (length <= 1) return 0;
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return (buf[0] ?? 0) % length;
+}
 
 function findDeployment(
   { registry }: Chains,
@@ -39,15 +48,32 @@ function toAnchor(
   network: Network,
   scheme: number,
   deployment: SchemeDeployment,
+  chosenAnchor: string = deployment.anchor,
 ): VerifiedAnchor {
   return issueVerifiedAnchor({
     family: adapter.family,
     scheme,
-    anchor: adapter.parseAddress(deployment.anchor),
+    anchor: adapter.parseAddress(chosenAnchor),
     network: hexToBytes(network.networkRef),
     source: 'registry',
-    constants: adapter.deploymentConstants(deployment),
+    constants: adapter.deploymentConstants({ ...deployment, anchor: chosenAnchor }),
   });
+}
+
+function matchesDeploymentAnchor(
+  adapter: AnyFamilyAdapter,
+  network: Network,
+  deployment: SchemeDeployment,
+  candidate: Uint8Array,
+): string | undefined {
+  const listed = activeAnchors(deployment);
+  const exact = listed.find((address) => bytesEqual(adapter.parseAddress(address), candidate));
+  if (exact !== undefined) return exact;
+  if (deployment.rootId !== undefined) {
+    const index = findSuiRegistryIndex(adapter.parseAddress(deployment.rootId), candidate);
+    if (index !== undefined) return adapter.formatAddress(candidate, hexToBytes(network.networkRef));
+  }
+  return undefined;
 }
 
 function findOpenNetworks(chains: Chains): readonly Network[] {
@@ -84,11 +110,12 @@ function isListedAsClosed(
   chains: Chains,
   network: Network,
   adapter: AnyFamilyAdapter,
-  { scheme, anchor }: VerifiedAnchor,
+  { scheme, anchor, constants }: VerifiedAnchor,
 ): boolean {
   const deployment = findDeployment(chains, network, scheme);
   if (deployment === undefined || !isDeployed(deployment) || isOpen(deployment)) return false;
-  return bytesEqual(adapter.parseAddress(deployment.anchor), anchor);
+  if (deployment.rootId !== undefined && constants['rootId'] === deployment.rootId) return true;
+  return matchesDeploymentAnchor(adapter, network, deployment, anchor) !== undefined;
 }
 
 export function anchorForNewPayment(
@@ -106,7 +133,11 @@ export function anchorForNewPayment(
   }
   for (const scheme of adapter.schemes.toSorted((a, b) => b - a)) {
     const deployment = findOpenDeployment(chains, network, scheme);
-    if (deployment !== undefined) return toAnchor(adapter, network, scheme, deployment);
+    if (deployment !== undefined) {
+      const candidates = activeAnchors(deployment);
+      const chosen = candidates[randomIndex(candidates.length)] ?? deployment.anchor;
+      return toAnchor(adapter, network, scheme, deployment, chosen);
+    }
   }
   throw notOpenError(chains, network);
 }
@@ -117,10 +148,17 @@ export function anchorOfPayment(
   network: Network,
   adapter: AnyFamilyAdapter,
   scheme: number,
+  expectedAnchor?: Uint8Array,
 ): VerifiedAnchor | undefined {
   const deployment = findDeployment(chains, network, scheme);
-  if (deployment === undefined || !adapter.schemes.includes(scheme)) return undefined;
-  return isDeployed(deployment) ? toAnchor(adapter, network, scheme, deployment) : undefined;
+  if (deployment === undefined || !adapter.schemes.includes(scheme) || !isDeployed(deployment)) {
+    return undefined;
+  }
+  if (expectedAnchor === undefined) return toAnchor(adapter, network, scheme, deployment);
+  const matched = matchesDeploymentAnchor(adapter, network, deployment, expectedAnchor);
+  return matched === undefined
+    ? undefined
+    : toAnchor(adapter, network, scheme, deployment, matched);
 }
 
 export function anchorFromRegistry(
@@ -129,6 +167,7 @@ export function anchorFromRegistry(
   scheme: number,
   caip2: string,
   adapters?: readonly AnyFamilyAdapter[],
+  expectedAnchor?: Uint8Array,
 ): VerifiedAnchor {
   const chains = createChains(snapshot, adapters);
   const network = chains.registry.getNetwork(caip2);
@@ -140,7 +179,7 @@ export function anchorFromRegistry(
   }
   const adapter = adapterOn(chains, network);
   if (!adapter.schemes.includes(scheme)) throw new UnsupportedSchemeError(family, scheme);
-  const anchor = anchorOfPayment(chains, network, adapter, scheme);
+  const anchor = anchorOfPayment(chains, network, adapter, scheme, expectedAnchor);
   if (anchor !== undefined) return anchor;
   throw new UnsupportedAnchorError(
     `zkpay has no ${family}/${String(scheme)} contract on ${network.name}`,

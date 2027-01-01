@@ -1,6 +1,6 @@
 import { CORE_TERM_TAGS, decodeId, digest, digestHex, paymentRef, toCaip19 } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
-import { NETWORKS, SUI_NETWORK_REF_MAP, getSnapshot } from '@zkpay/registry';
+import { activeAnchors, getSchemeDeployment, getSnapshot, NETWORKS, SUI_NETWORK_REF_MAP } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { WALLETS, withStatus } from '../test/merchant.js';
 import { anchorFromRegistry } from './anchors.js';
@@ -23,12 +23,13 @@ describe('mintId', () => {
 
     const { familyName, fields, terms } = decodeId(id);
     const adapter = DEFAULT_LAUNCH_ADAPTERS.find((known) => known.family === family);
-    const { anchor } = anchorFromRegistry(getSnapshot(), family, 1, caip2);
-    expect({ familyName, scheme: fields.scheme, anchor: fields.anchor }).toEqual({
+    const deployment = getSchemeDeployment(caip2, `${family}/1`);
+    const allowedAnchors = deployment === undefined ? [] : activeAnchors(deployment);
+    expect({ familyName, scheme: fields.scheme }).toEqual({
       familyName: family,
       scheme: 1,
-      anchor,
     });
+    expect(allowedAnchors).toContain(adapter?.formatAddress(fields.anchor, fields.networkRef));
     expect(adapter?.formatAddress(fields.destination, fields.networkRef)).toBe(destination);
     expect(terms).toMatchObject({ amount: 25_000_000n, quoteExpiry: 2_085_393_600n });
     const caip19 = toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP);

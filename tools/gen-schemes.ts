@@ -273,6 +273,7 @@ function generateSuiV1(options: GenerateOptions): void {
     `  publishStartHash: ${JSON.stringify(keccak256(publishStart))},`,
     `  registryModule: 'deposit',`,
     `  registryStruct: 'Registry',`,
+    `  rootStruct: 'Root',`,
     `  accumulatorRootObjectId: '0x0000000000000000000000000000000000000000000000000000000000000acc',`,
     '} as const);',
   ]);

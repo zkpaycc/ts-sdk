@@ -42,6 +42,7 @@ export interface MintContext {
   readonly snapshot?: Snapshot;
   readonly adapters?: readonly AnyFamilyAdapter[];
   readonly checkoutOrigin?: string;
+  readonly anchor?: VerifiedAnchor;
 }
 
 export interface MintedId {
@@ -64,6 +65,7 @@ const CONTEXT_OPTIONS: OptionNames<MintContext> = {
   snapshot: true,
   adapters: true,
   checkoutOrigin: true,
+  anchor: true,
 };
 
 export interface MintTarget {
@@ -124,9 +126,11 @@ export async function mintOn(
 export async function mintId(params: MintParams, context: MintContext): Promise<MintedId> {
   assertOptions('mintId', params, MINT_OPTIONS);
   assertOptions('mintId', context, CONTEXT_OPTIONS);
-  const { destination, snapshot, adapters, checkoutOrigin = DEFAULT_CHECKOUT_ORIGIN } = context;
+  const { destination, snapshot, adapters, checkoutOrigin = DEFAULT_CHECKOUT_ORIGIN, anchor } =
+    context;
   return mintOn(createChains(snapshot, adapters), params, {
     destination,
     checkoutOrigin: parseBaseUrl('checkoutOrigin', checkoutOrigin),
+    anchor,
   });
 }

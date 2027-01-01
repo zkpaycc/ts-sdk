@@ -4,15 +4,17 @@ import type { SuiReader } from '@zkpay/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FakeRegistry, ReadFailure, ShownContract } from '../../test/sui/fake-chain.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
-import { MAINNET_REF, PACKAGE_ID, REGISTRY_ID, makeSuiId } from '../../test/sui/payment.js';
+import { MAINNET_REF, PACKAGE_ID, REGISTRY_ID, ROOT_ID, makeSuiId } from '../../test/sui/payment.js';
 import {
   COMPILED,
   CONTRACT,
   OBJECT_DIGEST,
   createdId,
+  encodeRegistryBcs,
   publishContract,
   publishedBy,
 } from '../../test/sui/publish.js';
+import { deriveSuiRegistryId } from './deposit.js';
 import { checkAnchor } from './anchor.js';
 import { buildImmutablePublishTx } from './deploy.js';
 import { createSuiGrpcReader } from './grpc.js';
@@ -68,18 +70,45 @@ describe.each([
       anchor: {
         family: 'sui',
         source: 'chain',
-        constants: { packageId: PACKAGE_ID, registryId: REGISTRY_ID },
+        constants: { packageId: PACKAGE_ID, rootId: ROOT_ID, registryId: REGISTRY_ID, registryIndex: 0 },
       },
     });
+  });
+
+  it('is verified for Registry #1 derived from the same Root', async () => {
+    const registry1 = deriveSuiRegistryId(ROOT_ID, 1);
+    node.chain.registry = {
+      type: `${PACKAGE_ID}::deposit::Registry`,
+      owner: 'Shared',
+      bcs: encodeRegistryBcs(registry1, ROOT_ID, 1),
+    };
+    await expect(check(makeSuiId({ registry: registry1 }))).resolves.toMatchObject({
+      status: 'verified',
+      anchor: {
+        family: 'sui',
+        source: 'chain',
+        constants: { packageId: PACKAGE_ID, rootId: ROOT_ID, registryId: registry1, registryIndex: 1 },
+      },
+    });
+  });
+
+  it('is refused when Registry BCS has a forged root or index', async () => {
+    const forged = encodeRegistryBcs(REGISTRY_ID, ROOT_ID, 1);
+    node.chain.registry = {
+      type: `${PACKAGE_ID}::deposit::Registry`,
+      owner: 'Shared',
+      bcs: forged,
+    };
+    await expect(check()).resolves.toEqual({ status: 'unsupported', reason: 'anchor-mismatch' });
   });
 
   it('is verified when an address balance paid for the publish', async () => {
     const contract = await publishContract(undefined, 'an address balance');
     node.chain.showContract(contract);
-    const { packageId, registryId } = contract;
+    const { packageId, rootId, registryId } = contract;
     await expect(check(makeSuiId({ registry: registryId }))).resolves.toMatchObject({
       status: 'verified',
-      anchor: { constants: { packageId, registryId } },
+      anchor: { constants: { packageId, rootId, registryId, registryIndex: 0 } },
     });
   });
 
@@ -102,14 +131,16 @@ describe.each([
   });
 
   it.each([
-    ['FeeCollectorCap', 'Registry', 'a coin', 2],
+    ['FeeCollectorCap', 'Root', 'a coin', 2],
     ['package', 'gas coin', 'an address balance', 1],
   ] as const)(
     'is refused when the id names the %s and the node calls the %s a package',
     async (_named, _shown, gasFrom, index) => {
       const contract = await publishContract(undefined, gasFrom);
-      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, index - 1) });
-      const id = makeSuiId({ registry: createdId(contract.digest, index) });
+      const rootId = createdId(contract.digest, index);
+      const registryId = deriveSuiRegistryId(rootId, 0);
+      node.chain.showContract({ ...contract, packageId: createdId(contract.digest, index - 1), rootId });
+      const id = makeSuiId({ registry: registryId });
       await expect(check(id)).resolves.toEqual({
         status: 'unsupported',
         reason: 'anchor-mismatch',

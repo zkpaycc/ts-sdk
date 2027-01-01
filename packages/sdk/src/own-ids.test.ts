@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
 import { DestinationMismatchError, SdkConfigError, createZkpay, type ZkpayConfig } from './index.js';
 import { anchorFromRegistry, mintId } from './mint.js';
+import { deriveSuiRegistryId } from './sui/deposit.js';
 
 type Fields = DecodedId['fields'];
 
@@ -129,5 +130,25 @@ describe('assertOwnId', () => {
         'The payment does not go through the zkpay contract on Base Sepolia',
       );
     });
+  });
+
+  it('accepts Sui payment IDs on Registry #0, #1, and unlisted #2 under the same Root', async () => {
+    const dest = `0x${'5e'.repeat(32)}`;
+    const rootId = '0x368129d792a527d36f5169eaed36fca6fa682cb619324773212635a7474001e4';
+    const { id } = await mintId({ network: 'sui-testnet', asset: 'SUI' }, { destination: dest });
+    const decoded = decodeId(id);
+    for (const index of [0, 1, 2]) {
+      const reg = deriveSuiRegistryId(rootId, index);
+      const shardId = encodeId({
+        ...decoded.fields,
+        anchor: hexToBytes(reg.slice(2)),
+      });
+      expect(assertOwnId(shardId, dest).fields.scheme).toBe(1);
+    }
+    const bogusId = encodeId({
+      ...decoded.fields,
+      anchor: new Uint8Array(32).fill(0x99),
+    });
+    expect(() => assertOwnId(bogusId, dest)).toThrow(DestinationMismatchError);
   });
 });

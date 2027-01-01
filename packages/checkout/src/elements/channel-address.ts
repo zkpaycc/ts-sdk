@@ -57,7 +57,12 @@ export async function readChannelAddress(
   }
 
   requireServed(network, `${adapter.family}/${String(scheme)}`);
-  const anchor = anchorFromRegistry(getSnapshot(), adapter.family, scheme, network.caip2);
+  let anchor: ReturnType<typeof anchorFromRegistry>;
+  try {
+    anchor = anchorFromRegistry(getSnapshot(), adapter.family, scheme, network.caip2, undefined, contract);
+  } catch {
+    throw new Error('This payment id does not belong to a zkpay contract');
+  }
   if (!bytesEqual(anchor.anchor, contract)) {
     throw new Error('This payment id does not belong to a zkpay contract');
   }

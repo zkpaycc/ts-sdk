@@ -1,5 +1,15 @@
 # @zkpay/sdk
 
+## 2.13.0
+
+### Minor Changes
+
+- Update `sui/1` (`ae6f94f1c12b5a3695b634321de3ad514dd12f1f`) for one deployment with multiple `Registry` shards under a cold shared `Root`:
+  - `checkAnchor` cryptographically verifies `Registry` 72-byte BCS (`id || root || index`) against `deriveSuiRegistryIdRaw(root, index)` and verifies the immutable publish transaction created `(packageId, rootId)`.
+  - Export `deriveSuiRegistryIdRaw`, `deriveSuiRegistryId`, `findSuiRegistryIndex`, `parseSuiRegistryBcs`, `parseSuiRootBcs`, and `buildCreateRegistryTx`.
+  - `mintId` picks uniformly across `activeAnchors(deployment)` and accepts optional `anchor` in `MintContext`.
+  - `anchorOfPayment` / `anchorFromRegistry` accept an optional `expectedAnchor` matching unlisted future Sui shards derived from `rootId` (indices `0..255`).
+
 ## 2.12.0
 
 ### Minor Changes

@@ -3,7 +3,7 @@ import { deriveObjectID } from '@mysten/sui/utils';
 import { concatBytes, hexToBytes } from '@zkpay/core/bytes';
 import { describe, expect, it } from 'vitest';
 import { formatSuiAddress, parseSuiAddress } from './address.js';
-import { deriveSuiDepositRaw } from './deposit.js';
+import { deriveSuiDepositRaw, deriveSuiRegistryId, findSuiRegistryIndex, parseSuiRegistryBcs, parseSuiRootBcs } from './deposit.js';
 
 function createByteSource(seed: number) {
   let state = seed;
@@ -37,5 +37,48 @@ describe('deriveSuiDepositRaw', () => {
   it('refuses parts of another length', () => {
     const part = new Uint8Array(32);
     expect(() => deriveSuiDepositRaw(part, part.subarray(1), part)).toThrow('32 bytes each');
+  });
+});
+
+describe('deriveSuiRegistryId and BCS parsers', () => {
+  const rootHex = `0x${'11'.repeat(32)}`;
+  const rootRaw = new Uint8Array(32).fill(0x11);
+
+  it('matches the Move golden vectors for indices 0, 1, and 42', () => {
+    expect(deriveSuiRegistryId(rootHex, 0)).toBe(
+      '0x5f28dc2a11977d3a651015f273ad3b72c6eca9abb71042326805133ee7fc881f',
+    );
+    expect(deriveSuiRegistryId(rootHex, 1)).toBe(
+      '0x50cc618ccf1c58e39e111bd464f2c18eb7df38d3da9ed24244d13d9446634654',
+    );
+    expect(deriveSuiRegistryId(rootHex, 42)).toBe(
+      '0xbea5467a253c2a1659cb791357f9b17ab91d32c93a4cd621eaf548c9a3980190',
+    );
+  });
+
+  it('finds registry index for shards derived from the root and rejects others', () => {
+    const reg42 = parseSuiAddress(deriveSuiRegistryId(rootHex, 42));
+    expect(findSuiRegistryIndex(rootRaw, reg42)).toBe(42);
+    expect(findSuiRegistryIndex(rootRaw, new Uint8Array(32).fill(0x99))).toBeUndefined();
+  });
+
+  it('parses 72-byte Registry BCS and 40-byte Root BCS strictly', () => {
+    const regBytes = new Uint8Array(72);
+    regBytes.fill(0xaa, 0, 32);
+    regBytes.fill(0xbb, 32, 64);
+    new DataView(regBytes.buffer).setBigUint64(64, 7n, true);
+    const reg = parseSuiRegistryBcs(regBytes);
+    expect(reg?.index).toBe(7n);
+    expect(reg?.id[0]).toBe(0xaa);
+    expect(reg?.root[0]).toBe(0xbb);
+    expect(parseSuiRegistryBcs(regBytes.subarray(0, 71))).toBeNull();
+
+    const rootBytes = new Uint8Array(40);
+    rootBytes.fill(0xcc, 0, 32);
+    new DataView(rootBytes.buffer).setBigUint64(32, 3n, true);
+    const root = parseSuiRootBcs(rootBytes);
+    expect(root?.count).toBe(3n);
+    expect(root?.id[0]).toBe(0xcc);
+    expect(parseSuiRootBcs(rootBytes.subarray(0, 39))).toBeNull();
   });
 });

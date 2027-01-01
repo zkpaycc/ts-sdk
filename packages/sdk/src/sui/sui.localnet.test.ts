@@ -76,6 +76,39 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
       });
     });
 
+    it('creates Registry #1 under Root and sweeps coins and balance on both shards', async () => {
+      const rootId = (await suiAdapter.checkAnchor(makeSuiId(idOptions()), { reader })) as {
+        status: 'verified';
+        anchor: { constants: Record<string, unknown> };
+      };
+      const expectedRootId = String(rootId.anchor.constants['rootId']);
+      const createTx = new Transaction();
+      createTx.moveCall({
+        target: `${network.packageId}::deposit::create_registry`,
+        arguments: [createTx.object(expectedRootId), createTx.object(network.feeCollectorCapId)],
+      });
+      const { findChanged } = await network.run(createTx, network.bank);
+      const registry1 = findChanged(/::deposit::Registry$/);
+      const payment1 = await makeSuiPayment(reader, idOptions({ registry: registry1 }));
+      expect(payment1.anchor.constants).toMatchObject({
+        packageId: network.packageId,
+        rootId: expectedRootId,
+        registryId: registry1,
+        registryIndex: 1,
+      });
+      await network.pay({ to: payment1.deposit.address, coins: [10_000n], balance: 20_000n });
+      const unsigned = await buildSweep(payment1.id, payment1.anchor, [SUI], {
+        sender: sweeper.toSuiAddress(),
+        reader,
+      });
+      const { transaction } = unsigned.payload as SuiUnsignedSweepPayload;
+      const { events } = await network.run(transaction, sweeper);
+      expect(readSweepOutcome(unsigned, events)).toEqual({
+        swept: [{ asset: SUI, amount: 30_000n, merchant: 29_850n, fee: 150n }],
+        unconfirmed: [],
+      });
+    });
+
     it('is verified for a copy of the contract that somebody else published', async () => {
       const publish = buildImmutablePublishTx(sweeper.toSuiAddress());
       const { findChanged } = await network.run(publish, sweeper);

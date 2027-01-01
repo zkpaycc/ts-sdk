@@ -52,11 +52,16 @@ function toPackage(chain: FakeSuiChain) {
 function toRegistry({ registry }: FakeSuiChain, address: string) {
   if (registry === null) return null;
   if (typeof registry === 'string') failRead(registry);
-  const { type, owner } = registry;
+  const { type, owner, bcs } = registry;
   return {
     address,
     owner: { __typename: owner },
-    asMoveObject: { contents: { type: { repr: type } } },
+    asMoveObject: {
+      contents: {
+        type: { repr: type },
+        ...(bcs === undefined ? {} : { bcs: toBase64(bcs) }),
+      },
+    },
   };
 }
 
