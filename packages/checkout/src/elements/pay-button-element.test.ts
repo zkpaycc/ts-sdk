@@ -172,11 +172,27 @@ describe('<zkpay-pay-button>', () => {
       expect(findButton('[data-pay]').disabled).toBe(false);
     });
 
+    it('opens a link of the shop when the answer says which payment that is', async () => {
+      const checkoutUrl = 'https://shop.example/checkout/4411';
+      await show();
+      element.options = [{ ...OPTION, createPayment: () => Promise.resolve({ checkoutUrl, paymentId: 'zkpay1abc' }) }];
+      await flush();
+      await click('[data-option="0"]');
+
+      await vi.waitFor(() => {
+        expect(assign).toHaveBeenCalledWith(checkoutUrl);
+      });
+      expect(onError).not.toHaveBeenCalled();
+    });
+
     describe('in a popup', () => {
       const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } };
       const open = vi.fn(() => popup);
-      const choose = async (createPayment: () => Promise<object>): Promise<void> => {
-        await show({ mode: 'popup' });
+      const choose = async (
+        createPayment: () => Promise<object>,
+        attributes: Readonly<Record<string, string>> = {},
+      ): Promise<void> => {
+        await show({ mode: 'popup', ...attributes });
         element.options = [{ ...OPTION, createPayment }];
         await flush();
         findButton('[data-option="0"]').click();
@@ -190,7 +206,11 @@ describe('<zkpay-pay-button>', () => {
       it('opens the window at the click, before the shop has the payment', async () => {
         const { promise, resolve } = Promise.withResolvers<object>();
         await choose(() => promise);
-        expect(open).toHaveBeenCalledWith('https://pay.zkpay.cc/p/opening', expect.anything(), expect.anything());
+        expect(open).toHaveBeenCalledWith(
+          expect.stringMatching('^https://pay.zkpay.cc/p/opening#mode=popup'),
+          expect.anything(),
+          expect.anything(),
+        );
 
         resolve({ paymentId: 'zkpay1abc' });
 
@@ -198,6 +218,16 @@ describe('<zkpay-pay-button>', () => {
           expect(popup.location.replace).toHaveBeenCalledWith(expect.stringMatching(`^${CHECKOUT_URL}#mode=popup`));
         });
         expect(findButton('[data-pay]').disabled).toBe(false);
+      });
+
+      it('opens a payment of the checkout that the page names', async () => {
+        await choose(() => Promise.resolve({ paymentId: 'zkpay1abc' }), { 'pay-origin': 'https://pay.example' });
+
+        await vi.waitFor(() => {
+          expect(popup.location.replace).toHaveBeenCalledWith(
+            expect.stringMatching('^https://pay.example/p/zkpay1abc#mode=popup'),
+          );
+        });
       });
 
       it.each([

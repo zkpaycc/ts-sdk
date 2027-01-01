@@ -18,9 +18,13 @@ export interface CheckoutEventMessage {
 
 type Listener = ((event: CheckoutEventMessage) => void) | undefined;
 
-export interface OpenZkpayCheckoutOptions {
+/** One of them is enough. A link of the shop that doesn't name the payment needs both. */
+export interface CheckoutLink {
   readonly checkoutUrl?: string | undefined;
   readonly paymentId?: string | undefined;
+}
+
+export interface OpenZkpayCheckoutOptions extends CheckoutLink {
   readonly payOrigin?: string | undefined;
   readonly mode?: CheckoutMode | undefined;
   readonly width?: number | undefined;
@@ -35,8 +39,10 @@ export interface OpenZkpayCheckoutOptions {
 }
 
 export interface OpenZkpayCheckoutEarlyOptions extends Omit<OpenZkpayCheckoutOptions, 'checkoutUrl'> {
-  readonly checkoutUrl: PromiseLike<string>;
+  readonly checkoutUrl: PromiseLike<string | CheckoutLink>;
 }
+
+type PopupOptions = Omit<OpenZkpayCheckoutOptions, keyof CheckoutLink>;
 
 export interface CheckoutHandle {
   readonly mode: CheckoutMode;
@@ -81,8 +87,10 @@ function resolveTarget(options: OpenZkpayCheckoutOptions): CheckoutTarget {
   return { paymentId, url, origins: [url.origin, page.origin] };
 }
 
-export function toCheckoutUrl(link: Pick<OpenZkpayCheckoutOptions, 'checkoutUrl' | 'paymentId' | 'payOrigin'>): string {
-  return resolveTarget(link).url.href;
+async function awaitTarget({ checkoutUrl, paymentId, payOrigin }: OpenZkpayCheckoutEarlyOptions): Promise<CheckoutTarget> {
+  const answer = await checkoutUrl;
+  const link = typeof answer === 'string' ? { checkoutUrl: answer } : answer;
+  return resolveTarget({ checkoutUrl: link.checkoutUrl, paymentId: link.paymentId ?? paymentId, payOrigin });
 }
 
 /** The settings go behind the `#`, so that no server sees them. A route there keeps its place. */
@@ -97,7 +105,7 @@ function toPopupUrl({ href, hash }: URL): string {
   return url.href;
 }
 
-function openWindow(url: string, { width, height }: OpenZkpayCheckoutOptions): Window | null {
+function openWindow(url: string, { width, height }: PopupOptions): Window | null {
   const wide = width ?? DEFAULT_WIDTH;
   const high = height ?? DEFAULT_HEIGHT;
   const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - wide) / 2));
@@ -131,16 +139,15 @@ function isMessageAbout(paymentId: string, data: unknown): data is CheckoutEvent
 function isEarly(
   options: OpenZkpayCheckoutOptions | OpenZkpayCheckoutEarlyOptions,
 ): options is OpenZkpayCheckoutEarlyOptions {
-  const link = options.checkoutUrl as Partial<PromiseLike<string>> | null | undefined;
+  const link = options.checkoutUrl as Partial<PromiseLike<unknown>> | null | undefined;
   return typeof link?.then === 'function';
 }
 
 interface FollowedPopup {
   readonly finish: () => void;
   readonly close: () => void;
-  /** Does nothing once the popup is closed, or belongs to another checkout. */
+  readonly isCutOff: () => boolean;
   readonly goTo: (url: string) => void;
-  /** Until this names the payment, no message of the popup counts. */
   readonly expect: (payment: CheckoutTarget) => CheckoutHandle;
 }
 
@@ -155,10 +162,11 @@ function takePlaceOfLast({ finish }: FollowedPopup): void {
 
 function followPopup(
   popup: Window,
-  { onReady, onUpdate, onSeen, onPaid, onDone, onCancel, onClose }: OpenZkpayCheckoutOptions,
+  { onReady, onUpdate, onSeen, onPaid, onDone, onCancel, onClose }: PopupOptions,
 ): FollowedPopup {
   const following = new AbortController();
   let target: CheckoutTarget | undefined;
+  let isConnected = false;
   let lastMessage: CheckoutEventMessage | undefined;
   const closed = new Promise<CheckoutEventMessage | undefined>((resolve) => {
     following.signal.addEventListener('abort', () => {
@@ -170,7 +178,11 @@ function followPopup(
     if (following.signal.aborted) return;
     following.abort();
     clearInterval(timer);
-    onClose?.(lastMessage);
+    try {
+      onClose?.(lastMessage);
+    } catch (error) {
+      reportError(error);
+    }
   }
 
   function close(): void {
@@ -180,15 +192,17 @@ function followPopup(
   }
 
   const timer = setInterval(() => {
-    if (popup.closed) finish();
+    if (popup.closed && isConnected) finish();
   }, CLOSE_POLL_MS);
 
   window.addEventListener(
     'message',
     ({ data, origin, source }: MessageEvent<unknown>) => {
-      if (target === undefined || source !== popup || !target.origins.includes(origin)) return;
-      if (!isMessageAbout(target.paymentId, data)) return;
-      lastMessage = data;
+      if (source !== popup) return;
+      isConnected = true;
+      if (target?.origins.includes(origin) !== true || !isMessageAbout(target.paymentId, data)) return;
+      const isReload = data.type === 'zkpay:checkout:ready' && lastMessage !== undefined;
+      if (!isReload) lastMessage = data;
       switch (data.type) {
         case 'zkpay:checkout:ready':
           onReady?.(data);
@@ -218,11 +232,13 @@ function followPopup(
   return {
     finish,
     close,
+    isCutOff: () => popup.closed && !isConnected && !following.signal.aborted,
     goTo: (url) => {
       if (!following.signal.aborted) popup.location.replace(url);
     },
     expect: (payment) => {
       target = payment;
+      isConnected = true;
       const { paymentId, url } = payment;
       return { mode: 'popup', paymentId, checkoutUrl: toPopupUrl(url), close, closed };
     },
@@ -244,21 +260,24 @@ function openNow(options: OpenZkpayCheckoutOptions): CheckoutHandle {
 /**
  * The window opens at a page of the checkout, never blank: when the shop sends
  * `Cross-Origin-Opener-Policy: same-origin-allow-popups`, Safari cuts a blank one off from the shop
- * as soon as it goes on to the checkout.
+ * as soon as it goes on to the checkout. With `same-origin`, every browser cuts it off at once. It
+ * then looks closed without ever having sent a message, and nothing can lead it to the checkout.
  */
-async function openEarly({
-  checkoutUrl: link,
-  ...options
-}: OpenZkpayCheckoutEarlyOptions): Promise<CheckoutHandle> {
+async function openEarly(options: OpenZkpayCheckoutEarlyOptions): Promise<CheckoutHandle> {
   const popup = canOpenPopup(options.mode)
-    ? openWindow(toPaymentPage(OPENING_PAGE, options.payOrigin).href, options)
+    ? openWindow(toPopupUrl(toPaymentPage(OPENING_PAGE, options.payOrigin)), options)
     : null;
-  if (popup === null) return redirectTo(resolveTarget({ ...options, checkoutUrl: await link }));
+  if (popup === null) return redirectTo(await awaitTarget(options));
 
   const followed = followPopup(popup, options);
+  takePlaceOfLast(followed);
   try {
-    takePlaceOfLast(followed);
-    const handle = followed.expect(resolveTarget({ ...options, checkoutUrl: await link }));
+    const target = await awaitTarget(options);
+    if (followed.isCutOff()) {
+      followed.finish();
+      return redirectTo(target);
+    }
+    const handle = followed.expect(target);
     followed.goTo(handle.checkoutUrl);
     return handle;
   } catch (error) {
@@ -267,9 +286,9 @@ async function openEarly({
   }
 }
 
-/** Given the promise of a link, this opens the popup at once, so that no browser blocks it. */
-export function openZkpayCheckout(options: OpenZkpayCheckoutEarlyOptions): Promise<CheckoutHandle>;
+/** Given the promise of a link, this opens the popup at once, while the browser still allows it. */
 export function openZkpayCheckout(options: OpenZkpayCheckoutOptions): CheckoutHandle;
+export function openZkpayCheckout(options: OpenZkpayCheckoutEarlyOptions): Promise<CheckoutHandle>;
 export function openZkpayCheckout(
   options: OpenZkpayCheckoutOptions | OpenZkpayCheckoutEarlyOptions,
 ): CheckoutHandle | Promise<CheckoutHandle> {

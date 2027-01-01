@@ -1,5 +1,5 @@
 import { escapeHtml } from '../html.js';
-import { openZkpayCheckout, toCheckoutUrl, type OpenZkpayCheckoutOptions } from '../popup.js';
+import { openZkpayCheckout, type CheckoutLink, type OpenZkpayCheckoutOptions } from '../popup.js';
 import {
   BaseElement,
   adoptEarlyProperty,
@@ -11,8 +11,6 @@ import {
   type ListProperty,
 } from './element.js';
 import { applyStyles } from './styles.js';
-
-type CheckoutLink = Pick<OpenZkpayCheckoutOptions, 'checkoutUrl' | 'paymentId'>;
 
 export interface PayOption extends CheckoutLink {
   readonly label: string;
@@ -125,7 +123,7 @@ export class ZkpayPayButtonElement extends BaseElement {
         openZkpayCheckout({ ...settings, checkoutUrl, paymentId });
         return;
       }
-      await openZkpayCheckout({ ...settings, checkoutUrl: this.createLink(createPayment) });
+      await openZkpayCheckout({ ...settings, checkoutUrl: this.waitFor(createPayment) });
     } catch (error: unknown) {
       this.report(error);
     }
@@ -135,11 +133,10 @@ export class ZkpayPayButtonElement extends BaseElement {
     return { checkoutUrl: readText(this, 'checkout-url'), paymentId: readText(this, 'payment-id') };
   }
 
-  private async createLink(createPayment: () => Promise<CheckoutLink>): Promise<string> {
+  private async waitFor(createPayment: () => Promise<CheckoutLink>): Promise<CheckoutLink> {
     this.setBusy(true);
     try {
-      const { checkoutUrl, paymentId } = await createPayment();
-      return toCheckoutUrl({ checkoutUrl, paymentId, payOrigin: readText(this, 'pay-origin') });
+      return await createPayment();
     } finally {
       this.setBusy(false);
     }

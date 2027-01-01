@@ -3,6 +3,7 @@ export {
   openZkpayCheckout,
   type CheckoutEventMessage,
   type CheckoutHandle,
+  type CheckoutLink,
   type CheckoutMode,
   type OpenZkpayCheckoutEarlyOptions,
   type OpenZkpayCheckoutOptions,
