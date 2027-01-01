@@ -2,15 +2,18 @@ import {
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   getSolanaErrorFromTransactionError,
+  isTransactionWithBlockhashLifetime,
   type Blockhash,
   type Transaction,
-  type TransactionWithBlockhashLifetime,
+  type TransactionWithLifetime,
 } from '@solana/kit';
 import { PaymentFailedError, PaymentUnconfirmedError } from '../errors.js';
 import { quoteNetwork, requireSuccess } from './refusal.js';
 import type { SolanaRpcLike } from './rpc.js';
 import { simulateSigned, type TransactionError } from './simulation.js';
 import type { SolanaTransactionLifetime } from './transaction.js';
+
+type SignedTransaction = Transaction & TransactionWithLifetime;
 
 interface SignatureStatus {
   readonly err: TransactionError | null;
@@ -54,6 +57,13 @@ async function readOutcome(
   }
 }
 
+/** A wallet can sign with a durable nonce instead, and such a transaction never expires. */
+function readLastBlockHeight(transaction: SignedTransaction): bigint | undefined {
+  return isTransactionWithBlockhashLifetime(transaction)
+    ? transaction.lifetimeConstraint.lastValidBlockHeight
+    : undefined;
+}
+
 function toFailure(signature: string, err: TransactionError): PaymentFailedError {
   const quote = quoteNetwork({ err, logs: null });
   const cause = getSolanaErrorFromTransactionError(err);
@@ -65,10 +75,7 @@ function toFailure(signature: string, err: TransactionError): PaymentFailedError
  * that nothing went out. An error from sending proves nothing: a node can pass the transaction on
  * and then fail to answer.
  */
-export async function submit(
-  rpc: SolanaRpcLike,
-  transaction: Transaction & TransactionWithBlockhashLifetime,
-): Promise<string> {
+export async function submit(rpc: SolanaRpcLike, transaction: SignedTransaction): Promise<string> {
   requireSuccess(await simulateSigned(transaction, rpc));
   const signature = getSignatureFromTransaction(transaction);
   try {
@@ -82,7 +89,7 @@ export async function submit(
   } catch (cause: unknown) {
     const outcome = await readOutcome(rpc, signature);
     if (outcome === undefined) {
-      const { lastValidBlockHeight } = transaction.lifetimeConstraint;
+      const lastValidBlockHeight = readLastBlockHeight(transaction);
       throw new PaymentUnconfirmedError({ cause, signature, lastValidBlockHeight });
     }
     if (outcome.err !== null) throw toFailure(signature, outcome.err);

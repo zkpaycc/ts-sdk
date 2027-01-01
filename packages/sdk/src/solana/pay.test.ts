@@ -1,11 +1,15 @@
 import {
   AccountRole,
   address,
+  assertIsTransactionWithinSizeLimit,
   createSolanaRpc,
   generateKeyPairSigner,
   isSignature,
+  partiallySignTransaction,
   type Blockhash,
   type KeyPairSigner,
+  type Nonce,
+  type TransactionModifyingSigner,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
@@ -218,6 +222,32 @@ describe('a Solana payment', () => {
           method === 'sendTransaction' ? 'connection lost' : undefined;
 
         await expect(send(plan)).rejects.toMatchObject(unconfirmed);
+      });
+
+      it('names no last block height when the wallet signs with a durable nonce', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const lifetimeConstraint = {
+          nonce: NEW_WALLET as Nonce,
+          nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT),
+        };
+        const signer: TransactionModifyingSigner = {
+          address: payer.address,
+          modifyAndSignTransactions: (transactions) =>
+            Promise.all(
+              transactions.map(async (transaction) => {
+                const signed = await partiallySignTransaction([payer.keyPair], transaction);
+                assertIsTransactionWithinSizeLimit(signed);
+                return { ...signed, lifetimeConstraint };
+              }),
+            ),
+        };
+        cluster.intercept = ({ method }) =>
+          method === 'sendTransaction' ? 'connection lost' : undefined;
+
+        await expect(sendSolanaPayment({ plan, signer, rpc })).rejects.toMatchObject({
+          ...unconfirmed,
+          lastValidBlockHeight: undefined,
+        });
       });
 
       it('names the signature too when nobody can say what became of it', async () => {

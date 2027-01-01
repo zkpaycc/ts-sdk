@@ -121,7 +121,7 @@ export class PaymentUnconfirmedError extends ZkpayError {
     options: ErrorOptions & {
       readonly batchId?: string;
       readonly signature?: string;
-      readonly lastValidBlockHeight?: bigint;
+      readonly lastValidBlockHeight?: bigint | undefined;
     } = {},
   ) {
     super(
