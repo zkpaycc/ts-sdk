@@ -10,7 +10,7 @@ const CHECKOUT_URL = 'https://pay.zkpay.cc/p/zkpay1abc';
 
 describe('openZkpayCheckout', () => {
   const assign = vi.fn();
-  const popup = { closed: false, close: vi.fn() };
+  const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } };
   const open = vi.fn<(url: string, name: string, features: string) => unknown>(() => popup);
 
   beforeEach(() => {
@@ -109,6 +109,7 @@ describe('openZkpayCheckout', () => {
   describe('as a popup', () => {
     const listeners = {
       onReady: vi.fn(),
+      onUpdate: vi.fn(),
       onSeen: vi.fn(),
       onPaid: vi.fn(),
       onDone: vi.fn(),
@@ -128,10 +129,15 @@ describe('openZkpayCheckout', () => {
       return handle;
     };
     const send = (type: string, changes: Record<string, unknown> = {}): void => {
-      const { paymentId = 'zkpay1abc', origin = 'https://pay.zkpay.cc', source = popup } = changes;
+      const { paymentId = 'zkpay1abc', origin = 'https://pay.zkpay.cc', source = popup, ...payment } = changes;
       const event = new Event('message');
-      Object.assign(event, { data: { type: `zkpay:checkout:${type}`, paymentId }, origin, source });
+      const data = { type: `zkpay:checkout:${type}`, paymentId, ...payment };
+      Object.assign(event, { data, origin, source });
       window.dispatchEvent(event);
+    };
+    const closeByHand = async (): Promise<void> => {
+      popup.closed = true;
+      await vi.advanceTimersByTimeAsync(300);
     };
 
     afterEach(() => {
@@ -151,7 +157,7 @@ describe('openZkpayCheckout', () => {
     });
 
     it.each([
-      ['of 480 x 760', {}, 'width=480,height=760,left=500,top=100'],
+      ['of 800 x 760', {}, 'width=800,height=760,left=340,top=100'],
       ['as large as the page says', { width: 600, height: 700 }, 'width=600,height=700,left=440,top=130'],
       ['on the screen when it is larger than the page', { width: 2_000, height: 2_000 }, 'width=2000,height=2000,left=0,top=0'],
     ])('opens a window in the middle of the page, %s', (_, size, place) => {
@@ -164,6 +170,7 @@ describe('openZkpayCheckout', () => {
 
     it.each([
       ['ready', listeners.onReady],
+      ['status', listeners.onUpdate],
       ['seen', listeners.onSeen],
       ['paid', listeners.onPaid],
     ])('passes on that the payment is %s and stays open', (type, listener) => {
@@ -236,10 +243,24 @@ describe('openZkpayCheckout', () => {
       expect(popup.close).not.toHaveBeenCalled();
     });
 
+    it.each<[string, readonly [string, string | undefined][], string, string | undefined]>([
+      ['before the checkout knew the payment', [['ready', undefined]], 'ready', undefined],
+      ['without paying', [['ready', undefined], ['status', 'waiting']], 'status', 'waiting'],
+      ['after a part was paid', [['status', 'waiting'], ['status', 'partial']], 'status', 'partial'],
+      ['by going back', [['status', 'waiting'], ['cancelled', 'waiting']], 'cancelled', 'waiting'],
+    ])('says what the checkout last said when it ends %s', async (_, messages, type, status) => {
+      const { closed } = openPopup();
+      for (const [message, change] of messages) send(message, { status: change });
+      await closeByHand();
+
+      const last = expect.objectContaining({ type: `zkpay:checkout:${type}`, status }) as unknown;
+      expect(await closed).toEqual(last);
+      expect(listeners.onClose).toHaveBeenCalledExactlyOnceWith(last);
+    });
+
     it('notices that the customer closed the window, and then stops listening', async () => {
       const { closed } = openPopup();
-      popup.closed = true;
-      await vi.advanceTimersByTimeAsync(300);
+      await closeByHand();
       await closed;
       send('paid');
       await vi.advanceTimersByTimeAsync(3_000);
@@ -251,8 +272,7 @@ describe('openZkpayCheckout', () => {
 
     it('ends once when the customer closed the window and the page closes it too', async () => {
       const { close, closed } = openPopup();
-      popup.closed = true;
-      await vi.advanceTimersByTimeAsync(300);
+      await closeByHand();
       await closed;
       close();
 
@@ -266,6 +286,91 @@ describe('openZkpayCheckout', () => {
 
       expect(popup.close).toHaveBeenCalledOnce();
       expect(listeners.onClose).toHaveBeenCalledOnce();
+    });
+
+    describe('that opens before the shop has its link', () => {
+      const OPENING = 'https://pay.zkpay.cc/p/opening';
+      const POPUP_URL = `${CHECKOUT_URL}#mode=popup&opener=https%3A%2F%2Fshop.example`;
+      let order: PromiseWithResolvers<string>;
+      const openEarly = (options: Partial<OpenZkpayCheckoutOptions> = {}): Promise<CheckoutHandle> =>
+        openZkpayCheckout({ mode: 'popup', ...options, ...listeners, checkoutUrl: order.promise });
+
+      beforeEach(() => {
+        order = Promise.withResolvers();
+      });
+
+      it('opens the window at the click, and goes on once the link is there', async () => {
+        const opening = openEarly();
+        expect(open.mock.calls[0]?.[0]).toBe(OPENING);
+        expect(popup.location.replace).not.toHaveBeenCalled();
+
+        order.resolve(CHECKOUT_URL);
+        handle = await opening;
+
+        expect(handle).toMatchObject({ mode: 'popup', paymentId: 'zkpay1abc', checkoutUrl: POPUP_URL });
+        expect(popup.location.replace).toHaveBeenCalledExactlyOnceWith(POPUP_URL);
+        send('paid');
+        expect(listeners.onPaid).toHaveBeenCalledOnce();
+      });
+
+      it('opens the window at the checkout that the shop uses', async () => {
+        const opening = openEarly({ payOrigin: 'https://pay.example' });
+        order.resolve('https://pay.example/p/zkpay1abc');
+        handle = await opening;
+
+        expect(open.mock.calls[0]?.[0]).toBe('https://pay.example/p/opening');
+      });
+
+      it.each<[string, () => void, string]>([
+        ['the shop has no link', () => { order.reject(new Error('Out of stock')); }, 'Out of stock'],
+        ['the link leads to no payment', () => { order.resolve('https://pay.zkpay.cc/'); }, 'needs the checkoutUrl'],
+      ])('closes the window and fails when %s', async (_, settle, message) => {
+        const opening = openEarly();
+        settle();
+
+        await expect(opening).rejects.toThrow(message);
+        expect(popup.close).toHaveBeenCalledOnce();
+        expect(listeners.onClose).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(assign).not.toHaveBeenCalled();
+      });
+
+      it('takes the customer nowhere when they closed the window in the meantime', async () => {
+        const opening = openEarly();
+        await closeByHand();
+        expect(listeners.onClose).toHaveBeenCalledOnce();
+
+        order.resolve(CHECKOUT_URL);
+        const { closed } = await opening;
+        await closed;
+
+        expect(popup.location.replace).not.toHaveBeenCalled();
+        expect(assign).not.toHaveBeenCalled();
+      });
+
+      it('leaves the window to a second checkout that opened in the meantime', async () => {
+        const opening = openEarly();
+        openPopup();
+        order.resolve(CHECKOUT_URL);
+        await opening;
+
+        expect(popup.location.replace).not.toHaveBeenCalled();
+        send('paid');
+        expect(listeners.onPaid).toHaveBeenCalledOnce();
+      });
+
+      it.each<[string, () => void, Partial<OpenZkpayCheckoutOptions>]>([
+        ['by default', () => undefined, { mode: undefined }],
+        ['in a narrow window', () => { vi.stubGlobal('innerWidth', 390); }, {}],
+        ['when the browser blocks the popup', () => { open.mockReturnValueOnce(null); }, {}],
+      ])('waits for the link and then redirects %s', async (_, prepare, options) => {
+        prepare();
+        const opening = openEarly(options);
+        expect(assign).not.toHaveBeenCalled();
+        order.resolve(CHECKOUT_URL);
+
+        expect(await opening).toMatchObject({ mode: 'redirect', paymentId: 'zkpay1abc' });
+        expect(assign).toHaveBeenCalledExactlyOnceWith(CHECKOUT_URL);
+      });
     });
   });
 });

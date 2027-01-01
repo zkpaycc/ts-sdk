@@ -76,6 +76,8 @@ describe('<zkpay-pay-button>', () => {
     const news = ['zkpay-seen', 'zkpay-paid', 'zkpay-done', 'zkpay-cancel', 'zkpay-close'];
     const heard: string[] = [];
     for (const type of news) element.addEventListener(type, () => heard.push(type));
+    const onClose = vi.fn<(event: Event) => void>();
+    element.addEventListener('zkpay-close', onClose);
     const tell = (type: string): void => {
       const data = { type: `zkpay:checkout:${type}`, paymentId: 'zkpay1abc' };
       const message = Object.assign(new Event('message'), {
@@ -100,6 +102,8 @@ describe('<zkpay-pay-button>', () => {
       'zkpay-cancel',
       'zkpay-close',
     ]);
+    const lastMessages = onClose.mock.calls.map(([event]) => (event as CustomEvent<{ type: string }>).detail.type);
+    expect(lastMessages).toEqual(['zkpay:checkout:done', 'zkpay:checkout:cancelled']);
   });
 
   it('reports that it has no payment', async () => {

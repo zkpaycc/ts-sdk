@@ -4,6 +4,7 @@ export {
   type CheckoutEventMessage,
   type CheckoutHandle,
   type CheckoutMode,
+  type OpenZkpayCheckoutEarlyOptions,
   type OpenZkpayCheckoutOptions,
 } from './popup.js';
 export { renderQrSvg } from './qr.js';

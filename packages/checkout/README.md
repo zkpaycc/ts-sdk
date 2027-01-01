@@ -36,19 +36,35 @@ openZkpayCheckout({
 });
 ```
 
+When the click still has to create the payment, pass the promise of its link. The popup then opens at the click, shows that the checkout is on its way, and goes on once your server has answered. Browsers block a popup that opens seconds after a click.
+
+```ts
+async function createPayment(): Promise<string> {
+  const response = await fetch('/api/orders', { method: 'POST' });
+  if (!response.ok) throw new Error('The order failed');
+  const { checkoutUrl } = await response.json();
+  return checkoutUrl;
+}
+
+await openZkpayCheckout({ checkoutUrl: createPayment(), mode: 'popup' });
+```
+
+If the promise fails, the popup closes and `openZkpayCheckout` rejects with the same error. Without a popup, it waits for the link and then redirects.
+
 Ship only when your server says that the payment is paid, by a verified webhook or `isPaid`. Anyone can fake what a browser reports.
 
 | Option | What it does |
 | --- | --- |
-| `checkoutUrl` or `paymentId` | Which payment to open. One of them is required. Give both when the link is your own and doesn't contain the payment id |
+| `checkoutUrl` or `paymentId` | Which payment to open. One of them is required. `checkoutUrl` can be a promise. Give both when the link is your own and doesn't contain the payment id |
 | `mode` | `'redirect'` by default, or `'popup'`. A window narrower than 640px or a blocked popup still redirects |
-| `width`, `height` | The size of the popup, 480 by 760 by default |
+| `width`, `height` | The size of the popup, 800 by 760 by default |
 | `onReady` | Popup only, like all callbacks: checkout has loaded |
+| `onUpdate` | The payment changed, for example to `partial`. The `status` of the message says to what |
 | `onSeen`, `onPaid` | The payment was seen on chain, and it is confirmed |
 | `onDone`, `onCancel` | The customer finished, or went back. The popup closes |
-| `onClose` | The popup is closed, for any reason |
+| `onClose` | The popup is closed, for any reason. It gets the last message of the checkout, so a `status` of `waiting` means that nothing was paid, and `partial` that a part was. `closed` of the handle resolves to the same |
 
-A popup can't report back if your page sends `Cross-Origin-Opener-Policy: same-origin`. Use `same-origin-allow-popups` there.
+A popup can't report back if your page sends `Cross-Origin-Opener-Policy: same-origin`, and one that opens before its link never gets to the checkout. Use `same-origin-allow-popups` there.
 
 ## Follow a payment
 
@@ -106,6 +122,8 @@ It computes the address in the browser from the payment id. When the contract is
 `options` is a JSON list of `{ label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties, and whichever was set last counts. `payment-id` is used when `channels` is empty. A list that can't be read, or an entry without its `paymentId` or its `label`, `network` and `asset`, fires `zkpay-error`.
 
 The `detail` of a transfer event has the `transfer`. Its `match` is `expected` when the money counts for the channel. Anything else is another token or came over another network, and the element says so too. A transfer comes again after a reload, and when the customer goes back to its network. Its `tx_hash` and `source` tell whether you know it.
+
+The `detail` of `zkpay-close` is the last message of the checkout, as for `onClose`.
 
 The `detail` of `zkpay-error` has the `error`. When `<zkpay-channel>` can't reach the API, that is a `TransportError`. The address stays, and the element tries again. `theme` is `light`, `dark` or `auto`.
 
