@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/checkout",
-  "version": "2.12.0",
+  "version": "2.12.1",
   "description": "Opens the zkpay checkout from your site, follows a payment live, and shows pay buttons and payment addresses.",
   "type": "module",
   "license": "Apache-2.0",
