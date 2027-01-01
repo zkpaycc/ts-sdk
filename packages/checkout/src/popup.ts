@@ -81,6 +81,10 @@ function resolveTarget(options: OpenZkpayCheckoutOptions): CheckoutTarget {
   return { paymentId, url, origins: [url.origin, page.origin] };
 }
 
+export function toCheckoutUrl(link: Pick<OpenZkpayCheckoutOptions, 'checkoutUrl' | 'paymentId' | 'payOrigin'>): string {
+  return resolveTarget(link).url.href;
+}
+
 /** The settings go behind the `#`, so that no server sees them. A route there keeps its place. */
 function toPopupUrl({ href, hash }: URL): string {
   const fragment = hash.slice(1);

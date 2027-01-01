@@ -1,5 +1,5 @@
 import { escapeHtml } from '../html.js';
-import { openZkpayCheckout, type OpenZkpayCheckoutOptions } from '../popup.js';
+import { openZkpayCheckout, toCheckoutUrl, type OpenZkpayCheckoutOptions } from '../popup.js';
 import {
   BaseElement,
   adoptEarlyProperty,
@@ -104,12 +104,12 @@ export class ZkpayPayButtonElement extends BaseElement {
     this.onClick('[data-close]', () => dialog?.close());
     this.onClick('[data-pay]', () => {
       if (this.choices.length > 0) dialog?.showModal();
-      else void this.pay(() => this.readOwnLink());
+      else void this.pay(this.readOwnLink());
     });
     for (const index of this.choices.keys()) {
       this.onClick(`[data-option="${String(index)}"]`, () => {
         dialog?.close();
-        void this.pay(() => this.linkOf(this.choices[index]));
+        void this.pay(this.choices[index] ?? {});
       });
     }
   }
@@ -118,9 +118,14 @@ export class ZkpayPayButtonElement extends BaseElement {
     this.root.querySelector(selector)?.addEventListener('click', handle);
   }
 
-  private async pay(findLink: () => CheckoutLink | Promise<CheckoutLink>): Promise<void> {
+  private async pay({ checkoutUrl, paymentId, createPayment }: Partial<PayOption>): Promise<void> {
+    const settings = this.readSettings();
     try {
-      this.open(await findLink());
+      if (createPayment === undefined || isText(checkoutUrl) || isText(paymentId)) {
+        openZkpayCheckout({ ...settings, checkoutUrl, paymentId });
+        return;
+      }
+      await openZkpayCheckout({ ...settings, checkoutUrl: this.createLink(createPayment) });
     } catch (error: unknown) {
       this.report(error);
     }
@@ -130,13 +135,11 @@ export class ZkpayPayButtonElement extends BaseElement {
     return { checkoutUrl: readText(this, 'checkout-url'), paymentId: readText(this, 'payment-id') };
   }
 
-  private async linkOf({ checkoutUrl, paymentId, createPayment }: Partial<PayOption> = {}): Promise<CheckoutLink> {
-    if (createPayment === undefined || isText(checkoutUrl) || isText(paymentId)) {
-      return { checkoutUrl, paymentId };
-    }
+  private async createLink(createPayment: () => Promise<CheckoutLink>): Promise<string> {
     this.setBusy(true);
     try {
-      return await createPayment();
+      const { checkoutUrl, paymentId } = await createPayment();
+      return toCheckoutUrl({ checkoutUrl, paymentId, payOrigin: readText(this, 'pay-origin') });
     } finally {
       this.setBusy(false);
     }
@@ -147,13 +150,11 @@ export class ZkpayPayButtonElement extends BaseElement {
     this.render();
   }
 
-  private open(link: CheckoutLink): void {
+  private readSettings(): Omit<OpenZkpayCheckoutOptions, keyof CheckoutLink> {
     const relay = (type: string) => (detail?: unknown) => {
       emit(this, type, detail);
     };
-    openZkpayCheckout({
-      checkoutUrl: link.checkoutUrl,
-      paymentId: link.paymentId,
+    return {
       payOrigin: readText(this, 'pay-origin'),
       mode: this.getAttribute('mode') === 'popup' ? 'popup' : 'redirect',
       onSeen: relay('zkpay-seen'),
@@ -161,7 +162,7 @@ export class ZkpayPayButtonElement extends BaseElement {
       onDone: relay('zkpay-done'),
       onCancel: relay('zkpay-cancel'),
       onClose: relay('zkpay-close'),
-    });
+    };
   }
 
   private report(error: unknown): void {

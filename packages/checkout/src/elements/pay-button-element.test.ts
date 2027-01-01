@@ -172,6 +172,52 @@ describe('<zkpay-pay-button>', () => {
       expect(findButton('[data-pay]').disabled).toBe(false);
     });
 
+    describe('in a popup', () => {
+      const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+      const open = vi.fn(() => popup);
+      const choose = async (createPayment: () => Promise<object>): Promise<void> => {
+        await show({ mode: 'popup' });
+        element.options = [{ ...OPTION, createPayment }];
+        await flush();
+        findButton('[data-option="0"]').click();
+      };
+
+      beforeEach(() => {
+        vi.stubGlobal('open', open);
+        vi.stubGlobal('innerWidth', 1280);
+      });
+
+      it('opens the window at the click, before the shop has the payment', async () => {
+        const { promise, resolve } = Promise.withResolvers<object>();
+        await choose(() => promise);
+        expect(open).toHaveBeenCalledWith('https://pay.zkpay.cc/p/opening', expect.anything(), expect.anything());
+
+        resolve({ paymentId: 'zkpay1abc' });
+
+        await vi.waitFor(() => {
+          expect(popup.location.replace).toHaveBeenCalledWith(expect.stringMatching(`^${CHECKOUT_URL}#mode=popup`));
+        });
+        expect(findButton('[data-pay]').disabled).toBe(false);
+      });
+
+      it.each([
+        ['the shop has no answer', () => Promise.reject(new Error('No answer from the shop')), /^No answer from the shop$/],
+        ['the shop answers without a payment', () => Promise.resolve({}), /needs the checkoutUrl or the paymentId/],
+        [
+          'its answer names two payments',
+          () => Promise.resolve({ checkoutUrl: CHECKOUT_URL, paymentId: 'zkpay1xyz' }),
+          /belong to different payments/,
+        ],
+      ])('closes the window again when %s', async (_what, createPayment, message) => {
+        await choose(createPayment);
+
+        await vi.waitFor(() => {
+          expect(onError).toHaveBeenCalledWith(expect.stringMatching(message));
+        });
+        expect(popup.close).toHaveBeenCalledOnce();
+      });
+    });
+
     it.each([{ checkoutUrl: CHECKOUT_URL }, { paymentId: 'zkpay1abc' }])(
       'creates no second payment for an option that has one: %j',
       async (link) => {
