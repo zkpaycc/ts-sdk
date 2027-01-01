@@ -263,8 +263,8 @@ export class SolanaCluster {
   }
 
   private send(transaction: Transaction, skipPreflight: boolean): string {
-    this.beforeLanding?.();
     if (!skipPreflight) this.requirePreflight(transaction);
+    this.beforeLanding?.();
     this.svm.sendTransaction(transaction);
     return getSignatureFromTransaction(transaction);
   }
