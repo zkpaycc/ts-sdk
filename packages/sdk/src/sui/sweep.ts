@@ -23,7 +23,11 @@ import type { SuiUnsignedSweepPayload } from './transaction.js';
 export type { SweepSimulation } from '../sweep-outcome.js';
 export { buildImmutablePublishTx } from './deploy.js';
 export { readSweepOutcome, type SuiEventRecord } from './sweep-outcome.js';
-export { isSuiReceiveAbort, isSuiReceiveRefConflict } from './receive-abort.js';
+export {
+  isSuiReceiveAbort,
+  isSuiReceiveRefConflict,
+  isSuiSweepConflict,
+} from './receive-abort.js';
 export { simulateSweep } from './sweep-simulation.js';
 export { pickSuiSweepCoins };
 export type { SuiUnsignedSweepPayload };

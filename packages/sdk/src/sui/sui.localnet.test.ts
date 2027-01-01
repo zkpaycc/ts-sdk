@@ -24,6 +24,7 @@ import { parseSuiAddress, suiAdapter } from './index.js';
 import {
   buildImmutablePublishTx,
   buildSweep,
+  isSuiSweepConflict,
   readSweepOutcome,
   simulateSweep,
   type SuiUnsignedSweepPayload,
@@ -248,6 +249,47 @@ describe.skipIf(!HAS_SUI)('Sui on a local network', { timeout: TEST_TIMEOUT_MS }
         conflict: true,
       });
       await expect(network.readBalance(merchant)).resolves.toBe(11_940n);
+    });
+
+    it('fails as a whole when somebody else touched one of the coins first', async () => {
+      await network.pay({ to: deposit, coins: [1n, 1n] });
+      const late = await build([SUI]);
+      const [coin] = await reader.listCoins(deposit, '0x2::sui::SUI');
+      const touch = new Transaction();
+      network.sweepCallsFor(touch, payment.id).sweepCoins('0x2::sui::SUI', coin ? [coin] : []);
+      await network.run(touch, network.bank);
+
+      await expect(simulateSweep(late, reader)).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringContaining("provided version doesn't match") as string,
+        conflict: true,
+      });
+      await expect(network.readBalance(deposit)).resolves.toBe(2n);
+    });
+
+    it('fails with a conflict when another one empties the address balance at the same moment', async () => {
+      const signers = [sweeper, network.bank];
+      const losses: (boolean | undefined)[] = [];
+      for (let round = 0; round < 4; round += 1) {
+        await network.pay({ to: deposit, balance: 10_000n });
+        const signed = await Promise.all(
+          signers.map(async (signer) => {
+            const transaction = new Transaction();
+            transaction.setSender(signer.toSuiAddress());
+            network.sweepCallsFor(transaction, payment.id).sweepBalance('0x2::sui::SUI');
+            const bytes = await transaction.build({ client: network.client });
+            return { transaction: bytes, signatures: [(await signer.signTransaction(bytes)).signature] };
+          }),
+        );
+        const results = await Promise.all(signed.map((each) => network.client.executeTransaction(each)));
+        for (const { Transaction: landed, FailedTransaction: failed } of results) {
+          await network.waitFor((landed ?? failed).digest);
+          if (failed !== undefined) losses.push(isSuiSweepConflict(failed.status.error));
+        }
+      }
+
+      expect(losses).not.toHaveLength(0);
+      expect(losses).not.toContain(false);
     });
 
     it('cannot be simulated for a sender without SUI', async () => {

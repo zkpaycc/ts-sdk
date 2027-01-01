@@ -48,6 +48,12 @@ function isConflict(simulation: SweepSimulation): boolean {
   return !simulation.ok && simulation.conflict === true;
 }
 
+/** The contract records nothing for an asset that somebody else forwarded first. */
+function isOutOfDate(simulation: SweepSimulation): boolean {
+  if (!simulation.ok) return isConflict(simulation);
+  return simulation.outcome?.unconfirmed.some(({ reason }) => reason === 'no-record') ?? false;
+}
+
 export function createPlanner(
   sweeper: Pick<Sweeper, 'plan' | 'simulate'>,
   sender: string,
@@ -59,7 +65,7 @@ export function createPlanner(
     for (const sweep of await sweeper.plan(holdings, sender)) {
       if (touches(sweep, changed)) continue;
       const simulation = await sweeper.simulate(sweep);
-      if (isConflict(simulation)) changed.push(...assetsOf(sweep));
+      if (isOutOfDate(simulation)) changed.push(...assetsOf(sweep));
       else trials.push({ sweep, simulation });
     }
     const current = trials.filter(({ sweep }) => !touches(sweep, changed));

@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { USDC, USDT, makeSweep } from '../../test/sweeps.js';
 import { EXIT_CODES } from '../errors.js';
-import { toFailure } from './failure.js';
+import { toFailure, toPlanFailure } from './failure.js';
 import type { SentSweep } from './send.js';
 
 const REFUSED = { asset: USDC, reason: 'dry-run-failed' } as const;
@@ -52,4 +52,23 @@ it.each<[string, Partial<SentSweep>, number, string]>([
   ],
 ])('says when %s', (_, sent, exitCode, message) => {
   expect(failureOf(sent)).toEqual({ exitCode, message });
+});
+
+describe('toPlanFailure', () => {
+  it('is none when the plan forwards everything', () => {
+    expect(toPlanFailure({ swept: SWEPT, open: [] })).toBeUndefined();
+  });
+
+  it('says when the plan leaves an asset out', () => {
+    expect(toPlanFailure({ swept: SWEPT, open: [REFUSED] })).toEqual({
+      exitCode: EXIT_CODES.notConfirmed,
+      message: 'The unsigned transactions do not forward every asset.',
+    });
+  });
+
+  it('says when the plan forwards nothing', () => {
+    expect(toPlanFailure({ swept: [], open: [REFUSED] })).toMatchObject({
+      exitCode: EXIT_CODES.wouldMoveNothing,
+    });
+  });
 });

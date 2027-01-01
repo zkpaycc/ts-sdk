@@ -238,21 +238,36 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
       await expect(network.readBalance(merchant)).resolves.toBe(59_700n);
     });
 
-    it('gets the largest coin out while the stranger keeps sweeping small ones', async () => {
-      const dust = Array.from({ length: 60 }, () => 2n);
+    it('forwards the payment and ends while the stranger keeps sweeping small coins', async () => {
+      const coin = await TestCoin.issueOn(network);
+      await newPayment(coin.type);
+      const dust = Array.from({ length: 200 }, () => 2n);
       await network.pay({ to: deposit, coins: [100_000n, ...dust] });
+      await network.pay({ to: deposit, coins: [70_000n], coin });
       const isOver = new AbortController();
       const keepSweeping = async (): Promise<void> => {
         while (!isOver.signal.aborted) await sweepAsStranger(2n).catch(() => undefined);
       };
       const attack = keepSweeping();
 
-      const { json } = await sweep().finally(() => {
+      await sweep().finally(() => {
         isOver.abort();
       });
       await attack;
 
-      expect(Number((json.assets[0] as { readonly amount: string }).amount)).toBeGreaterThan(99_999);
+      await expect(network.readBalance(merchant, coin.type)).resolves.toBe(69_650n);
+      await expect(network.readBalance(merchant)).resolves.toBeGreaterThanOrEqual(99_500n);
+    });
+
+    it('ends well when the stranger sweeps with the same tool at the same moment', async () => {
+      await network.pay({ to: deposit, coins: [60_000n, 40_000n], balance: 20_000n });
+      const asStranger = { env: { SUI_KEY: stranger.getSecretKey() } };
+
+      const runs = await Promise.all([sweep(), sweep([], asStranger)]);
+
+      expect(runs.map(({ exitCode }) => exitCode)).toEqual([0, 0]);
+      await expect(network.readBalance(deposit)).resolves.toBe(0n);
+      await expect(network.readBalance(merchant)).resolves.toBe(119_400n);
     });
 
     it('is not disturbed by a coin of one unit, which the contract hands back', async () => {

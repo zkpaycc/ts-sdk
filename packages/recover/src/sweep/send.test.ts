@@ -6,10 +6,11 @@ import type { SignedTransaction, TransactionStatus } from '../broadcast.js';
 import { SweepConflictError } from '../errors.js';
 import type { Plan } from './plan.js';
 import type { OpenAsset } from './result.js';
-import { MOST_CONFLICTS, sendSweeps } from './send.js';
+import { MOST_ROUNDS, sendSweeps } from './send.js';
 
 const CONFLICT = { state: 'failed', reason: 'abort 3', conflict: true } as const;
 const FROZEN = { asset: USDC, reason: 'dry-run-failed', detail: 'frozen' } as const;
+const DEFERRED = { asset: USDT, reason: 'payout-deferred' } as const;
 
 function landed({ summary }: UnsignedSweep): TransactionStatus<SweepOutcome> {
   return { state: 'landed', result: { swept: summary.assets, unconfirmed: [] } };
@@ -31,6 +32,7 @@ describe('sendSweeps', () => {
   const rest = makeSweep(75n, USDC);
   const planAgain = vi.fn<() => Promise<Plan>>();
   const statusOf = vi.fn<(sweep: UnsignedSweep) => TransactionStatus<SweepOutcome>>();
+  const sentSweeps = () => statusOf.mock.calls.map(([sweep]) => sweep);
 
   const sendPlan = (plan: Plan) => {
     let count = 0;
@@ -68,22 +70,43 @@ describe('sendSweeps', () => {
     expect(result).toMatchObject({ swept: [{ asset: USDT }], open: [FROZEN] });
   });
 
-  it('stops at a transaction that failed, and names everything that stays', async () => {
-    statusOf.mockReturnValueOnce({ state: 'failed', reason: 'out of gas' });
-    const { result, problems } = await send(first, other);
-
-    expect(result).toEqual({
-      swept: [],
-      open: [
-        { asset: USDC, reason: 'transaction-failed' },
-        { asset: USDT, reason: 'not-sent' },
-      ],
+  describe('when a transaction fails', () => {
+    beforeEach(() => {
+      statusOf.mockReturnValueOnce({ state: 'failed', reason: 'out of gas' });
     });
-    expect(problems).toEqual([expect.stringContaining('out of gas')]);
-    expect(planAgain).not.toHaveBeenCalled();
+
+    it('stops, and names everything that stays', async () => {
+      const { result, problems } = await send(first, other);
+
+      expect(result).toEqual({
+        swept: [],
+        open: [
+          { asset: USDC, reason: 'transaction-failed' },
+          { asset: USDT, reason: 'not-sent' },
+        ],
+      });
+      expect(problems).toEqual([expect.stringContaining('out of gas')]);
+      expect(sentSweeps()).toEqual([first]);
+      expect(planAgain).not.toHaveBeenCalled();
+    });
+
+    it('names an asset once that several transactions would have moved', async () => {
+      const { result } = await send(first, second);
+
+      expect(result.open).toEqual([{ asset: USDC, reason: 'transaction-failed' }]);
+    });
+
+    it('keeps the reason of an asset that the dry run already refused', async () => {
+      const step = { sweep: first, expected: { ...toStep(first).expected, open: [DEFERRED] } };
+      const { result } = await sendPlan({ steps: [step], leftOut: [] });
+
+      expect(result.open).toEqual([DEFERRED, { asset: USDC, reason: 'transaction-failed' }]);
+    });
   });
 
   describe('when somebody else swept a part in the meantime', () => {
+    const isStale = (sweep: UnsignedSweep) => (sweep === first ? CONFLICT : landed(sweep));
+
     it.each<[string, (sweep: UnsignedSweep) => TransactionStatus<SweepOutcome>]>([
       ['before it is sent', () => {
         throw new SweepConflictError('abort 3');
@@ -93,15 +116,30 @@ describe('sendSweeps', () => {
     ])('sends a new plan for that asset, noticed %s', async (_, answer) => {
       statusOf.mockImplementationOnce(answer);
       planAgain.mockResolvedValue(planOf(rest));
-      const { result, problems } = await send(first, second, other);
+      const { result, problems } = await send(first, other);
 
       expect(planAgain).toHaveBeenCalledExactlyOnceWith([USDC]);
       expect(result.open).toEqual([]);
       expect(result.swept).toMatchObject([
-        { asset: USDC, amount: 75n },
         { asset: USDT, amount: 100n },
+        { asset: USDC, amount: 75n },
       ]);
       expect(problems).toEqual([]);
+    });
+
+    it('first sends everything else that it planned', async () => {
+      statusOf.mockImplementation(isStale);
+      planAgain.mockResolvedValue(planOf(rest));
+      await send(first, second, other);
+
+      expect(sentSweeps()).toEqual([first, second, other, rest]);
+    });
+
+    it('asks once for all that is out of date', async () => {
+      statusOf.mockReturnValueOnce(CONFLICT).mockReturnValueOnce(CONFLICT).mockReturnValueOnce(CONFLICT);
+      await send(first, second, other);
+
+      expect(planAgain).toHaveBeenCalledExactlyOnceWith([USDC, USDT]);
     });
 
     it('names what the new plan leaves out, and forgets what the old one did', async () => {
@@ -114,7 +152,7 @@ describe('sendSweeps', () => {
       expect(result).toEqual({ swept: [], open: [FROZEN] });
     });
 
-    it('goes on with the other assets when it cannot read what is left', async () => {
+    it('says so when it cannot read what is left', async () => {
       statusOf.mockReturnValueOnce(CONFLICT);
       planAgain.mockRejectedValue(new Error('timeout'));
       const { result, problems } = await send(first, other);
@@ -126,30 +164,30 @@ describe('sendSweeps', () => {
       expect(problems.join('\n')).toMatch(/abort 3[^]*timeout/);
     });
 
-    it('goes on with the other assets after a few conflicts in a row', async () => {
-      statusOf.mockImplementation((sweep) => (sweep === other ? landed(sweep) : CONFLICT));
-      planAgain.mockResolvedValue(planOf(rest));
-      const { result, problems } = await send(first, other);
+    it('does not plan again once another transaction failed', async () => {
+      statusOf
+        .mockReturnValueOnce(CONFLICT)
+        .mockReturnValueOnce({ state: 'failed', reason: 'out of gas' });
+      const { result } = await send(first, other);
 
-      expect(planAgain).toHaveBeenCalledTimes(MOST_CONFLICTS);
+      expect(planAgain).not.toHaveBeenCalled();
+      expect(result.open).toEqual([
+        { asset: USDT, reason: 'transaction-failed' },
+        { asset: USDC, reason: 'transaction-failed' },
+      ]);
+    });
+
+    it('ends although a part of every new plan moves money and another is out of date', async () => {
+      statusOf.mockImplementation(isStale);
+      planAgain.mockResolvedValue(planOf(rest, first));
+      const { result, problems } = await send(first);
+
+      expect(planAgain).toHaveBeenCalledTimes(MOST_ROUNDS - 1);
       expect(result).toMatchObject({
-        swept: [{ asset: USDT }],
+        swept: [{ asset: USDC, amount: BigInt(MOST_ROUNDS - 1) * 75n }],
         open: [{ asset: USDC, reason: 'transaction-failed' }],
       });
       expect(problems).toEqual([expect.stringContaining('abort 3')]);
-    });
-
-    it('counts the conflicts anew after each transaction that moved money', async () => {
-      let left = MOST_CONFLICTS + 2;
-      statusOf.mockImplementation((sweep) => (sweep === first ? CONFLICT : landed(sweep)));
-      planAgain.mockImplementation(() => {
-        left -= 1;
-        return Promise.resolve(left > 0 ? planOf(rest, first) : planOf(rest));
-      });
-      const { result } = await send(first);
-
-      expect(result.open).toEqual([]);
-      expect(result.swept).toMatchObject([{ amount: BigInt(MOST_CONFLICTS + 2) * 75n }]);
     });
   });
 });
