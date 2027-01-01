@@ -28,6 +28,16 @@ describe('createPaymentId', () => {
     ).rejects.toBeInstanceOf(UnsupportedAnchorError);
   });
 
+  it('refuses a contract that is closed, also when the config names it', async () => {
+    const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'recovery-only');
+    const anchor = anchorFromRegistry(snapshot, 'eip155', 1, NETWORKS.BASE_SEPOLIA);
+    const zkpay = createZkpay({ snapshot, anchorOverrides: { 'base-sepolia': anchor } });
+
+    await expect(
+      zkpay.createPaymentId({ network: 'base-sepolia', asset: 'USDC', destination: WALLETS.evm }),
+    ).rejects.toThrow('is closed for new payments');
+  });
+
   it('goes through the contract that the config names where the registry lists none', async () => {
     const anchor = anchorFromRegistry(getSnapshot(), 'eip155', 1, NETWORKS.BASE_SEPOLIA);
     const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'planned');

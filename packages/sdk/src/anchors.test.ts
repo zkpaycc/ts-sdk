@@ -64,6 +64,36 @@ describe('the contract for a new payment', () => {
     );
   });
 
+  it.each(['issuance-closed', 'recovery-only'])(
+    'is not one that the caller picked either when it is %s',
+    (status) => {
+      const chains = createChains(withStatus(BASE_SEPOLIA, status));
+      const network = resolveNetwork(chains.registry, 'base-sepolia');
+      const adapter = adapterOn(chains, network);
+      const picked = anchorOfPayment(chains, network, adapter, 1);
+
+      expect(() => anchorForNewPayment(chains, network, adapter, picked)).toThrow(
+        'is closed for new payments',
+      );
+    },
+  );
+
+  it('can be an own one while the listed one is closed', () => {
+    const chains = createChains(withStatus(BASE_SEPOLIA, 'issuance-closed'));
+    const network = resolveNetwork(chains.registry, 'base-sepolia');
+    const own = { ...anchorOnBaseSepolia(createChains()), anchor: new Uint8Array(20).fill(7) };
+
+    expect(anchorForNewPayment(chains, network, adapterOn(chains, network), own)).toBe(own);
+  });
+
+  it('can be one that the registry does not list', () => {
+    const chains = createChains(withStatus(BASE_SEPOLIA, 'planned'));
+    const network = resolveNetwork(chains.registry, 'base-sepolia');
+    const own = anchorOnBaseSepolia(createChains());
+
+    expect(anchorForNewPayment(chains, network, adapterOn(chains, network), own)).toBe(own);
+  });
+
   it('needs an update when only a newer one is open', () => {
     const chains = createChains(withSecondScheme('issuance-closed', 'active'));
 
@@ -156,11 +186,22 @@ describe('anchorFromRegistry', () => {
     );
   });
 
-  it('refuses a contract that is closed for new payments', () => {
-    const snapshot = withStatus(BASE_SEPOLIA, 'issuance-closed');
+  it.each(['issuance-closed', 'recovery-only'])(
+    'finds a contract that is %s, because its payments stay',
+    (status) => {
+      const snapshot = withStatus(BASE_SEPOLIA, status);
+
+      expect(anchorFromRegistry(snapshot, 'eip155', 1, BASE_SEPOLIA)).toEqual(
+        anchorFromRegistry(getSnapshot(), 'eip155', 1, BASE_SEPOLIA),
+      );
+    },
+  );
+
+  it('refuses a contract that is not deployed', () => {
+    const snapshot = withStatus(BASE_SEPOLIA, 'planned');
 
     expect(() => anchorFromRegistry(snapshot, 'eip155', 1, BASE_SEPOLIA)).toThrow(
-      'is closed for new payments',
+      new UnsupportedAnchorError('zkpay has no eip155/1 contract on Base Sepolia', 'not-deployed'),
     );
   });
 

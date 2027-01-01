@@ -1,5 +1,14 @@
+import { decodeId } from '@zkpay/core';
 import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
-import { isDetectedInFull, isPaid, type Payment, type PaymentTransfer } from '@zkpay/sdk';
+import {
+  isDetectedInFull,
+  isPaid,
+  type PayerPayment,
+  type PaymentTransfer,
+} from '@zkpay/sdk';
+import { keepSocketOpen } from './live-socket.js';
+import { readPayment, requestPayment, type Reading } from './payment-request.js';
+import { keepReading } from './polling.js';
 
 export interface WatchZkpayPaymentOptions {
   readonly paymentId: string;
@@ -8,155 +17,110 @@ export interface WatchZkpayPaymentOptions {
   readonly pollIntervalMs?: number | undefined;
   readonly fetchFn?: typeof globalThis.fetch | undefined;
   readonly WebSocketCtor?: typeof WebSocket | undefined;
-  readonly onUpdate?: ((payment: Payment) => void) | undefined;
-  readonly onSeen?: ((payment: Payment) => void) | undefined;
-  readonly onPaid?: ((payment: Payment) => void) | undefined;
-  readonly onTransfer?: ((transfer: PaymentTransfer, payment: Payment) => void) | undefined;
+  readonly onUpdate?: ((payment: PayerPayment) => void) | undefined;
+  readonly onSeen?: ((payment: PayerPayment) => void) | undefined;
+  readonly onPaid?: ((payment: PayerPayment) => void) | undefined;
+  readonly onTransfer?: ((transfer: PaymentTransfer, payment: PayerPayment) => void) | undefined;
+  /** Gets every answer that failed or that doesn't fit the payment id. The watcher goes on. */
   readonly onError?: ((error: unknown) => void) | undefined;
 }
 
-const DEFAULT_API_BASE_URL = DEFAULT_ENDPOINTS.api;
-const DEFAULT_REALTIME_BASE_URL = DEFAULT_ENDPOINTS.realtime;
-const DEFAULT_POLL_MS = 5_000;
-const PING_MS = 25_000;
+type Callbacks = Pick<WatchZkpayPaymentOptions, 'onUpdate' | 'onSeen' | 'onPaid' | 'onTransfer'>;
 
-function toWebSocketUrl(baseUrl: string, paymentId: string): string {
-  const normalized = baseUrl.replace(/\/+$/, '').replace(/^http/i, 'ws');
-  return `${normalized}/v2/payments/${encodeURIComponent(paymentId)}/ws`;
+const DEFAULT_POLL_MS = 5_000;
+
+/** Browsers refuse a `fetch` that is called as a method of another object. */
+const callFetch: typeof globalThis.fetch = (url, init) => globalThis.fetch(url, init);
+
+function toPaymentUrl(baseUrl: string, paymentId: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/v2/payments/${encodeURIComponent(paymentId)}`;
 }
 
-function isPaymentObject(value: unknown): value is Payment {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as Partial<Payment>).id === 'string' &&
-    typeof (value as Partial<Payment>).sequence === 'number'
-  );
+function toSocketUrl(baseUrl: string, paymentId: string): string {
+  return `${toPaymentUrl(baseUrl, paymentId).replace(/^http/i, 'ws')}/ws`;
+}
+
+function paymentIn(message: string): unknown {
+  try {
+    return (JSON.parse(message) as { readonly payment?: unknown } | null)?.payment;
+  } catch {
+    return undefined;
+  }
+}
+
+function createReporter(
+  { onUpdate, onSeen, onPaid, onTransfer }: Callbacks,
+  stopped: AbortSignal,
+) {
+  const reportedTransfers = new Set<string>();
+  let lastSequence = -1;
+  let hasReportedSeen = false;
+  let hasReportedPaid = false;
+
+  function reportTransfer(transfer: PaymentTransfer, payment: PayerPayment): void {
+    const key = [transfer.network, transfer.tx_hash, transfer.source, transfer.status].join(' ');
+    if (stopped.aborted || reportedTransfers.has(key)) return;
+    reportedTransfers.add(key);
+    onTransfer?.(transfer, payment);
+  }
+
+  return (payment: PayerPayment): void => {
+    if (payment.sequence <= lastSequence) return;
+    lastSequence = payment.sequence;
+    onUpdate?.(payment);
+    for (const transfer of payment.transfers) reportTransfer(transfer, payment);
+    const isSeen = payment.status === 'seen' || isDetectedInFull(payment);
+    if (isSeen && !hasReportedSeen && !stopped.aborted) {
+      hasReportedSeen = true;
+      onSeen?.(payment);
+    }
+    if (isPaid(payment) && !hasReportedPaid && !stopped.aborted) {
+      hasReportedPaid = true;
+      onPaid?.(payment);
+    }
+  };
 }
 
 export function watchZkpayPayment(options: WatchZkpayPaymentOptions): () => void {
   const paymentId = options.paymentId.trim().toLowerCase();
-  const apiBaseUrl = (options.apiBaseUrl ?? DEFAULT_API_BASE_URL).replace(/\/+$/, '');
-  const realtimeBaseUrl = options.realtimeBaseUrl ?? DEFAULT_REALTIME_BASE_URL;
-  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_MS;
-  const fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
-  const WebSocketCtor = options.WebSocketCtor ?? globalThis.WebSocket;
+  decodeId(paymentId);
+  const apiBaseUrl = options.apiBaseUrl ?? DEFAULT_ENDPOINTS.api;
+  const realtimeBaseUrl = options.realtimeBaseUrl ?? DEFAULT_ENDPOINTS.realtime;
+  const stopping = new AbortController();
+  const { signal } = stopping;
+  const report = createReporter(options, signal);
 
-  let stopped = false;
-  let lastSequence = -1;
-  let firedSeen = false;
-  let firedPaid = false;
-  let socket: WebSocket | undefined;
-  let pollTimer: ReturnType<typeof setInterval> | undefined;
-  let pingTimer: ReturnType<typeof setInterval> | undefined;
-  let controller: AbortController | undefined;
-  const seenTransfers = new Set<string>();
-
-  const applyPayment = (candidate: Payment): void => {
-    if (stopped || candidate.sequence < lastSequence) return;
-    if (candidate.sequence === lastSequence && lastSequence >= 0) return;
-    lastSequence = candidate.sequence;
-    options.onUpdate?.(candidate);
-
-    for (const transfer of candidate.transfers) {
-      const key = `${transfer.tx_hash.toLowerCase()}:${transfer.source}:${transfer.status}`;
-      if (seenTransfers.has(key)) continue;
-      seenTransfers.add(key);
-      options.onTransfer?.(transfer, candidate);
-    }
-
-    if (!firedSeen && (isDetectedInFull(candidate) || candidate.status === 'seen')) {
-      firedSeen = true;
-      options.onSeen?.(candidate);
-    }
-    if (!firedPaid && isPaid(candidate)) {
-      firedPaid = true;
-      options.onPaid?.(candidate);
-    }
-  };
-
-  const fetchOnce = async (): Promise<void> => {
-    if (stopped) return;
-    controller?.abort();
-    const current = new AbortController();
-    controller = current;
-    try {
-      const response = await fetchFn(`${apiBaseUrl}/v2/payments/${encodeURIComponent(paymentId)}`, {
-        headers: { accept: 'application/json' },
-        signal: current.signal,
-      });
-      if (!response.ok) return;
-      const body: unknown = await response.json();
-      if (isPaymentObject(body)) applyPayment(body);
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return;
-      options.onError?.(error);
-    }
-  };
-
-  const startPolling = (): void => {
-    if (stopped || pollTimer !== undefined) return;
-    pollTimer = setInterval(() => {
-      void fetchOnce();
-    }, pollIntervalMs);
-  };
-
-  const stopPolling = (): void => {
-    if (pollTimer !== undefined) {
-      clearInterval(pollTimer);
-      pollTimer = undefined;
-    }
-  };
-
-  void fetchOnce();
-
-  if (typeof WebSocketCtor === 'function') {
-    try {
-      const ws = new WebSocketCtor(toWebSocketUrl(realtimeBaseUrl, paymentId));
-      socket = ws;
-      ws.addEventListener('open', () => {
-        stopPolling();
-        pingTimer = setInterval(() => {
-          if (ws.readyState === 1) ws.send('ping');
-        }, PING_MS);
-      });
-      ws.addEventListener('message', (event) => {
-        if (typeof event.data !== 'string' || event.data === 'pong') return;
-        try {
-          const parsed = JSON.parse(event.data) as { readonly payment?: unknown };
-          if (isPaymentObject(parsed.payment)) applyPayment(parsed.payment);
-        } catch {
-          return;
-        }
-      });
-      ws.addEventListener('error', () => {
-        startPolling();
-      });
-      ws.addEventListener('close', () => {
-        if (pingTimer !== undefined) {
-          clearInterval(pingTimer);
-          pingTimer = undefined;
-        }
-        startPolling();
-      });
-    } catch {
-      startPolling();
-    }
-  } else {
-    startPolling();
+  function tell(reading: Reading): void {
+    if ('error' in reading) options.onError?.(reading.error);
+    else report(reading.payment);
   }
 
+  const polling = keepReading({
+    intervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
+    read: () =>
+      requestPayment({
+        paymentId,
+        url: toPaymentUrl(apiBaseUrl, paymentId),
+        apiBaseUrl,
+        fetchFn: options.fetchFn ?? callFetch,
+        signal,
+      }),
+    onReading: tell,
+    signal,
+  });
+  keepSocketOpen({
+    url: toSocketUrl(realtimeBaseUrl, paymentId),
+    WebSocketCtor: options.WebSocketCtor ?? globalThis.WebSocket,
+    onOpen: polling.rest,
+    onMessage: (data) => {
+      const news = paymentIn(data);
+      if (news !== undefined) tell(readPayment(paymentId, news));
+    },
+    onClose: polling.resume,
+    signal,
+  });
+
   return () => {
-    stopped = true;
-    controller?.abort();
-    stopPolling();
-    if (pingTimer !== undefined) {
-      clearInterval(pingTimer);
-      pingTimer = undefined;
-    }
-    if (socket !== undefined) {
-      socket.close();
-      socket = undefined;
-    }
+    stopping.abort();
   };
 }

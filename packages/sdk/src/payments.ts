@@ -262,9 +262,7 @@ export async function createPaymentWithTerms(
   if (!canBeRepetition) assertNotPast(params.quoteExpiry);
   const { chains, anchorOverrides } = context.merchant;
   const { network, adapter, asset } = resolveTerms(params, context.merchant);
-  if (anchorOverrides.get(network.caip2) === undefined) {
-    anchorForNewPayment(chains, network, adapter);
-  }
+  anchorForNewPayment(chains, network, adapter, anchorOverrides.get(network.caip2));
   const { amount, quoteExpiry, kind } = params;
   const expiry = quoteExpiry === undefined ? undefined : toUnixSeconds(quoteExpiry);
   const body: RequestBody = {

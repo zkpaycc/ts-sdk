@@ -23,13 +23,19 @@ describe('findPackageManifestProblems', () => {
     expect(findPackageManifestProblems(LIBRARY)).toEqual([]);
   });
 
+  it('accepts a library that names the files with side effects', () => {
+    const manifest = { ...LIBRARY, sideEffects: ['./dist/browser.js'] };
+    expect(findPackageManifestProblems(manifest)).toEqual([]);
+  });
+
   it.each<[Partial<Manifest>, string]>([
     [{ type: 'commonjs' }, '"type" has to be "module"'],
     [{ license: 'ISC' }, '"license" has to be "Apache-2.0"'],
     [{ engines: { node: '>=22' } }, '"engines.node" has to be ">=26"'],
     [{ main: './dist/index.js' }, '"main" is for CommonJS, use "exports"'],
     [{ devDependencies: { ethers: '6.0.0' } }, 'use viem instead of ethers'],
-    [{ sideEffects: true }, '"sideEffects" has to be false'],
+    [{ sideEffects: true }, '"sideEffects" has to be false or a list of files'],
+    [{ sideEffects: undefined }, '"sideEffects" has to be false or a list of files'],
     [
       { repository: { url: 'https://github.com/zkpaycc/ts-sdk.git' } },
       '"repository.url" has to be "git+https://github.com/zkpaycc/ts-sdk.git"',
