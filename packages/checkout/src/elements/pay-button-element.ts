@@ -15,7 +15,6 @@ import { applyStyles } from './styles.js';
 type CheckoutLink = Pick<OpenZkpayCheckoutOptions, 'checkoutUrl' | 'paymentId'>;
 
 export interface PayOption extends CheckoutLink {
-  readonly id: string;
   readonly label: string;
   readonly network: string;
   readonly asset: string;

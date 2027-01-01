@@ -7,6 +7,7 @@ import { renderPayment } from '../test/api/render-payment.js';
 import { startEvmNode } from '../test/evm/fake-node.js';
 import type { JsonRpcServer } from '../test/json-rpc-server.js';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
+import { anchorFromRegistry } from './anchors.js';
 import { eip155Adapter } from './evm/index.js';
 import {
   createZkpay,
@@ -222,6 +223,15 @@ describe('payments', () => {
         name: 'SdkConfigError',
         message: expect.stringContaining('idempotencyKey needs an apiKey') as string,
       });
+      expect(api.requests).toEqual([]);
+    });
+
+    it('asks the API for nothing on a contract that is closed, also when the config names it', async () => {
+      const snapshot = withStatus(NETWORKS.BASE_SEPOLIA, 'recovery-only');
+      const anchor = anchorFromRegistry(snapshot, 'eip155', 1, NETWORKS.BASE_SEPOLIA);
+      const zkpay = connect({ snapshot, anchorOverrides: { 'base-sepolia': anchor } });
+
+      await expect(zkpay.createPayment(USDC)).rejects.toThrow('is closed for new payments');
       expect(api.requests).toEqual([]);
     });
 

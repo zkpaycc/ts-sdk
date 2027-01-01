@@ -33,7 +33,11 @@ export interface ChannelEntry {
   readonly expectedDestination?: string | undefined;
 }
 
-const ENTRY_FIELDS: (keyof ChannelEntry)[] = ['label', 'paymentId', 'expectedDestination'];
+const ENTRY_FIELDS = Object.keys({
+  label: true,
+  paymentId: true,
+  expectedDestination: true,
+} satisfies Record<keyof ChannelEntry, true>);
 
 interface Tabs {
   readonly entries: readonly ChannelEntry[];

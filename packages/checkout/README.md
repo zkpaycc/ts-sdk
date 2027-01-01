@@ -103,9 +103,11 @@ It computes the address in the browser from the payment id. When the contract is
 | `<zkpay-pay-button>` | `checkout-url` or `payment-id`, `label`, `display-amount`, `asset`, `mode`, `theme`, `disabled`, `options` | `zkpay-seen`, `zkpay-paid`, `zkpay-done`, `zkpay-cancel`, `zkpay-close` (popup only), `zkpay-error` |
 | `<zkpay-channel>` | `payment-id`, `expected-destination`, `channels`, `theme` | `zkpay-transfer-seen`, `zkpay-transfer-confirmed`, `zkpay-error` |
 
-`options` is a JSON list of `{ id, label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties, and whichever was set last counts. `payment-id` is used when `channels` is empty. A list that can't be read, or an entry without its `paymentId` or its `label`, `network` and `asset`, fires `zkpay-error`.
+`options` is a JSON list of `{ label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties, and whichever was set last counts. `payment-id` is used when `channels` is empty. A list that can't be read, or an entry without its `paymentId` or its `label`, `network` and `asset`, fires `zkpay-error`.
 
 The `detail` of a transfer event has the `transfer`. Its `match` is `expected` when the money counts for the channel. Anything else is another token or came over another network, and the element says so too. `theme` is `light`, `dark` or `auto`.
+
+Both elements also take `pay-origin`, and `<zkpay-channel>` takes `api-base-url` and `realtime-base-url`, for a zkpay that runs somewhere else, such as your own test setup.
 
 Both elements work under a Content Security Policy with `style-src 'self'`. For `<zkpay-channel>` and `watchZkpayPayment`, `connect-src` needs `https://api.zkpay.cc` and `wss://rt.zkpay.cc`. Without the second one they poll. In Vue, set `isCustomElement: (tag) => tag.startsWith('zkpay-')`.
 

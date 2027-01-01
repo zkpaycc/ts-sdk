@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZkpayPayButtonElement, registerZkpayElements } from '../elements.js';
 
 const CHECKOUT_URL = 'https://pay.zkpay.cc/p/zkpay1abc';
-const OPTION = { id: 'base', label: 'Base', network: 'Base', asset: 'USDC' };
+const OPTION = { label: 'Base', network: 'Base', asset: 'USDC' };
 
 registerZkpayElements();
 
@@ -195,7 +195,7 @@ describe('<zkpay-pay-button>', () => {
 
     it('shows their names as text', async () => {
       const name = '<img src=x>';
-      await show({ options: JSON.stringify([{ id: 'x', label: name, network: name, asset: name }]) });
+      await show({ options: JSON.stringify([{ label: name, network: name, asset: name }]) });
 
       expect(findButton('[data-option="0"]').textContent).toBe(`${name}${name} / ${name}`);
     });
