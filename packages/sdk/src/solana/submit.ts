@@ -17,6 +17,8 @@ type SignedTransaction = Transaction & TransactionWithLifetime;
 
 /** The same payment with the same blockhash has the same signature, so a second click is no second payment. */
 const ALREADY_PROCESSED: TransactionError = 'AlreadyProcessed';
+/** A node says this once the blockhash expired, also about a transaction that landed before. */
+const BLOCKHASH_NOT_FOUND: TransactionError = 'BlockhashNotFound';
 const HEIGHT_KIT_DOES_NOT_KNOW = 2n ** 64n - 1n;
 
 interface SignatureStatus {
@@ -42,24 +44,32 @@ export async function readLifetime(rpc: SolanaRpcLike): Promise<SolanaTransactio
   };
 }
 
+type Outcome =
+  | { readonly kind: 'arrived' | 'not-found' | 'unclear' }
+  | { readonly kind: 'failed'; readonly err: TransactionError };
+
 /** Until its failure is confirmed, the transaction can still succeed on another fork. */
-function isSettled({ err, confirmationStatus }: SignatureStatus): boolean {
-  return err === null || confirmationStatus === 'confirmed' || confirmationStatus === 'finalized';
+function toOutcome(status: SignatureStatus | null | undefined): Outcome {
+  if (status == null) return { kind: 'not-found' };
+  const { err, confirmationStatus } = status;
+  if (err === null) return { kind: 'arrived' };
+  const isFinal = confirmationStatus === 'confirmed' || confirmationStatus === 'finalized';
+  return isFinal ? { kind: 'failed', err } : { kind: 'unclear' };
 }
 
-/** `undefined` while nobody can say what became of the transaction. */
 async function readOutcome(
   rpc: SolanaRpcLike,
   signature: string,
-): Promise<SignatureStatus | undefined> {
+  config?: { readonly searchTransactionHistory: true },
+): Promise<Outcome> {
   try {
     const { value } = (await rpc.request({
       method: 'getSignatureStatuses',
-      params: [[signature]],
+      params: config === undefined ? [[signature]] : [[signature], config],
     })) as { readonly value: readonly (SignatureStatus | null)[] };
-    return value.find((status) => status !== null && isSettled(status)) ?? undefined;
+    return toOutcome(value[0]);
   } catch {
-    return undefined;
+    return { kind: 'unclear' };
   }
 }
 
@@ -76,19 +86,31 @@ function toFailure(signature: string, err: TransactionError): PaymentFailedError
   return new PaymentFailedError(`its transaction ${signature} failed (${quote})`, { cause });
 }
 
-/** Throws unless the network says that the payment went through. */
-async function requireArrival(
+function requireArrival(outcome: Outcome, transaction: SignedTransaction, cause: unknown): void {
+  if (outcome.kind === 'arrived') return;
+  const signature = getSignatureFromTransaction(transaction);
+  if (outcome.kind === 'failed') throw toFailure(signature, outcome.err);
+  const lastValidBlockHeight = readLastBlockHeight(transaction);
+  throw new PaymentUnconfirmedError({ cause, txHash: signature, lastValidBlockHeight });
+}
+
+/** Whether the same transaction arrived in an earlier call. Throws when it failed then, and when nobody can say. */
+async function hasArrivedBefore(
   rpc: SolanaRpcLike,
   transaction: SignedTransaction,
-  cause: unknown,
-): Promise<void> {
+  err: TransactionError | null,
+): Promise<boolean> {
+  if (err !== ALREADY_PROCESSED && err !== BLOCKHASH_NOT_FOUND) return false;
+  const isExpired = err === BLOCKHASH_NOT_FOUND;
   const signature = getSignatureFromTransaction(transaction);
-  const outcome = await readOutcome(rpc, signature);
-  if (outcome === undefined) {
-    const lastValidBlockHeight = readLastBlockHeight(transaction);
-    throw new PaymentUnconfirmedError({ cause, txHash: signature, lastValidBlockHeight });
-  }
-  if (outcome.err !== null) throw toFailure(signature, outcome.err);
+  const outcome = await readOutcome(
+    rpc,
+    signature,
+    isExpired ? { searchTransactionHistory: true } : undefined,
+  );
+  if (isExpired && outcome.kind === 'not-found') return false;
+  requireArrival(outcome, transaction, getSolanaErrorFromTransactionError(err));
+  return true;
 }
 
 /**
@@ -103,10 +125,7 @@ export async function submit(
 ): Promise<string> {
   const signature = getSignatureFromTransaction(transaction);
   const trial = await simulateSigned(transaction, rpc, slot);
-  if (trial.err === ALREADY_PROCESSED) {
-    await requireArrival(rpc, transaction, getSolanaErrorFromTransactionError(trial.err));
-    return signature;
-  }
+  if (await hasArrivedBefore(rpc, transaction, trial.err)) return signature;
   requireSuccess(trial);
   try {
     await rpc.request({
@@ -117,7 +136,7 @@ export async function submit(
       ],
     });
   } catch (cause: unknown) {
-    await requireArrival(rpc, transaction, cause);
+    requireArrival(await readOutcome(rpc, signature), transaction, cause);
   }
   return signature;
 }
