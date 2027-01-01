@@ -94,6 +94,7 @@ export class SolanaCluster {
   readonly slot = 1_200;
   confirmationStatus: 'processed' | 'confirmed' = 'confirmed';
   transactionVersion = 0;
+  private areStatusesOld = false;
   beforeLanding: (() => void) | undefined;
   intercept: ((call: JsonRpcCall) => JsonRpcReply | undefined) | undefined;
   keepLogs: (logs: readonly string[]) => readonly string[] | null = (logs) => logs;
@@ -143,6 +144,12 @@ export class SolanaCluster {
     return this.svm.getBalance(address(account)) ?? 0n;
   }
 
+  /** A node then finds what has landed only in its history. */
+  expireBlockhash(): void {
+    this.svm.expireBlockhash();
+    this.areStatusesOld = true;
+  }
+
   private answer(call: JsonRpcCall): JsonRpcReply {
     const intercepted = this.intercept?.(call);
     if (intercepted !== undefined) return intercepted;
@@ -185,8 +192,12 @@ export class SolanaCluster {
     },
     sendTransaction: (wire: string, config?: { readonly skipPreflight?: boolean }) =>
       this.send(decodeTransaction(wire), config),
-    getSignatureStatuses: (signatures: readonly Signature[]) => ({
+    getSignatureStatuses: (
+      signatures: readonly Signature[],
+      { searchTransactionHistory = false }: { readonly searchTransactionHistory?: boolean } = {},
+    ) => ({
       value: signatures.map((signature) => {
+        if (this.areStatusesOld && !searchTransactionHistory) return null;
         const result = this.svm.getTransaction(signature);
         const { confirmationStatus } = this;
         return result && { err: errorOf(result), confirmationStatus };
