@@ -1,26 +1,9 @@
-import { TransactionDataBuilder, type Argument, type Command } from '@mysten/sui/transactions';
+import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { TransportError } from '../errors.js';
-import { normalizeSuiAddress } from './address.js';
 import { transactionQuery } from './graphql-objects.js';
 import type { GraphqlClient } from './graphql.js';
 import type { SuiGrpcNode } from './grpc-node.js';
-import type { TransactionCommand } from './publish.js';
-
-function commandThatReturned(argument: Argument): number | undefined {
-  if (argument.$kind === 'Result') return argument.Result;
-  return argument.$kind === 'NestedResult' ? argument.NestedResult[0] : undefined;
-}
-
-function toTransactionCommand(command: Command): TransactionCommand {
-  if (command.Publish !== undefined) return { kind: 'publish' };
-  if (command.MoveCall === undefined) return { kind: 'other' };
-  const { package: packageId, module, function: name, arguments: args } = command.MoveCall;
-  return {
-    kind: 'move-call',
-    target: `${normalizeSuiAddress(packageId)}::${module}::${name}`,
-    argumentCommands: args.map(commandThatReturned),
-  };
-}
+import { readFields } from './grpc-objects.js';
 
 async function readFromNode({ origin, call }: SuiGrpcNode, digest: string): Promise<Uint8Array> {
   const { response } = await call(({ ledgerService }) =>
@@ -56,17 +39,23 @@ async function readTransaction(
   }
 }
 
-export async function readPublishCommands(
+export async function readPublishTransaction(
   node: SuiGrpcNode,
   history: GraphqlClient | undefined,
-  digest: string,
-): Promise<readonly TransactionCommand[]> {
+  packageId: string,
+): Promise<Uint8Array | null> {
+  const object = await readFields(node, packageId, ['previous_transaction']);
+  if (object === null) return null;
+  const { previousTransaction: digest } = object;
+  if (digest === undefined) {
+    throw new TransportError(`Incomplete answer from ${node.origin}: no publish transaction`);
+  }
   try {
     const bytes = await readTransaction(node, history, digest);
     if (TransactionDataBuilder.getDigestFromBytes(bytes) !== digest) {
       throw new Error('the endpoint returned another transaction');
     }
-    return TransactionDataBuilder.fromBytes(bytes).commands.map(toTransactionCommand);
+    return bytes;
   } catch (cause: unknown) {
     throw new TransportError(
       `Transaction ${digest}, which published the package, could not be read: ${(cause as Error).message}`,

@@ -15,11 +15,8 @@ export interface ChainRead {
     readonly type: string;
     readonly ownerType: string;
   }>;
-  readonly getPackage?: Recorded<{
-    readonly packageId: string;
-    readonly immutable: boolean;
-    readonly modulesBase64: Readonly<Record<string, string>>;
-  }>;
+  /** As base64, by package id. */
+  readonly getPublishTransaction?: Recorded<string>;
 }
 
 type Recorded<T> = Readonly<Record<string, T | null>>;
@@ -59,7 +56,11 @@ export function replaySolana({ getGenesisHash, getAccountInfo }: ChainRead): Sol
   });
 }
 
-export function replaySui({ chainIdentifier, getObject, getPackage }: ChainRead): SuiReader {
+export function replaySui({
+  chainIdentifier,
+  getObject,
+  getPublishTransaction,
+}: ChainRead): SuiReader {
   return replay<SuiReader>({
     chainIdentifier: () =>
       chainIdentifier === undefined
@@ -70,13 +71,6 @@ export function replaySui({ chainIdentifier, getObject, getPackage }: ChainRead)
         const content: SuiObjectMetadata = { ownerType };
         return { objectId, type, content };
       }),
-    getPackage: (id) =>
-      recall(getPackage, id, ({ packageId, immutable, modulesBase64 }) => ({
-        packageId,
-        immutable,
-        modules: Object.fromEntries(
-          Object.entries(modulesBase64).map(([name, code]) => [name, fromBase64(code)]),
-        ),
-      })),
+    getPublishTransaction: (id) => recall(getPublishTransaction, id, fromBase64),
   });
 }

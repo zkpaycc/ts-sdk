@@ -84,7 +84,7 @@ describe('a Sui GraphQL endpoint', () => {
   it('has not said that a package is missing without the field', async () => {
     answerWith({});
     await expect(
-      createSuiGraphqlReader(node.graphqlUrl).getPackage(PACKAGE_ID),
+      createSuiGraphqlReader(node.graphqlUrl).getPublishTransaction(PACKAGE_ID),
     ).rejects.toThrow('Incomplete GraphQL answer');
   });
 
