@@ -84,14 +84,13 @@ describe('createEip155Reader', () => {
     },
   );
 
-  it.each([{ blockTag: 'finalized' }, { blockDepth: 100 }])(
-    'refuses the option of an earlier version: %j',
-    (options) => {
-      expect(() => createEip155Reader(server.url, options as Eip155ReaderOptions)).toThrow(
-        'createEip155Reader has no option',
-      );
-    },
-  );
+  it('refuses an option that it does not have', () => {
+    const options = { confirmations: 6 } as Eip155ReaderOptions;
+
+    expect(() => createEip155Reader(server.url, options)).toThrow(
+      'createEip155Reader has no option "confirmations"',
+    );
+  });
 
   it('refuses an RPC of another chain', async () => {
     const reader = createEip155Reader(server.url, { chainId: 1n });
