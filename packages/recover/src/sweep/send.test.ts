@@ -1,10 +1,10 @@
-import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
+import type { AssetRef, SweepOutcome, UnsignedSweep } from '@zkpay/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createJumpingClock } from '../../test/io.js';
 import { USDC, USDT, makeSweep, toStep } from '../../test/sweeps.js';
 import type { SignedTransaction, TransactionStatus } from '../broadcast.js';
 import { SweepConflictError } from '../errors.js';
-import type { Plan } from './plan.js';
+import { isOneOf, type Plan } from './plan.js';
 import type { OpenAsset } from './result.js';
 import { MOST_ROUNDS, sendSweeps } from './send.js';
 
@@ -16,9 +16,13 @@ function landed({ summary }: UnsignedSweep): TransactionStatus<SweepOutcome> {
   return { state: 'landed', result: { swept: summary.assets, unconfirmed: [] } };
 }
 
-function landedWithoutRecord({ summary }: UnsignedSweep): TransactionStatus<SweepOutcome> {
-  const unconfirmed = summary.assets.map(({ asset }) => ({ asset, reason: 'no-record' as const }));
-  return { state: 'landed', result: { swept: [], unconfirmed } };
+/** Somebody else forwarded these assets first. */
+function landedWithout(...gone: readonly AssetRef[]) {
+  return ({ summary: { assets } }: UnsignedSweep): TransactionStatus<SweepOutcome> => {
+    const unconfirmed = gone.map((asset) => ({ asset, reason: 'no-record' as const }));
+    const swept = assets.filter(({ asset }) => !isOneOf(asset, gone));
+    return { state: 'landed', result: { swept, unconfirmed } };
+  };
 }
 
 function planOf(...sweeps: readonly UnsignedSweep[]): Plan {
@@ -34,24 +38,36 @@ describe('sendSweeps', () => {
   const statusOf = vi.fn<(sweep: UnsignedSweep) => TransactionStatus<SweepOutcome>>();
   const sentSweeps = () => statusOf.mock.calls.map(([sweep]) => sweep);
 
+  let log: string[];
+
   const sendPlan = (plan: Plan) => {
     let count = 0;
     const sign = (sweep: UnsignedSweep): Promise<SignedTransaction<SweepOutcome>> => {
       const status = statusOf(sweep);
       count += 1;
+      const id = `tx-${String(count)}`;
       return Promise.resolve({
-        id: `tx-${String(count)}`,
+        id,
         waitMs: 1_000,
-        send: () => Promise.resolve(),
+        send: () => {
+          log.push(`${id} went out`);
+          return Promise.resolve();
+        },
         readStatus: () => Promise.resolve(status),
       });
     };
-    const io = { stderr: () => undefined, clock: createJumpingClock() };
+    const io = {
+      stderr: (line: string) => {
+        log.push(line);
+      },
+      clock: createJumpingClock(),
+    };
     return sendSweeps(plan, { address: '0xsender', sign }, io, planAgain);
   };
   const send = (...sweeps: readonly UnsignedSweep[]) => sendPlan(planOf(...sweeps));
 
   beforeEach(() => {
+    log = [];
     planAgain.mockReset().mockResolvedValue(planOf());
     statusOf.mockReset().mockImplementation(landed);
   });
@@ -62,6 +78,12 @@ describe('sendSweeps', () => {
     expect(result.swept).toMatchObject([{ asset: USDC, amount: 100n }]);
     expect(txHashes).toEqual(['tx-1', 'tx-2']);
     expect(problems).toEqual([]);
+  });
+
+  it('names each transaction before it goes out, in case the tool is stopped in between', async () => {
+    await send(first, other);
+
+    expect(log).toEqual(['Sending tx-1', 'tx-1 went out', 'Sending tx-2', 'tx-2 went out']);
   });
 
   it('names what the plan left out', async () => {
@@ -112,7 +134,7 @@ describe('sendSweeps', () => {
         throw new SweepConflictError('abort 3');
       }],
       ['on the chain', () => CONFLICT],
-      ['by a transaction that moved nothing', landedWithoutRecord],
+      ['by a transaction that moved nothing', landedWithout(USDC)],
     ])('sends a new plan for that asset, noticed %s', async (_, answer) => {
       statusOf.mockImplementationOnce(answer);
       planAgain.mockResolvedValue(planOf(rest));
@@ -125,6 +147,22 @@ describe('sendSweeps', () => {
         { asset: USDC, amount: 75n },
       ]);
       expect(problems).toEqual([]);
+    });
+
+    it('keeps what the same transaction moved of another asset', async () => {
+      statusOf.mockImplementationOnce(landedWithout(USDC));
+      planAgain.mockResolvedValue(planOf(rest));
+
+      const { result } = await send(makeSweep(100n, USDT, USDC));
+
+      expect(planAgain).toHaveBeenCalledExactlyOnceWith([USDC]);
+      expect(result).toMatchObject({
+        swept: [
+          { asset: USDT, amount: 100n },
+          { asset: USDC, amount: 75n },
+        ],
+        open: [],
+      });
     });
 
     it('first sends everything else that it planned', async () => {

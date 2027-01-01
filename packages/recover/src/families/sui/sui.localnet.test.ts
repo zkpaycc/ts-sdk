@@ -220,9 +220,10 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     it('forwards the two coins that are left of three', async () => {
       await network.pay({ to: deposit, coins: [60_000n, 40_000n, 20_000n] });
 
-      const { exitCode, json } = await sweepWhileStrangerTakes(40_000n);
+      const { exitCode, json, err } = await sweepWhileStrangerTakes(40_000n);
 
       expect(exitCode).toBe(0);
+      expect(err).toContain('Somebody else forwards this payment too. Checking what is left.');
       expect(json).toMatchObject({ assets: [{ amount: '80000' }], unconfirmed: [] });
       await expect(network.readBalance(deposit)).resolves.toBe(0n);
       await expect(network.readBalance(merchant)).resolves.toBe(119_400n);

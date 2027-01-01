@@ -115,6 +115,17 @@ describe('createPlanner', () => {
       expect(await planner.plan(MONEY)).toEqual({ steps: [toStep(usdt)], leftOut: [] });
     });
 
+    it('names an asset that it cannot read again beside one that it can', async () => {
+      const unread = [{ asset: USDT, reason: 'balance-unreadable', detail: 'timeout' }] as const;
+      simulate.mockImplementation((sweep) =>
+        sweep === parts[1] || sweep === usdt ? CONFLICT : SUCCESS,
+      );
+      readAgain.mockResolvedValue({ ...left, unread });
+
+      expect(await planner.plan(MONEY)).toEqual({ steps: rest.map(toStep), leftOut: unread });
+      expect(readAgain).toHaveBeenCalledExactlyOnceWith([USDC, USDT]);
+    });
+
     it('names an asset that it cannot read again', async () => {
       const unread = [{ asset: USDC, reason: 'balance-unreadable', detail: 'timeout' }] as const;
       readAgain.mockResolvedValue({ holdings: [], unread });
