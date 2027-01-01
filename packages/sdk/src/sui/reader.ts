@@ -1,7 +1,7 @@
 import type { SuiCoinObject, SuiReader } from '@zkpay/core';
 import { normalizeSuiAddress } from './address.js';
 import { balanceQuery, coinsQuery, type CoinPage } from './graphql-coins.js';
-import { objectQuery, packageQuery } from './graphql-objects.js';
+import { objectQuery, publishQuery } from './graphql-objects.js';
 import { chainIdentifierQuery, createGraphqlClient, type SuiGraphqlOptions } from './graphql.js';
 
 export function createSuiGraphqlReader(
@@ -24,7 +24,7 @@ export function createSuiGraphqlReader(
   return {
     chainIdentifier: () => ask(chainIdentifierQuery),
     getObject: async (id) => ask(objectQuery(normalizeSuiAddress(id))),
-    getPackage: async (id) => ask(packageQuery(normalizeSuiAddress(id))),
+    getPublishTransaction: async (id) => ask(publishQuery(normalizeSuiAddress(id))),
     getBalance: async (owner, coinType) => ask(balanceQuery(normalizeSuiAddress(owner), coinType)),
     listCoins: async (owner, coinType) => listCoins(normalizeSuiAddress(owner), coinType),
   };

@@ -1,14 +1,7 @@
-import { TransactionDataBuilder, type Transaction } from '@mysten/sui/transactions';
-import { fromBase64 } from '@mysten/sui/utils';
 import type { SuiCoinObject } from '@zkpay/core';
-import { parseSuiAddress, patchMoveModuleSelfAddress } from '../../src/sui/index.js';
-import { SUI_1_SCHEME } from '../../src/sui/schemes/sui-1.gen.js';
-import { buildImmutablePublishTx } from '../../src/sui/sweep.js';
-import { PACKAGE_ID } from './payment.js';
+import { CONTRACT, type PublishedContract } from './publish.js';
 
 export const TESTNET_CHAIN_ID = '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD';
-export const OBJECT_DIGEST = '11111111111111111111111111111112';
-const DEPLOYER = `0x${'22'.repeat(32)}`;
 
 export type ReadFailure = 'unavailable' | 'HTTP 404';
 
@@ -17,18 +10,7 @@ export interface FakeRegistry {
   readonly owner: 'Shared' | 'AddressOwner';
 }
 
-export type FakeTransaction = Uint8Array | 'pruned' | 'genesis';
-
-export async function buildBytes(transaction: Transaction): Promise<Uint8Array> {
-  transaction.setSender(DEPLOYER);
-  transaction.setGasPrice(1);
-  transaction.setGasBudget(1);
-  transaction.setGasPayment([{ objectId: DEPLOYER, version: '1', digest: OBJECT_DIGEST }]);
-  return transaction.build();
-}
-
-export const digestOf = (bytes: Uint8Array): string =>
-  TransactionDataBuilder.getDigestFromBytes(bytes);
+export type ShownContract = Omit<PublishedContract, 'registryId'>;
 
 export interface FakeSuiCoin extends SuiCoinObject {
   readonly owner?: 'AddressOwner' | 'ConsensusAddressOwner';
@@ -36,33 +18,24 @@ export interface FakeSuiCoin extends SuiCoinObject {
 
 export class FakeSuiChain {
   chainIdentifier = TESTNET_CHAIN_ID;
-  registry: FakeRegistry | ReadFailure | null = {
-    type: `${PACKAGE_ID}::deposit::Registry`,
-    owner: 'Shared',
-  };
+  packageId = '';
+  registry: FakeRegistry | ReadFailure | null = null;
   packageRead: ReadFailure | null | undefined;
-  modules: Readonly<Record<string, Uint8Array>> = {
-    deposit: patchMoveModuleSelfAddress(
-      fromBase64(SUI_1_SCHEME.modulesBase64[0] ?? ''),
-      parseSuiAddress(PACKAGE_ID),
-    ),
-  };
-  linkage: readonly string[] = ['0x1', '0x2'];
   publishDigest: string | undefined;
-  publish: FakeTransaction = 'genesis';
+  publish: Uint8Array | 'pruned' = 'pruned';
   coins: readonly FakeSuiCoin[] = [];
   addressBalance = 0n;
 
-  static async create(): Promise<FakeSuiChain> {
-    const chain = new FakeSuiChain();
-    await chain.publishWith(buildImmutablePublishTx(DEPLOYER));
-    return chain;
+  constructor() {
+    this.showContract(CONTRACT);
   }
 
-  async publishWith(transaction: Transaction): Promise<void> {
-    const bytes = await buildBytes(transaction);
-    this.publish = bytes;
-    this.publishDigest = digestOf(bytes);
+  /** From then on it says that any `Registry` belongs to this contract. */
+  showContract({ packageId, digest, transaction }: ShownContract): void {
+    this.packageId = packageId;
+    this.registry = { type: `${packageId}::deposit::Registry`, owner: 'Shared' };
+    this.publishDigest = digest;
+    this.publish = transaction;
   }
 
   get coinBalance(): bigint {

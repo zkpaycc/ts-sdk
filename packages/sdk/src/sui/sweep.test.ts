@@ -2,7 +2,6 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import type { AssetRef, SuiCoinObject, SuiReader } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OBJECT_DIGEST } from '../../test/sui/fake-chain.js';
 import { FakeSuiNode } from '../../test/sui/fake-node.js';
 import {
   MERCHANT,
@@ -14,6 +13,7 @@ import {
   makeSuiPayment,
   type SuiPayment,
 } from '../../test/sui/payment.js';
+import { OBJECT_DIGEST } from '../../test/sui/publish.js';
 import { formatSuiAddress, normalizeSuiAddress } from './address.js';
 import { createSuiGraphqlReader } from './reader.js';
 import { buildSweep, type SuiSweepOptions, type SuiUnsignedSweepPayload } from './sweep.js';

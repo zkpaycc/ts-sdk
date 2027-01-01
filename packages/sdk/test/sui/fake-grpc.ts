@@ -1,7 +1,7 @@
 import { GrpcStatusCode, GrpcTypes } from '@mysten/sui/grpc';
 import { failRead } from './fake-graphql.js';
-import { OBJECT_DIGEST, type FakeSuiChain } from './fake-chain.js';
-import { PACKAGE_ID } from './payment.js';
+import type { FakeSuiChain } from './fake-chain.js';
+import { OBJECT_DIGEST } from './publish.js';
 
 const HEADER_LENGTH = 5;
 const DATA_FRAME = 0x00;
@@ -74,16 +74,9 @@ function readRegistry({ registry }: FakeSuiChain, objectId: string, mask?: ReadM
 function readPackage(chain: FakeSuiChain, mask?: ReadMask) {
   if (chain.packageRead === null) return objectError(GrpcStatusCode.NOT_FOUND);
   if (chain.packageRead !== undefined) return toFailure(chain.packageRead);
-  const modules = Object.entries(chain.modules).map(([name, contents]) => ({ name, contents }));
-  const linkage = chain.linkage.map((id) => ({
-    originalId: id,
-    upgradedId: id,
-    upgradedVersion: 1n,
-  }));
   const object = GrpcTypes.Object.create({
-    objectId: PACKAGE_ID,
+    objectId: chain.packageId,
     ...(chain.publishDigest === undefined ? {} : { previousTransaction: chain.publishDigest }),
-    package: { storageId: PACKAGE_ID, modules, linkage },
   });
   return toObject(object, mask);
 }
@@ -94,7 +87,7 @@ function readPublish({ publish }: FakeSuiChain, mask?: ReadMask): GrpcTypes.GetT
     return GrpcTypes.GetTransactionResult.create({ result: { oneofKind: 'error', error } });
   }
   const transaction = GrpcTypes.ExecutedTransaction.create({
-    transaction: publish === 'genesis' ? {} : { bcs: { value: publish } },
+    transaction: { bcs: { value: publish } },
   });
   return GrpcTypes.GetTransactionResult.create({
     result: {
@@ -152,7 +145,7 @@ const METHODS: Readonly<Record<string, Method>> = {
   BatchGetObjects: (chain, request) => {
     const { requests, readMask } = GrpcTypes.BatchGetObjectsRequest.fromBinary(request);
     const objects = requests.map(({ objectId = '' }) =>
-      objectId === PACKAGE_ID
+      objectId === chain.packageId
         ? readPackage(chain, readMask)
         : readRegistry(chain, objectId, readMask),
     );
