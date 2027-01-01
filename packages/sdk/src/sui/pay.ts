@@ -141,7 +141,7 @@ export async function sendSuiPayment({
     throw new PaymentFailedError(cause?.message ?? 'its transaction failed', { cause });
   }
   const txDigest = result.Transaction?.digest;
-  if (txDigest === undefined) throw new PaymentUnconfirmedError(undefined);
+  if (txDigest === undefined) throw new PaymentUnconfirmedError();
   return { digest: txDigest, executionMode: plan.executionMode };
 }
 

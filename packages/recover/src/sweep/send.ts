@@ -1,9 +1,9 @@
-import type { AssetRef, UnsignedSweep } from '@zkpay/core';
+import type { SweepAssetSummary, UnsignedSweep } from '@zkpay/core';
 import { deliver, describeFailure } from '../broadcast.js';
 import { SweepConflictError, messageOf } from '../errors.js';
 import type { Signer } from '../families/family.js';
 import type { Io } from '../io.js';
-import { assetsOf, isOneOf, touches, type Plan, type Planner, type Step } from './plan.js';
+import { isOneOf, type Plan, type Planner, type Step } from './plan.js';
 import { combineResults, toResult, type OpenAsset, type SweepResult } from './result.js';
 
 export interface SentSweep {
@@ -12,39 +12,44 @@ export interface SentSweep {
   readonly problems: readonly string[];
 }
 
-type Attempt =
-  | { readonly kind: 'done'; readonly result: SweepResult; readonly conflict?: Conflict }
-  | { readonly kind: 'stopped'; readonly reason: OpenAsset['reason']; readonly problem: string };
-
-/** Somebody else forwarded a part of these assets first. */
-interface Conflict {
-  readonly assets: readonly AssetRef[];
+interface Setback {
+  /** A conflict means that somebody else forwarded a part of it first. */
+  readonly kind: 'conflict' | 'failed';
   readonly reason: OpenAsset['reason'];
-  readonly problem?: string;
+  readonly problem: string;
 }
 
-/** In a row, for one asset. The largest coin goes alone after the first, so more are an attack or a bug. */
-export const MOST_CONFLICTS = 3;
-const NOTHING: SweepResult = { swept: [], open: [] };
+type Attempt = { readonly kind: 'landed'; readonly result: SweepResult } | Setback;
 
-function leaveOpen(steps: readonly Step[], reason: OpenAsset['reason']): readonly OpenAsset[] {
-  const assets = steps.flatMap(({ expected }) => expected.swept.map(({ asset }) => asset));
-  return [...new Set(assets)].map((asset) => ({ asset, reason }));
+interface Progress {
+  readonly swept: readonly SweepAssetSummary[];
+  readonly open: readonly OpenAsset[];
+  readonly problems: readonly string[];
 }
+
+interface Round extends Progress {
+  readonly contested: readonly OpenAsset[];
+  readonly hasFailed: boolean;
+}
+
+/** A plan for contested money starts with the largest coins, so after a few only dust can be left. */
+export const MOST_ROUNDS = 4;
 
 function couldNotPrepare(err: unknown): string {
   return `The next transaction could not be prepared: ${messageOf(err)}`;
 }
 
-/** The contract records nothing when there is nothing left to forward. */
-function toAttempt({ swept, open }: SweepResult): Attempt {
-  const isRecorded = ({ reason }: OpenAsset): boolean => reason !== 'no-record';
-  const assets = open.filter((each) => !isRecorded(each)).map(({ asset }) => asset);
-  return {
-    kind: 'done',
-    result: { swept, open: open.filter(isRecorded) },
-    ...(assets.length === 0 ? {} : { conflict: { assets, reason: 'no-record' } }),
-  };
+/** What the dry run already refused keeps its own reason. */
+function leaveOpen(steps: readonly Step[], reason: OpenAsset['reason']): readonly OpenAsset[] {
+  return steps.flatMap(({ expected: { swept, open } }) => [
+    ...open,
+    ...swept.map(({ asset }) => ({ asset, reason })),
+  ]);
+}
+
+function nameOnce(open: readonly OpenAsset[]): readonly OpenAsset[] {
+  const names = open.map(({ asset }) => asset.caip19);
+  return open.filter(({ asset }, index) => names.indexOf(asset.caip19) === index);
 }
 
 async function sendOne(
@@ -53,72 +58,86 @@ async function sendOne(
   clock: Io['clock'],
   onSending: (id: string) => void,
 ): Promise<Attempt> {
-  const toFailure = (isConflict: boolean, reason: OpenAsset['reason'], problem: string): Attempt =>
-    isConflict
-      ? { kind: 'done', result: NOTHING, conflict: { assets: assetsOf(sweep), reason, problem } }
-      : { kind: 'stopped', reason, problem };
   try {
     const transaction = await signer.sign(sweep);
     onSending(transaction.id);
     const delivery = await deliver(transaction, clock);
-    if (delivery.kind === 'landed') return toAttempt(toResult(delivery.result));
-    const problem = describeFailure(transaction.id, delivery);
-    return toFailure(delivery.conflict === true, `transaction-${delivery.kind}`, problem);
+    if (delivery.kind === 'landed') return { kind: 'landed', result: toResult(delivery.result) };
+    return {
+      kind: delivery.conflict === true ? 'conflict' : 'failed',
+      reason: `transaction-${delivery.kind}`,
+      problem: describeFailure(transaction.id, delivery),
+    };
   } catch (err: unknown) {
-    return toFailure(err instanceof SweepConflictError, 'not-sent', couldNotPrepare(err));
+    const kind = err instanceof SweepConflictError ? 'conflict' : 'failed';
+    return { kind, reason: 'not-sent', problem: couldNotPrepare(err) };
   }
+}
+
+/** Goes on after a conflict, because no two transactions name the same coins. */
+async function sendRound(
+  steps: readonly Step[],
+  send: (sweep: UnsignedSweep) => Promise<Attempt>,
+): Promise<Round> {
+  const swept: SweepAssetSummary[] = [];
+  const open: OpenAsset[] = [];
+  const contested: OpenAsset[] = [];
+  const problems: string[] = [];
+  for (const [index, step] of steps.entries()) {
+    const attempt = await send(step.sweep);
+    if (attempt.kind === 'landed') {
+      swept.push(...attempt.result.swept);
+      for (const asset of attempt.result.open) {
+        (asset.reason === 'no-record' ? contested : open).push(asset);
+      }
+      continue;
+    }
+    problems.push(attempt.problem);
+    if (attempt.kind === 'failed') {
+      const unsent = steps.slice(index + 1);
+      open.push(...leaveOpen([step], attempt.reason), ...leaveOpen(unsent, 'not-sent'));
+      return { swept, open, contested, problems, hasFailed: true };
+    }
+    contested.push(...leaveOpen([step], attempt.reason));
+  }
+  return { swept, open, contested, problems, hasFailed: false };
 }
 
 /** Must not throw once something was sent, because an error means that nothing was. */
 export async function sendSweeps(
-  { steps, leftOut }: Plan,
+  plan: Plan,
   signer: Signer,
   { stderr, clock }: Pick<Io, 'stderr' | 'clock'>,
   planAgain: Planner['planAgain'],
 ): Promise<SentSweep> {
-  const results: SweepResult[] = [];
   const txHashes: string[] = [];
-  const problems: string[] = [];
-  let waiting = steps;
-  let open = leftOut;
-  let conflictsInARow = 0;
-
-  async function planRest({ assets, reason, problem }: Conflict): Promise<Plan> {
-    const giveUp = (...why: readonly string[]): Plan => {
-      problems.push(...(problem === undefined ? [] : [problem]), ...why);
-      return { steps: [], leftOut: assets.map((asset) => ({ asset, reason })) };
-    };
-    if (conflictsInARow > MOST_CONFLICTS) return giveUp();
-    try {
-      return await planAgain(assets);
-    } catch (err: unknown) {
-      return giveUp(couldNotPrepare(err));
-    }
-  }
-
-  for (let [next, ...others] = waiting; next !== undefined; [next, ...others] = waiting) {
-    const attempt = await sendOne(next.sweep, signer, clock, (id) => {
+  const send = (sweep: UnsignedSweep): Promise<Attempt> =>
+    sendOne(sweep, signer, clock, (id) => {
       stderr(`Sending ${id}`);
       txHashes.push(id);
     });
-    if (attempt.kind === 'stopped') {
-      problems.push(attempt.problem);
-      open = [...open, ...leaveOpen([next], attempt.reason), ...leaveOpen(others, 'not-sent')];
-      break;
-    }
 
-    results.push(attempt.result);
-    const { conflict } = attempt;
-    if (conflict === undefined) {
-      conflictsInARow = 0;
-      waiting = others;
-      continue;
+  async function sendAll({ steps, leftOut }: Plan, roundsLeft: number): Promise<Progress> {
+    const { swept, open, contested, problems, hasFailed } = await sendRound(steps, send);
+    const assets = nameOnce(contested).map(({ asset }) => asset);
+    const settled = [...leftOut, ...open].filter(({ asset }) => !isOneOf(asset, assets));
+    const progress = { swept, open: [...settled, ...contested], problems };
+    if (assets.length === 0 || hasFailed || roundsLeft === 1) return progress;
+
+    let next: Plan;
+    try {
+      next = await planAgain(assets);
+    } catch (err: unknown) {
+      return { ...progress, problems: [...problems, couldNotPrepare(err)] };
     }
-    conflictsInARow += 1;
-    const rest = await planRest(conflict);
-    if (rest.steps.length === 0) conflictsInARow = 0;
-    open = [...open.filter(({ asset }) => !isOneOf(asset, conflict.assets)), ...rest.leftOut];
-    waiting = [...rest.steps, ...others.filter(({ sweep }) => !touches(sweep, conflict.assets))];
+    const rest = await sendAll(next, roundsLeft - 1);
+    return {
+      swept: [...swept, ...rest.swept],
+      open: [...settled, ...rest.open],
+      problems: rest.problems,
+    };
   }
-  return { result: combineResults([...results, { swept: [], open }]), txHashes, problems };
+
+  const { swept, open, problems } = await sendAll(plan, MOST_ROUNDS);
+  return { result: combineResults([{ swept, open: nameOnce(open) }]), txHashes, problems };
 }

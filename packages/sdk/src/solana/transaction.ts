@@ -22,6 +22,8 @@ export interface SolanaUnsignedSweepPayload {
 export interface SolanaTransactionLifetime {
   readonly blockhash: Blockhash;
   readonly lastValidBlockHeight: bigint;
+  /** The slot at which a node named this blockhash. A node that is not there yet does not know it. */
+  readonly slot?: bigint | undefined;
 }
 
 /** For measuring and simulating. The node puts a recent blockhash in its place. */

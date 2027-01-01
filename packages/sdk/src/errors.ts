@@ -86,6 +86,8 @@ export type PaymentRefusalReason =
   | 'amount_too_small'
   | 'destination_frozen'
   | 'unknown_token'
+  /** A new try with a new signature can work. */
+  | 'expired'
   | 'other';
 
 /** Nothing was sent, and sending it would not have moved the money. */
@@ -108,51 +110,54 @@ export class PaymentFailedError extends ZkpayError {
   }
 }
 
-/** The payment went out, so it can still arrive. Sending it again can pay twice. */
+/** The payment may have gone out, so it can still arrive. Sending it again can pay twice. */
 export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
-  /** Of the transaction on Solana, to look it up. */
-  readonly signature: string | undefined;
-  /** Of the transaction on Solana, which can't arrive any more once the network is past it. */
+  /** To look the transaction up, if it is known. On Solana, this is its signature. */
+  readonly txHash: string | undefined;
+  /**
+   * A transaction on Solana can't arrive any more once the network is past this height. Not set when
+   * the wallet chose the lifetime itself.
+   */
   readonly lastValidBlockHeight: bigint | undefined;
 
   constructor(
     options: ErrorOptions & {
       readonly batchId?: string;
-      readonly signature?: string;
+      readonly txHash?: string;
       readonly lastValidBlockHeight?: bigint | undefined;
     } = {},
   ) {
     super(
       'PAYMENT_UNCONFIRMED',
-      "The payment went out, but nobody says yet whether it went through. Don't send it again before you know that it failed",
+      "The payment may have gone out, and nobody says yet whether it went through. Don't send it again before you know that it failed",
       options,
     );
     this.batchId = options.batchId;
-    this.signature = options.signature;
+    this.txHash = options.txHash;
     this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }
 
-export class TransportError extends ZkpayError {
-  override readonly name = 'TransportError';
-  /**
-   * Set when `createPayment` got no clear answer. The payment can exist, so look for it with
-   * `getPayment(paymentId)` before you create another one.
-   */
-  readonly paymentId: string | undefined;
+/** Set when `createPayment` ended without a clear answer, so that the payment can exist. */
+export interface PaymentTrace {
+  /** Look for the payment with `getPayment(paymentId)` before you create another one. */
+  readonly paymentId?: string | undefined;
   /**
    * Set instead of `paymentId` when the client has an `apiKey`. The same `createPayment` with this
    * key returns the payment if it exists.
    */
+  readonly idempotencyKey?: string | undefined;
+}
+
+export class TransportError extends ZkpayError implements PaymentTrace {
+  override readonly name = 'TransportError';
+  readonly paymentId: string | undefined;
   readonly idempotencyKey: string | undefined;
 
-  constructor(
-    message: string,
-    options: ErrorOptions & { readonly paymentId?: string; readonly idempotencyKey?: string } = {},
-  ) {
+  constructor(message: string, options: ErrorOptions & PaymentTrace = {}) {
     super('TRANSPORT', message, options);
     this.paymentId = options.paymentId;
     this.idempotencyKey = options.idempotencyKey;
@@ -202,25 +207,32 @@ export class WebhookVerificationError extends ZkpayError {
   }
 }
 
-export class ZkpayApiError extends ZkpayError {
+export class ZkpayApiError extends ZkpayError implements PaymentTrace {
   override readonly name = 'ZkpayApiError';
   readonly status: number;
   readonly param: string | undefined;
   readonly requestId: string | undefined;
   readonly details: Readonly<Record<string, unknown>> | undefined;
+  readonly paymentId: string | undefined;
+  readonly idempotencyKey: string | undefined;
 
-  constructor(params: {
-    readonly status: number;
-    readonly code: string;
-    readonly message: string;
-    readonly param?: string | undefined;
-    readonly requestId?: string | undefined;
-    readonly details?: Readonly<Record<string, unknown>> | undefined;
-  }) {
-    super(params.code, params.message);
+  constructor(
+    params: ErrorOptions &
+      PaymentTrace & {
+        readonly status: number;
+        readonly code: string;
+        readonly message: string;
+        readonly param?: string | undefined;
+        readonly requestId?: string | undefined;
+        readonly details?: Readonly<Record<string, unknown>> | undefined;
+      },
+  ) {
+    super(params.code, params.message, 'cause' in params ? { cause: params.cause } : {});
     this.status = params.status;
     this.param = params.param;
     this.requestId = params.requestId;
     this.details = params.details;
+    this.paymentId = params.paymentId;
+    this.idempotencyKey = params.idempotencyKey;
   }
 }

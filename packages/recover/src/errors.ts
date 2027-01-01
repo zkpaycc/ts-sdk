@@ -24,9 +24,12 @@ export class CliError extends Error {
   }
 }
 
-/** Somebody else already moved a coin that the sweep names. */
 export class SweepConflictError extends Error {
   override readonly name = 'SweepConflictError';
+
+  constructor(reason: string, options?: ErrorOptions) {
+    super(`Somebody else forwarded a part of it first: ${reason}`, options);
+  }
 }
 
 export function usageError(message: string): CliError {

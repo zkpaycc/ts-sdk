@@ -4,24 +4,30 @@ import { RpcError } from '../errors.js';
 import { normalizeSuiAddress } from './address.js';
 
 const SUI_FRAMEWORK_PACKAGE = normalizeSuiAddress('0x2');
-const RECEIVE_ABORT_CODE = '3';
 const STALE_RECEIVE_REF =
   /(?:provided version doesn't match for object (0x[0-9a-f]+)\b|\bObject (0x[0-9a-f]+) not found\b)/i;
 
-/** True when `0x2::transfer::receive_impl` aborted because a Receiving coin changed version or was already received. */
-export function isSuiReceiveAbort(
-  error: SuiClientTypes.ExecutionError | null | undefined,
-): boolean {
+type ExecutionError = SuiClientTypes.ExecutionError | null | undefined;
+
+function isFrameworkAbort(error: ExecutionError, module: string, code: string): boolean {
   if (error?.$kind !== 'MoveAbort') return false;
   const { abortCode, location } = error.MoveAbort;
-  if (abortCode !== RECEIVE_ABORT_CODE || location?.module !== 'transfer' || !location.package) {
-    return false;
-  }
+  if (abortCode !== code || location?.module !== module || !location.package) return false;
   try {
     return normalizeSuiAddress(location.package) === SUI_FRAMEWORK_PACKAGE;
   } catch {
     return false;
   }
+}
+
+/** True when `0x2::transfer::receive_impl` aborted because a Receiving coin changed version or was already received. */
+export function isSuiReceiveAbort(error: ExecutionError): boolean {
+  return isFrameworkAbort(error, 'transfer', '3');
+}
+
+/** True when somebody else swept a coin or the address balance first. */
+export function isSuiSweepConflict(error: ExecutionError): boolean {
+  return isSuiReceiveAbort(error) || isFrameworkAbort(error, 'funds_accumulator', '5');
 }
 
 /**

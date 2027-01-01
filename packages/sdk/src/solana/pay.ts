@@ -374,10 +374,8 @@ export async function sendSolanaPayment({
   if (signer === undefined || rpc === undefined) {
     throw new SdkConfigError('sendSolanaPayment needs signAndSend, or a signer and an rpc');
   }
-  const message = composeTransactionMessage(
-    { feePayer: signer, instructions },
-    lifetime ?? (await readLifetime(rpc)),
-  );
+  const recent = lifetime ?? (await readLifetime(rpc));
+  const message = composeTransactionMessage({ feePayer: signer, instructions }, recent);
   const signed = await signTransactionMessageWithSigners(message);
-  return { signature: await submit(rpc, signed), executionMode };
+  return { signature: await submit(rpc, signed, recent.slot), executionMode };
 }

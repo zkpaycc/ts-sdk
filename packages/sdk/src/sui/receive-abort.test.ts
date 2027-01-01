@@ -2,7 +2,7 @@ import type { SuiClientTypes } from '@mysten/sui/client';
 import { Transaction } from '@mysten/sui/transactions';
 import { describe, expect, it } from 'vitest';
 import { RpcError, TransportError } from '../errors.js';
-import { isSuiReceiveAbort, isSuiReceiveRefConflict } from './receive-abort.js';
+import { isSuiReceiveAbort, isSuiReceiveRefConflict, isSuiSweepConflict } from './receive-abort.js';
 
 const moveAbort = (pkg: string, module: string, abortCode: string): SuiClientTypes.ExecutionError => ({
   $kind: 'MoveAbort',
@@ -42,6 +42,17 @@ describe('isSuiReceiveAbort', () => {
     ['another abort code', moveAbort('0x2', 'transfer', '2')],
   ])('rejects %s', (_case, error) => {
     expect(isSuiReceiveAbort(error)).toBe(false);
+  });
+});
+
+describe('isSuiSweepConflict', () => {
+  it.each([
+    ['a coin that somebody else received', 'transfer', '3', true],
+    ['an address balance that somebody else emptied', 'funds_accumulator', '5', true],
+    ['another abort of the module for address balances', 'funds_accumulator', '1', false],
+    ['the same code in another module', 'coin', '5', false],
+  ])('tells about %s', (_case, module, code, expected) => {
+    expect(isSuiSweepConflict(moveAbort('0x2', module, code))).toBe(expected);
   });
 });
 

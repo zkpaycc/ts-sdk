@@ -8,6 +8,8 @@ import { createPlanner, touches, type Planner } from './plan.js';
 const CONFLICT: SweepSimulation = { ok: false, error: 'abort 3', conflict: true };
 const FAILURE: SweepSimulation = { ok: false, error: 'frozen' };
 const SUCCESS: SweepSimulation = { ok: true, outcome: null };
+const NO_RECORD = { asset: USDC, reason: 'no-record' } as const;
+const NOTHING: SweepSimulation = { ok: true, outcome: { swept: [], unconfirmed: [NO_RECORD] } };
 const MONEY = { holdings: [makeHolding(USDC, 100n), makeHolding(USDT, 100n)], unread: [] };
 const usdc = makeSweep(100n, USDC);
 const usdt = makeSweep(100n, USDT);
@@ -67,7 +69,11 @@ describe('createPlanner', () => {
       readAgain.mockResolvedValue(left);
     });
 
-    it('reads that asset again and replaces all of its sweeps', async () => {
+    it.each([
+      ['is out of date', CONFLICT],
+      ['would move nothing', NOTHING],
+    ])('reads that asset again and replaces all of its sweeps when one %s', async (_, answer) => {
+      simulate.mockImplementation((sweep) => (sweep === parts[1] ? answer : SUCCESS));
       const plan = await planner.plan(MONEY);
 
       expect(readAgain).toHaveBeenCalledExactlyOnceWith([USDC]);
@@ -90,6 +96,17 @@ describe('createPlanner', () => {
 
       expect(readAgain).toHaveBeenCalledOnce();
       expect(plan).toEqual({ steps: [usdt, ...rest].map(toStep), leftOut: [] });
+    });
+
+    it('leaves out an asset that still would not move', async () => {
+      simulate.mockImplementation((sweep) => (touches(sweep, [USDC]) ? NOTHING : SUCCESS));
+      readAgain.mockResolvedValue({ holdings: [makeHolding(USDC, 75n)], unread: [] });
+      sweepsOf.mockImplementation((_holdings, _sender, { isContested = false } = {}) =>
+        Promise.resolve(isContested ? [usdc] : [usdc, usdt]),
+      );
+
+      expect(await planner.plan(MONEY)).toEqual({ steps: [toStep(usdt)], leftOut: [NO_RECORD] });
+      expect(readAgain).toHaveBeenCalledOnce();
     });
 
     it('needs no sweep for an asset that is gone', async () => {

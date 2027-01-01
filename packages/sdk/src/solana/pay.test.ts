@@ -10,8 +10,10 @@ import {
   type KeyPairSigner,
   type Nonce,
   type TransactionModifyingSigner,
+  type TransactionWithLifetime,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { forwardTo, startJsonRpcServer } from '../../test/json-rpc-server.js';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
 import {
   CPI_GUARD_EXTENSION,
@@ -170,7 +172,7 @@ describe('a Solana payment', () => {
     describe('when the answer to the transaction is lost', () => {
       const unconfirmed = {
         name: 'PaymentUnconfirmedError',
-        signature: expect.toSatisfy(isSignature) as string,
+        txHash: expect.toSatisfy(isSignature) as string,
         lastValidBlockHeight: 1_150n,
         cause: { name: 'TransportError' },
       };
@@ -224,12 +226,17 @@ describe('a Solana payment', () => {
         await expect(send(plan)).rejects.toMatchObject(unconfirmed);
       });
 
-      it('names no last block height when the wallet signs with a durable nonce', async () => {
+      it.each<[string, TransactionWithLifetime['lifetimeConstraint']]>([
+        [
+          'a durable nonce',
+          { nonce: NEW_WALLET as Nonce, nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT) },
+        ],
+        [
+          'a blockhash of its own, whose end Kit does not know',
+          { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 2n ** 64n - 1n },
+        ],
+      ])('names no last block height when the wallet signs with %s', async (_label, lifetimeConstraint) => {
         const plan = await prepare(payment, 2_000_000n);
-        const lifetimeConstraint = {
-          nonce: NEW_WALLET as Nonce,
-          nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT),
-        };
         const signer: TransactionModifyingSigner = {
           address: payer.address,
           modifyAndSignTransactions: (transactions) =>
@@ -261,6 +268,33 @@ describe('a Solana payment', () => {
       });
     });
 
+    describe('when it is sent again with the same blockhash', () => {
+      let plan: SolanaPaymentPlan;
+
+      beforeEach(async () => {
+        plan = await prepare(payment, 2_000_000n);
+      });
+
+      it('pays once and names the same transaction', async () => {
+        const first = await send(plan);
+
+        await expect(send(plan)).resolves.toEqual(first);
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      it('does not pass for a payment that was never sent while its outcome is unknown', async () => {
+        const { signature } = await send(plan);
+        cluster.intercept = ({ method }) =>
+          method === 'getSignatureStatuses' ? { result: { value: [null] } } : undefined;
+
+        await expect(send(plan)).rejects.toMatchObject({
+          name: 'PaymentUnconfirmedError',
+          txHash: signature,
+          lastValidBlockHeight: 1_150n,
+        });
+      });
+    });
+
     describe('when the network would not take it any more', () => {
       const expired = { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 1n };
 
@@ -281,10 +315,29 @@ describe('a Solana payment', () => {
 
         await expectRefusal(
           sendSolanaPayment({ plan, signer: payer, rpc, lifetime: expired }),
-          'other',
-          '"BlockhashNotFound"',
+          'expired',
+          'it was signed too long ago ("BlockhashNotFound")',
         );
         expect(cluster.sent).toEqual([]);
+      });
+
+      it('is sent when only one of two nodes is behind and does not know the blockhash', async () => {
+        const plan = await prepare(payment, 2_000_000n);
+        const behind = await startJsonRpcServer((call) => {
+          if (call.method === 'getLatestBlockhash') return { status: 503 };
+          if (call.method !== 'simulateTransaction') return forwardTo(cluster.url, call);
+          const { minContextSlot = 0 } = call.params[1] as { readonly minContextSlot?: number };
+          return minContextSlot === cluster.slot
+            ? { error: { code: -32_016, message: 'Minimum context slot has not been reached' } }
+            : { result: { value: { err: 'BlockhashNotFound', logs: [] } } };
+        });
+        const nodes = createSolanaRpcReader([behind.url, cluster.url]);
+
+        await sendSolanaPayment({ plan, signer: payer, rpc: nodes }).finally(() => {
+          behind.close();
+        });
+
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
       });
 
       it('is not sent to another network', async () => {

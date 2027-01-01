@@ -91,6 +91,7 @@ function errorOf(result: unknown): unknown {
 export class SolanaCluster {
   readonly svm = new LiteSVM();
   blockHeight = 1_000;
+  readonly slot = 1_200;
   confirmationStatus: 'processed' | 'confirmed' = 'confirmed';
   transactionVersion = 0;
   beforeLanding: (() => void) | undefined;
@@ -165,6 +166,7 @@ export class SolanaCluster {
     getMinimumBalanceForRentExemption: (length: number) =>
       Number(this.svm.minimumBalanceForRentExemption(BigInt(length))),
     getLatestBlockhash: () => ({
+      context: { slot: this.slot },
       value: {
         blockhash: this.svm.latestBlockhash(),
         lastValidBlockHeight: this.blockHeight + BLOCKHASH_LIFETIME,
