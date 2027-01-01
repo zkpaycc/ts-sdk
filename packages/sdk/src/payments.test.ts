@@ -66,6 +66,9 @@ describe('payments', () => {
         referenceId: 'ORD-4411',
         metadata: { cart: '4411' },
         redirectUrl: 'https://shop.example/thanks',
+        cancelUrl: 'https://shop.example/cart',
+        returnOn: 'detected',
+        autoRedirectSeconds: 5,
         webhookUrl: 'https://shop.example/hook',
       });
 
@@ -86,6 +89,9 @@ describe('payments', () => {
             reference_id: 'ORD-4411',
             metadata: { cart: '4411' },
             redirect_url: 'https://shop.example/thanks',
+            cancel_url: 'https://shop.example/cart',
+            return_on: 'detected',
+            auto_redirect_seconds: 5,
             webhook_url: 'https://shop.example/hook',
           },
         },
@@ -415,7 +421,7 @@ describe('payments', () => {
     it('never tells a public RPC where the money goes', async () => {
       const global = vi.spyOn(globalThis, 'fetch');
 
-      await zkpay.createPayment(USDC);
+      await connectAnon().createPayment({ ...USDC, destination: WALLETS.evm });
 
       expect(global.mock.calls.map(([url]) => url)).toEqual([`${api.url}/v2/payments`]);
       global.mockRestore();
@@ -484,9 +490,9 @@ describe('payments', () => {
     const read = await zkpay.getPayment(payment.id);
     const { data } = await zkpay.listPayments();
 
-    expect(payment.checkout_url).toBe(checkoutUrl);
-    expect(read.checkout_url).toBe(checkoutUrl);
-    expect(data[0]?.checkout_url).toBe(checkoutUrl);
+    const ours = `https://pay.zkpay.cc/p/${payment.id}`;
+    expect(checkoutUrl).toBe(ours);
+    expect([payment, read, ...data].map(({ checkout_url: link }) => link)).toEqual([ours, ours, ours]);
   });
 
   describe('getPayment', () => {
@@ -608,10 +614,13 @@ describe('payments', () => {
       await expect(zkpay.getPayment(historical.id)).resolves.toMatchObject({ id: historical.id });
     });
 
-    it.each([{}, null])('sets a row without an id aside: %j', async (row) => {
+    it.each([{}, null])('sets a row without an id aside and logs it: %j', async (row) => {
+      const warn = vi.fn();
       api.tamper = () => row;
 
-      const { data, unverified } = await zkpay.listPayments({ limit: 1 });
+      const { data, unverified } = await connect({ logger: { warn } }).listPayments({ limit: 1 });
+
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), { count: 1 });
 
       expect(data).toEqual([]);
       expect(unverified).toMatchObject([{ id: undefined, error: { name: 'TransportError' } }]);
