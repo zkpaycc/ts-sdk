@@ -1,6 +1,6 @@
 # `@zkpay/checkout`
 
-Opens the zkpay checkout from your site, follows a payment live, and shows pay buttons and payment addresses. It works with any framework or none.
+Opens the zkpay checkout from your site, follows a payment live, and shows pay buttons and payment addresses. It works with any framework or none, in Chrome 111, Firefox 115, Safari 16.4 and everything newer.
 
 ## Install
 
@@ -40,7 +40,7 @@ Ship only when your server says that the payment is paid, by a verified webhook 
 
 | Option | What it does |
 | --- | --- |
-| `checkoutUrl` or `paymentId` | Which payment to open. One of them is required |
+| `checkoutUrl` or `paymentId` | Which payment to open. One of them is required. Give both when the link is your own and doesn't contain the payment id |
 | `mode` | `'redirect'` by default, or `'popup'`. A window narrower than 640px or a blocked popup still redirects |
 | `width`, `height` | The size of the popup, 480 by 760 by default |
 | `onReady` | Popup only, like all callbacks: checkout has loaded |
@@ -65,7 +65,7 @@ const stop = watchZkpayPayment({
 });
 ```
 
-`onUpdate` gets every change, and `onTransfer` each transfer. `onError` gets every answer that failed or that disagrees with the payment id, and the watcher goes on. Nothing checks `deposit_address` here, so don't show that one to a customer. The checkout page and `<zkpay-channel>` compute the address themselves. `pollIntervalMs` is 5000 by default.
+`onUpdate` gets every change, and `onTransfer` each transfer. `onError` gets a `TransportError` when the API can't be reached or refuses, and another error when an answer disagrees with the payment id. The watcher goes on after both, but asks less often with each failure, down to once a minute. Nothing checks `deposit_address` here, so don't show that one to a customer. The checkout page and `<zkpay-channel>` compute the address themselves. `pollIntervalMs` is 5000 by default.
 
 ## Elements
 
@@ -96,7 +96,7 @@ registerZkpayElements();
 ></zkpay-channel>
 ```
 
-It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet. An empty one is an error. A channel keeps working after its contract was replaced by a newer one.
+It computes the address in the browser from the payment id. When the contract is not the zkpay one, or the id doesn't pay `expected-destination`, it shows an error and no address. Always set `expected-destination`, because without it nothing compares the id with your wallet. One without a value is an error, also in `channels`. A channel keeps working after its contract was replaced by a newer one.
 
 | Element | Attributes | Events |
 | --- | --- | --- |
@@ -105,7 +105,9 @@ It computes the address in the browser from the payment id. When the contract is
 
 `options` is a JSON list of `{ label, network, asset, checkoutUrl }`, and the button then lets the customer choose one. `channels` is a JSON list of `{ label, paymentId, expectedDestination }` for a customer with an address on several networks. Both can also be set as properties, and whichever was set last counts. `payment-id` is used when `channels` is empty. A list that can't be read, or an entry without its `paymentId` or its `label`, `network` and `asset`, fires `zkpay-error`.
 
-The `detail` of a transfer event has the `transfer`. Its `match` is `expected` when the money counts for the channel. Anything else is another token or came over another network, and the element says so too. `theme` is `light`, `dark` or `auto`.
+The `detail` of a transfer event has the `transfer`. Its `match` is `expected` when the money counts for the channel. Anything else is another token or came over another network, and the element says so too. A transfer comes again after a reload, and when the customer goes back to its network. Its `tx_hash` and `source` tell whether you know it.
+
+The `detail` of `zkpay-error` has the `error`. When `<zkpay-channel>` can't reach the API, that is a `TransportError`. The address stays, and the element tries again. `theme` is `light`, `dark` or `auto`.
 
 Both elements also take `pay-origin`, and `<zkpay-channel>` takes `api-base-url` and `realtime-base-url`, for a zkpay that runs somewhere else, such as your own test setup.
 

@@ -231,7 +231,9 @@ describe('payments', () => {
       const anchor = anchorFromRegistry(snapshot, 'eip155', 1, NETWORKS.BASE_SEPOLIA);
       const zkpay = connect({ snapshot, anchorOverrides: { 'base-sepolia': anchor } });
 
-      await expect(zkpay.createPayment(USDC)).rejects.toThrow('is closed for new payments');
+      await expect(zkpay.createPayment(USDC)).rejects.toThrow(
+        'The contract that anchorOverrides names on Base Sepolia is closed for new payments',
+      );
       expect(api.requests).toEqual([]);
     });
 

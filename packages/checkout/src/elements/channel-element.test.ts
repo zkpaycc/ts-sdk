@@ -7,6 +7,14 @@ import { FOREIGN_WALLET, WALLETS, withStatus } from '../../../sdk/test/merchant.
 import { FakeSocket, FakeWebSocket } from '../../test/fake-socket.js';
 import { mint, toPayment, toTransfer } from '../../test/payment.js';
 import { ZkpayChannelElement, registerZkpayElements } from '../elements.js';
+import { renderQrSvg } from '../qr.js';
+
+/** What the browser makes of it, which writes some tags in its own way. */
+function toMarkup(html: string): string {
+  const place = document.createElement('div');
+  place.innerHTML = html;
+  return place.innerHTML;
+}
 
 registerZkpayElements();
 
@@ -34,7 +42,8 @@ describe('<zkpay-channel>', () => {
   const textOf = (selector: string): string | undefined =>
     element.shadowRoot?.querySelector(selector)?.textContent.trim();
   const findLink = () => element.shadowRoot?.querySelector('a');
-  const shownAddress = (): string | undefined => textOf('.address')?.replaceAll(' ', '');
+  const shownAddress = (): string | undefined => textOf('.address');
+  const shownQr = () => element.shadowRoot?.querySelector('.qr')?.innerHTML;
   const receive = (changes: Partial<Payment>): void => {
     FakeSocket.latest.receive({ payment: toPayment(minted, changes) });
   };
@@ -57,16 +66,16 @@ describe('<zkpay-channel>', () => {
   });
 
   it.each([
-    ['base-sepolia', WALLETS.evm, 'Base Sepolia / USDC'],
-    ['solana-devnet', WALLETS.solana, 'Solana Devnet / USDC'],
-    ['sui-testnet', WALLETS.sui, 'Sui Testnet / USDC'],
-  ])('shows the address of a payment on %s', async (network, destination, badge) => {
+    ['base-sepolia', WALLETS.evm, 'Base Sepolia'],
+    ['solana-devnet', WALLETS.solana, 'Solana Devnet'],
+    ['sui-testnet', WALLETS.sui, 'Sui Testnet'],
+  ])('shows the address of a payment on %s', async (network, destination, name) => {
     const { id, deposit } = await mint({ network, destination });
     await show({ 'payment-id': id, 'expected-destination': destination });
 
     expect(shownAddress()).toBe(deposit.address);
-    expect(textOf('.badge')).toBe(badge);
-    expect(element.shadowRoot?.querySelector('.qr svg')).not.toBeNull();
+    expect(textOf('.badge')).toBe(`${name} / USDC`);
+    expect(shownQr()).toBe(toMarkup(renderQrSvg(deposit.address, { label: `QR code for ${name} deposit address` })));
     expect(findLink()?.href).toBe(`https://pay.zkpay.cc/p/${id}`);
     expect(events).toEqual([]);
   });
@@ -228,6 +237,13 @@ describe('<zkpay-channel>', () => {
       expect(FakeSocket.latest.url).toContain(other.id);
     });
 
+    it('leaves the keyboard on the tab that the customer chose', async () => {
+      (tabs()[1] as HTMLButtonElement).focus();
+      await choose(1);
+
+      expect(element.shadowRoot?.activeElement).toBe(tabs()[1]);
+    });
+
     it('numbers those without a name', async () => {
       element.setAttribute(
         'channels',
@@ -255,12 +271,9 @@ describe('<zkpay-channel>', () => {
       expect(shownAddress()).toBe(other.deposit.address);
     });
 
-    it('shows no address for an entry whose expected wallet is missing', async () => {
+    it.each([null, undefined, ''])('shows no address when the expected wallet of an entry is %j', async (wallet) => {
       element.setAttribute('expected-destination', WALLETS.evm);
-      element.setAttribute(
-        'channels',
-        JSON.stringify([{ paymentId: minted.id, expectedDestination: null }]),
-      );
+      element.channels = [{ paymentId: minted.id, expectedDestination: wallet as string }];
       await settle();
 
       expect(shownAddress()).toBeUndefined();
@@ -327,6 +340,38 @@ describe('<zkpay-channel>', () => {
     await settle();
 
     expect(FakeSocket.opened.filter(({ isClosed }) => !isClosed)).toHaveLength(0);
+  });
+
+  it('follows nothing when the page removes it because of an error', async () => {
+    element = create({ 'payment-id': minted.id, 'pay-origin': 'pay.example' });
+    element.addEventListener('zkpay-error', () => {
+      element.remove();
+    });
+    document.body.append(element);
+    await settle();
+
+    expect(events).toHaveLength(1);
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+
+  it('reports no error once it left the page', async () => {
+    element = create({ 'payment-id': minted.id, 'expected-destination': FOREIGN_WALLET });
+    document.body.append(element);
+    await Promise.resolve();
+    element.remove();
+    await settle();
+
+    expect(events).toEqual([]);
+  });
+
+  it('loads and follows again when the page puts it back', async () => {
+    await show({ 'payment-id': minted.id });
+    element.remove();
+    document.body.append(element);
+    await settle();
+
+    expect(shownAddress()).toBe(minted.deposit.address);
+    expect(FakeSocket.opened.map(({ isClosed }) => isClosed)).toEqual([true, false]);
   });
 
   it('stops following when it leaves the page', async () => {
@@ -413,6 +458,18 @@ describe('<zkpay-channel>', () => {
       receive({ sequence: 1, transfers: [toTransfer({ asset })] });
 
       expect(textOf('.tx strong')).toBe(`erc20:${address}`);
+    });
+
+    it('lists the newest five, the newest first', () => {
+      const transfers = [1, 2, 3, 4, 5, 6].map((coins) =>
+        toTransfer({ tx_hash: `0x${String(coins)}`, amount: String(coins * 1_000_000) }),
+      );
+      receive({ sequence: 1, transfers });
+
+      const amounts = [...(element.shadowRoot?.querySelectorAll('.tx strong') ?? [])];
+      expect(amounts.map(({ textContent }) => textContent)).toEqual(
+        [6, 5, 4, 3, 2].map((coins) => `+${String(coins)}.00 USDC`),
+      );
     });
 
     it('hides a transfer that the chain dropped', () => {

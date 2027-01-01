@@ -39,7 +39,7 @@ function requireServed({ caip2 }: Network, scheme: string): void {
 
 export async function readChannelAddress(
   paymentId: string,
-  expectedDestination?: string | null,
+  expectedDestination?: string,
 ): Promise<ChannelAddress> {
   const decoded = decodeId(paymentId);
   const { networkRef, destination, scheme, anchor: contract } = decoded.fields;

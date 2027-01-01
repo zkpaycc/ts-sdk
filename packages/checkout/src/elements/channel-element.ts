@@ -30,7 +30,7 @@ const TRANSFER_EVENTS: Readonly<Record<string, string>> = {
 export interface ChannelEntry {
   readonly label?: string | null | undefined;
   readonly paymentId: string;
-  readonly expectedDestination?: string | undefined;
+  readonly expectedDestination?: string;
 }
 
 const ENTRY_FIELDS = Object.keys({
@@ -63,8 +63,8 @@ function renderAddress(address: string): string {
   const { groups, index } = markedGroup(address);
   return groups
     .map(escapeHtml)
-    .map((group, position) => (position === index ? `<span class="mark">${group}</span>` : group))
-    .join(' ');
+    .map((group, position) => `<span${position === index ? ' class="mark"' : ''}>${group}</span>`)
+    .join('');
 }
 
 function renderTabs(entries: readonly ChannelEntry[], active: number): string {
@@ -216,6 +216,12 @@ export class ZkpayChannelElement extends BaseElement {
     return list.length > 0 || paymentId === undefined ? list : [{ paymentId }];
   }
 
+  /** An entry that names a wallet without a value is a mistake, and no wish to go without the check. */
+  private findExpectedDestination(entry: ChannelEntry): string | undefined {
+    if ('expectedDestination' in entry) return entry.expectedDestination ?? '';
+    return this.getAttribute('expected-destination') ?? undefined;
+  }
+
   private reload(): void {
     this.loading.abort();
     this.loading = new AbortController();
@@ -232,8 +238,7 @@ export class ZkpayChannelElement extends BaseElement {
       const entry = entries[active];
       if (entry === undefined) return;
 
-      const { paymentId, expectedDestination = this.getAttribute('expected-destination') ?? undefined } = entry;
-      const channel = await readChannelAddress(paymentId, expectedDestination);
+      const channel = await readChannelAddress(entry.paymentId, this.findExpectedDestination(entry));
       if (signal.aborted) return;
       this.showChannel(tabs, channel);
       this.watch(channel, signal);
@@ -243,6 +248,7 @@ export class ZkpayChannelElement extends BaseElement {
   }
 
   private watch({ paymentId, asset }: ChannelAddress, signal: AbortSignal): void {
+    if (signal.aborted) return;
     const stop = watchZkpayPayment({
       paymentId,
       apiBaseUrl: readText(this, 'api-base-url'),
@@ -270,8 +276,11 @@ export class ZkpayChannelElement extends BaseElement {
   }
 
   private show({ entries, active }: Tabs, body: string): void {
+    const isOnTab = this.root.activeElement?.matches('.tab') ?? false;
     this.root.innerHTML = `<div class="card">${renderTabs(entries, active)}${body}</div>`;
-    for (const [index, tab] of this.root.querySelectorAll('.tab').entries()) {
+    const tabs = [...this.root.querySelectorAll<HTMLElement>('.tab')];
+    if (isOnTab) tabs[active]?.focus();
+    for (const [index, tab] of tabs.entries()) {
       tab.addEventListener('click', () => {
         if (index === active) return;
         this.activeId = entries[index]?.paymentId;

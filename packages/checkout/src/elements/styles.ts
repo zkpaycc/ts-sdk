@@ -134,6 +134,7 @@ const CSS = `
   padding: 10px 12px;
   overflow-wrap: anywhere;
 }
+.address span { display: inline-block; margin-inline-end: 1ch; }
 .mark {
   background: color-mix(in srgb, var(--zkpay-primary) 12%, transparent);
   border-bottom: 2px solid var(--zkpay-primary);

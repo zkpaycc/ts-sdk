@@ -58,6 +58,19 @@ describe('openZkpayCheckout', () => {
       expect(assign).toHaveBeenCalledWith(checkoutUrl);
     });
 
+    it.each([undefined, null, ''])('makes the link itself when the one it gets is %j', (link) => {
+      openZkpayCheckout({ checkoutUrl: link as string, paymentId: 'zkpay1abc' });
+
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+
+    it('takes null for an option that is not set', () => {
+      const unset = { mode: null, payOrigin: null } as unknown as OpenZkpayCheckoutOptions;
+
+      expect(openZkpayCheckout({ paymentId: 'zkpay1abc', ...unset }).mode).toBe('redirect');
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+    });
+
     it('is used instead of a popup in a narrow window', () => {
       vi.stubGlobal('innerWidth', 390);
 
@@ -77,6 +90,11 @@ describe('openZkpayCheckout', () => {
     ['nothing', {}, 'needs the checkoutUrl or the paymentId'],
     ['text that is no payment id', { paymentId: 'abc' }, 'needs the checkoutUrl or the paymentId'],
     ['a link without a payment', { checkoutUrl: 'https://pay.zkpay.cc/' }, 'needs the checkoutUrl'],
+    [
+      'a link and an id of two payments',
+      { checkoutUrl: CHECKOUT_URL, paymentId: 'zkpay1other' },
+      'belong to different payments',
+    ],
     ['a script', { checkoutUrl: 'javascript:alert(1)//p/zkpay1abc' }, 'https:// or http://'],
     [
       'a script as the origin',
@@ -99,7 +117,10 @@ describe('openZkpayCheckout', () => {
     };
     let handle: CheckoutHandle | undefined;
     const openPopup = (checkoutUrl = CHECKOUT_URL): CheckoutHandle => {
-      handle = openZkpayCheckout({ checkoutUrl, mode: 'popup', ...listeners });
+      handle = openZkpayCheckout({
+        ...{ checkoutUrl, paymentId: 'zkpay1abc', mode: 'popup' },
+        ...listeners,
+      });
       return handle;
     };
     const send = (type: string, changes: Record<string, unknown> = {}): void => {
@@ -163,6 +184,22 @@ describe('openZkpayCheckout', () => {
       expect(listeners.onPaid).not.toHaveBeenCalled();
     });
 
+    it('listens to the checkout that a link of the shop leads to', () => {
+      openPopup('https://shop.example/checkout/4411');
+      send('paid');
+
+      expect(listeners.onPaid).toHaveBeenCalledOnce();
+    });
+
+    it('reports once when the customer opens the checkout again in the same window', async () => {
+      const first = openPopup();
+      openPopup();
+      await first.closed;
+      send('paid');
+
+      expect(listeners.onPaid).toHaveBeenCalledOnce();
+    });
+
     it('notices that the customer closed the window, and then stops listening', async () => {
       const { closed } = openPopup();
       popup.closed = true;
@@ -173,6 +210,7 @@ describe('openZkpayCheckout', () => {
 
       expect(listeners.onClose).toHaveBeenCalledOnce();
       expect(listeners.onPaid).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('can be closed by the page', async () => {

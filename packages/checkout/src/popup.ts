@@ -43,6 +43,8 @@ export interface CheckoutHandle {
 interface CheckoutTarget {
   readonly paymentId: string;
   readonly url: URL;
+  /** A link of the shop can lead to the checkout, so the popup reports from either. */
+  readonly origins: readonly string[];
 }
 
 const DEFAULT_WIDTH = 480;
@@ -51,20 +53,25 @@ const MOBILE_BREAKPOINT = 640;
 const CLOSE_POLL_MS = 300;
 const PAYMENT_PATH = /\/p\/(zkpay1[0-9a-z]+)/i;
 
-function resolveTarget({
-  checkoutUrl,
-  paymentId,
-  payOrigin,
-}: OpenZkpayCheckoutOptions): CheckoutTarget {
-  const page = toPaymentPage((paymentId ?? '').trim().toLowerCase(), payOrigin);
-  const url = checkoutUrl == null ? page : toPageUrl(checkoutUrl, page.origin);
-  const [, shownId] = [url.pathname, url.hash, page.pathname]
-    .map((text) => PAYMENT_PATH.exec(text))
-    .find((match) => match !== null) ?? [];
-  if (shownId === undefined) {
+function readPaymentId({ pathname, hash }: URL): string | undefined {
+  const match = PAYMENT_PATH.exec(pathname) ?? PAYMENT_PATH.exec(hash);
+  return match?.[1]?.toLowerCase();
+}
+
+function resolveTarget(options: OpenZkpayCheckoutOptions): CheckoutTarget {
+  const givenId = (options.paymentId ?? '').trim().toLowerCase();
+  const link = (options.checkoutUrl ?? '').trim();
+  const page = toPaymentPage(givenId, options.payOrigin);
+  const url = link === '' ? page : toPageUrl(link, page.origin);
+  const linkedId = readPaymentId(url);
+  const paymentId = linkedId ?? readPaymentId(page);
+  if (paymentId === undefined) {
     throw new Error('openZkpayCheckout needs the checkoutUrl or the paymentId of a payment');
   }
-  return { paymentId: shownId.toLowerCase(), url };
+  if (linkedId !== undefined && givenId !== '' && linkedId !== givenId) {
+    throw new Error('The checkoutUrl and the paymentId belong to different payments');
+  }
+  return { paymentId, url, origins: [url.origin, page.origin] };
 }
 
 /** The settings go behind the `#`, so that no server sees them. A route there keeps its place. */
@@ -104,9 +111,12 @@ function isMessageAbout(paymentId: string, data: unknown): data is CheckoutEvent
   return typeof type === 'string' && typeof id === 'string' && id.toLowerCase() === paymentId;
 }
 
+/** Every checkout opens in the same window, so a new one takes the place of the last. */
+let finishLast: (() => void) | undefined;
+
 function followPopup(
   popup: Window,
-  { paymentId, url: { origin } }: CheckoutTarget,
+  { paymentId, origins }: CheckoutTarget,
   { onReady, onSeen, onPaid, onDone, onCancel, onClose }: OpenZkpayCheckoutOptions,
 ): Pick<CheckoutHandle, 'close' | 'closed'> {
   const following = new AbortController();
@@ -123,6 +133,9 @@ function followPopup(
     onClose?.();
   }
 
+  finishLast?.();
+  finishLast = finish;
+
   function close(): void {
     popup.close();
     finish();
@@ -134,8 +147,9 @@ function followPopup(
 
   window.addEventListener(
     'message',
-    ({ data, origin: sender, source }: MessageEvent<unknown>) => {
-      if (sender !== origin || source !== popup || !isMessageAbout(paymentId, data)) return;
+    ({ data, origin, source }: MessageEvent<unknown>) => {
+      if (source !== popup || !origins.includes(origin)) return;
+      if (!isMessageAbout(paymentId, data)) return;
       switch (data.type) {
         case 'zkpay:checkout:ready':
           onReady?.(data);
@@ -162,12 +176,13 @@ function followPopup(
 }
 
 export function openZkpayCheckout(options: OpenZkpayCheckoutOptions): CheckoutHandle {
-  const { mode = 'redirect', width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT } = options;
   const target = resolveTarget(options);
-  if (mode === 'redirect' || window.innerWidth < MOBILE_BREAKPOINT) return redirectTo(target);
+  const isPopup = options.mode === 'popup' && window.innerWidth >= MOBILE_BREAKPOINT;
+  if (!isPopup) return redirectTo(target);
 
   const checkoutUrl = toPopupUrl(target.url, window.location.origin);
-  const popup = openWindow(checkoutUrl, width, height);
+  const { width, height } = options;
+  const popup = openWindow(checkoutUrl, width ?? DEFAULT_WIDTH, height ?? DEFAULT_HEIGHT);
   if (popup === null) return redirectTo(target);
   return {
     mode: 'popup',

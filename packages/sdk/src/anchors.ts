@@ -98,8 +98,11 @@ export function anchorForNewPayment(
   override?: VerifiedAnchor,
 ): VerifiedAnchor {
   if (override !== undefined) {
-    if (isListedAsClosed(chains, network, adapter, override)) throw notOpenError(chains, network);
-    return override;
+    if (!isListedAsClosed(chains, network, adapter, override)) return override;
+    throw new UnsupportedAnchorError(
+      `The contract that anchorOverrides names on ${network.name} is closed for new payments. Leave it out to use the open one`,
+      'not-deployed',
+    );
   }
   for (const scheme of adapter.schemes.toSorted((a, b) => b - a)) {
     const deployment = findOpenDeployment(chains, network, scheme);

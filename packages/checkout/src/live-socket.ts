@@ -8,10 +8,11 @@ interface LiveSocketOptions {
   readonly onOpen: () => void;
   readonly onMessage: (data: string) => void;
   readonly onClose: () => void;
+  readonly signal: AbortSignal;
 }
 
 function withJitter(pause: number): number {
-  return pause * (0.5 + Math.random());
+  return (pause * (1 + Math.random())) / 2;
 }
 
 export function keepSocketOpen({
@@ -20,7 +21,8 @@ export function keepSocketOpen({
   onOpen,
   onMessage,
   onClose,
-}: LiveSocketOptions): () => void {
+  signal,
+}: LiveSocketOptions): void {
   let failures = 0;
   let socket: WebSocket | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
@@ -85,10 +87,10 @@ export function keepSocketOpen({
       if (socket === current) connectLater();
     });
   }
-  connect();
 
-  return () => {
+  signal.addEventListener('abort', () => {
     clearTimeout(reconnect);
     hangUp();
-  };
+  });
+  connect();
 }

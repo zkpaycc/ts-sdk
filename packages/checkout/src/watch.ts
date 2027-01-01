@@ -1,7 +1,6 @@
 import { decodeId } from '@zkpay/core';
 import { DEFAULT_ENDPOINTS } from '@zkpay/registry';
 import {
-  TransportError,
   isDetectedInFull,
   isPaid,
   parsePayment,
@@ -9,6 +8,8 @@ import {
   type PaymentTransfer,
 } from '@zkpay/sdk';
 import { keepSocketOpen } from './live-socket.js';
+import { requestPayment } from './payment-request.js';
+import { keepReading, type FailedRead } from './polling.js';
 
 export interface WatchZkpayPaymentOptions {
   readonly paymentId: string;
@@ -28,7 +29,9 @@ export interface WatchZkpayPaymentOptions {
 type Callbacks = Pick<WatchZkpayPaymentOptions, 'onUpdate' | 'onSeen' | 'onPaid' | 'onTransfer'>;
 
 const DEFAULT_POLL_MS = 5_000;
-const READ_TIMEOUT_MS = 12_000;
+
+/** Browsers refuse a `fetch` that is called as a method of another object. */
+const callFetch: typeof globalThis.fetch = (url, init) => globalThis.fetch(url, init);
 
 function toPaymentUrl(baseUrl: string, paymentId: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/v2/payments/${encodeURIComponent(paymentId)}`;
@@ -48,7 +51,7 @@ function paymentIn(message: string): unknown {
 
 function createReporter(
   { onUpdate, onSeen, onPaid, onTransfer }: Callbacks,
-  isStopped: () => boolean,
+  stopped: AbortSignal,
 ) {
   const reportedTransfers = new Set<string>();
   let lastSequence = -1;
@@ -57,7 +60,7 @@ function createReporter(
 
   function reportTransfer(transfer: PaymentTransfer, payment: PayerPayment): void {
     const key = [transfer.network, transfer.tx_hash, transfer.source, transfer.status].join(' ');
-    if (isStopped() || reportedTransfers.has(key)) return;
+    if (stopped.aborted || reportedTransfers.has(key)) return;
     reportedTransfers.add(key);
     onTransfer?.(transfer, payment);
   }
@@ -68,104 +71,72 @@ function createReporter(
     onUpdate?.(payment);
     for (const transfer of payment.transfers) reportTransfer(transfer, payment);
     const isSeen = payment.status === 'seen' || isDetectedInFull(payment);
-    if (isSeen && !hasReportedSeen && !isStopped()) {
+    if (isSeen && !hasReportedSeen && !stopped.aborted) {
       hasReportedSeen = true;
       onSeen?.(payment);
     }
-    if (isPaid(payment) && !hasReportedPaid && !isStopped()) {
+    if (isPaid(payment) && !hasReportedPaid && !stopped.aborted) {
       hasReportedPaid = true;
       onPaid?.(payment);
     }
   };
 }
 
-export function watchZkpayPayment({
-  apiBaseUrl = DEFAULT_ENDPOINTS.api,
-  realtimeBaseUrl = DEFAULT_ENDPOINTS.realtime,
-  pollIntervalMs = DEFAULT_POLL_MS,
-  fetchFn = (url, init) => globalThis.fetch(url, init),
-  WebSocketCtor = globalThis.WebSocket,
-  onError,
-  ...options
-}: WatchZkpayPaymentOptions): () => void {
+export function watchZkpayPayment(options: WatchZkpayPaymentOptions): () => void {
   const paymentId = options.paymentId.trim().toLowerCase();
   decodeId(paymentId);
-  const url = toPaymentUrl(apiBaseUrl, paymentId);
-  let isStopped = false;
-  let reading: Promise<void> | undefined;
-  let connection: symbol | undefined;
-  let connectionOfLastRead: symbol | undefined;
-  const report = createReporter(options, () => isStopped);
+  const apiBaseUrl = options.apiBaseUrl ?? DEFAULT_ENDPOINTS.api;
+  const realtimeBaseUrl = options.realtimeBaseUrl ?? DEFAULT_ENDPOINTS.realtime;
+  const stopping = new AbortController();
+  const { signal } = stopping;
+  const report = createReporter(options, signal);
 
   function parseAnswer(answer: unknown): PayerPayment | undefined {
     try {
       return parsePayment(paymentId, answer);
     } catch (error: unknown) {
-      onError?.(error);
+      options.onError?.(error);
       return undefined;
     }
   }
 
-  async function ask(): Promise<unknown> {
-    const response = await fetchFn(url, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  async function read(): Promise<FailedRead | undefined> {
+    const answer = await requestPayment({
+      url: toPaymentUrl(apiBaseUrl, paymentId),
+      apiBaseUrl,
+      fetchFn: options.fetchFn ?? callFetch,
+      signal,
     });
-    if (response.ok) return await response.json();
-    throw new TransportError(`HTTP ${String(response.status)} from ${apiBaseUrl}`);
-  }
-
-  async function read(): Promise<void> {
-    const during = connection;
-    let answer: unknown;
-    try {
-      answer = await ask();
-    } catch (error: unknown) {
-      if (!isStopped) onError?.(error);
-      return;
+    if (signal.aborted) return undefined;
+    if ('error' in answer) {
+      options.onError?.(answer.error);
+      return answer;
     }
-    if (isStopped) return;
-    const payment = parseAnswer(answer);
-    if (payment === undefined) return;
-    connectionOfLastRead = during;
+    const payment = parseAnswer(answer.body);
+    if (payment === undefined) return { retryAfterMs: 0 };
     report(payment);
+    return undefined;
   }
 
-  function readUnlessReading(): void {
-    if (isStopped) return;
-    reading ??= read().finally(() => {
-      reading = undefined;
-    });
-  }
-
-  /** The socket only tells what is new, so whatever changed before it opened has to be read. */
-  function readUnlessLive(): void {
-    if (connection === undefined || connection !== connectionOfLastRead) readUnlessReading();
-  }
-
-  const closeSocket = keepSocketOpen({
+  const polling = keepReading({
+    intervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
+    read,
+    signal,
+  });
+  keepSocketOpen({
     url: toSocketUrl(realtimeBaseUrl, paymentId),
-    WebSocketCtor,
-    onOpen: () => {
-      connection = Symbol('connection');
-      if (reading === undefined) readUnlessReading();
-      else void reading.finally(readUnlessReading);
-    },
+    WebSocketCtor: options.WebSocketCtor ?? globalThis.WebSocket,
+    onOpen: polling.rest,
     onMessage: (data) => {
       const news = paymentIn(data);
       const payment = news === undefined ? undefined : parseAnswer(news);
       if (payment !== undefined) report(payment);
     },
-    onClose: () => {
-      connection = undefined;
-    },
+    onClose: polling.resume,
+    signal,
   });
-  const polling = setInterval(readUnlessLive, pollIntervalMs);
-  readUnlessReading();
 
   return () => {
-    isStopped = true;
-    clearInterval(polling);
-    closeSocket();
+    stopping.abort();
   };
 }

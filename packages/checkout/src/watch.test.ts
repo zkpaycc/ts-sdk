@@ -46,7 +46,7 @@ describe('watchZkpayPayment', () => {
     answerWith(toPayment(minted));
     FakeSocket.opened = [];
     FakeSocket.isBlocked = false;
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.spyOn(Math, 'random').mockReturnValue(1);
     vi.useFakeTimers();
   });
 
@@ -54,6 +54,7 @@ describe('watchZkpayPayment', () => {
     stop?.();
     stop = undefined;
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.restoreAllMocks();
   });
@@ -74,6 +75,19 @@ describe('watchZkpayPayment', () => {
 
     expect(fetchFn.mock.calls[0]?.[0]).toBe(`https://api.zkpay.cc/v2/payments/${minted.id}`);
     expect(FakeSocket.latest.url).toBe(`wss://rt.zkpay.cc/v2/payments/${minted.id}/ws`);
+  });
+
+  it('takes null for an option that is not set', async () => {
+    vi.stubGlobal('fetch', fetchFn);
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    const unset = { apiBaseUrl: null, realtimeBaseUrl: null, pollIntervalMs: null, fetchFn: null, WebSocketCtor: null };
+    start(unset as unknown as Partial<WatchZkpayPaymentOptions>);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    expect(fetchFn.mock.calls.map(([url]) => url)).toEqual(
+      Array.from({ length: 2 }, () => `https://api.zkpay.cc/v2/payments/${minted.id}`),
+    );
+    expect(FakeSocket.latest.url).toContain('wss://rt.zkpay.cc/');
   });
 
   it('refuses text that is no payment id before it asks anybody', () => {
@@ -302,7 +316,7 @@ describe('watchZkpayPayment', () => {
 
     it.each([
       [0, 500],
-      [0.999, 1_499],
+      [1, 1_000],
     ])('does not come back together with all other pages: %d', async (random, pause) => {
       vi.spyOn(Math, 'random').mockReturnValue(random);
       start();
@@ -330,38 +344,105 @@ describe('watchZkpayPayment', () => {
     });
   });
 
-  it('gives up on a read after 12 seconds and asks again', async () => {
-    const lost = new DOMException('The operation timed out', 'TimeoutError');
-    const timeout = new AbortController();
-    const waitFor = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal);
-    fetchFn.mockImplementationOnce(
-      (_, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => {
-            reject(lost);
-          });
-        }),
-    );
-    start();
-    timeout.abort();
-    await vi.advanceTimersByTimeAsync(POLL_MS);
+  describe('when the API does not answer', () => {
+    const hangUntilAborted = (): void => {
+      fetchFn.mockImplementationOnce(
+        (_, init) =>
+          new Promise((_resolve, reject) => {
+            const { signal } = init ?? {};
+            signal?.addEventListener('abort', () => {
+              reject(signal.reason as Error);
+            });
+          }),
+      );
+    };
 
-    expect(waitFor).toHaveBeenCalledWith(12_000);
-    expect(listeners.onError).toHaveBeenCalledWith(lost);
-    expect(sequences()).toEqual([0]);
+    it('gives up after 12 seconds and asks again', async () => {
+      hangUntilAborted();
+      start();
+      await vi.advanceTimersByTimeAsync(11_999);
+      expect(listeners.onError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(listeners.onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'TransportError',
+          message: 'No usable answer from https://api.example/',
+          cause: expect.objectContaining({ name: 'TimeoutError' }) as unknown,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(sequences()).toEqual([0]);
+    });
+
+    it('goes on when the fetch of the page ignores the timeout', async () => {
+      fetchFn.mockImplementationOnce(() => new Promise(() => undefined));
+      start();
+      await vi.advanceTimersByTimeAsync(12_000 + POLL_MS);
+
+      expect(sequences()).toEqual([0]);
+    });
+
+    it('ends the request when the page stops it', () => {
+      hangUntilAborted();
+      start();
+      stop?.();
+
+      expect(fetchFn.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    });
+
+    it.each<[string, () => Response | Promise<Response>, string]>([
+      ['a refusal', () => new Response('{}', { status: 404 }), 'HTTP 404 from https://api.example/'],
+      ['a lost connection', () => Promise.reject(new TypeError('Failed to fetch')), 'No usable answer'],
+      ['text that is no JSON', () => new Response('<html>'), 'No usable answer'],
+    ])('reports %s as a TransportError and goes on', async (_, failure, message) => {
+      answer = failure;
+      start();
+      await settle();
+      expect(listeners.onError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          name: 'TransportError',
+          message: expect.stringContaining(message) as string,
+        }),
+      );
+
+      answerWith(toPayment(minted));
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(sequences()).toEqual([0]);
+    });
+
+    it.each(['open', 'closed'])('asks less often, once a minute in the end, socket %s', async (socket) => {
+      answer = () => new Response('{}', { status: 404 });
+      start();
+      if (socket === 'open') FakeSocket.latest.open();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      fetchFn.mockClear();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(fetchFn).toHaveBeenCalledTimes(10);
+    });
+
+    it('waits as long as the API says', async () => {
+      answer = () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } });
+      start();
+      await settle();
+      FakeSocket.latest.open();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+
+      answerWith(toPayment(minted));
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(sequences()).toEqual([0]);
+    });
   });
 
-  it('reports a refused read and goes on', async () => {
-    answer = () => new Response('{}', { status: 404 });
+  it('connects no more when it is stopped between two attempts', async () => {
     start();
-    await settle();
-    expect(listeners.onError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'HTTP 404 from https://api.example/' }),
-    );
+    FakeSocket.latest.drop();
+    stop?.();
+    await vi.advanceTimersByTimeAsync(60_000);
 
-    answerWith(toPayment(minted));
-    await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(sequences()).toEqual([0]);
+    expect(FakeSocket.opened).toHaveLength(1);
   });
 
   it('names an API behind the own server of the shop', async () => {
