@@ -72,6 +72,10 @@ describe('the plan for a payment on Sui', () => {
       expect(await plan([30n, 20n], 5n, contested)).toEqual([5n, 30n, 20n]);
     });
 
+    it('moves no single unit of the address balance alone, because the contract leaves it', async () => {
+      expect(await plan([30n, 20n], 1n, contested)).toEqual([31n, 20n]);
+    });
+
     it('takes coins of one unit together, because one alone stays', async () => {
       expect(await plan([1n, 1n, 1n], 0n, contested)).toEqual([3n]);
     });
