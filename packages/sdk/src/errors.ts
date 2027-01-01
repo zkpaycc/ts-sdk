@@ -113,15 +113,18 @@ export class PaymentUnconfirmedError extends ZkpayError {
   override readonly name = 'PaymentUnconfirmedError';
   /** For `wallet_getCallsStatus`, if the payment went out as a batch and the wallet named it. */
   readonly batchId: string | undefined;
-  /** Of the transaction on Solana, to look it up. */
-  readonly signature: string | undefined;
-  /** Of the transaction on Solana, which can't arrive any more once the network is past it. */
+  /** To look the transaction up, if it is known. On Solana, this is its signature. */
+  readonly txHash: string | undefined;
+  /**
+   * A transaction on Solana can't arrive any more once the network is past this height. Not set when
+   * the wallet chose the lifetime itself.
+   */
   readonly lastValidBlockHeight: bigint | undefined;
 
   constructor(
     options: ErrorOptions & {
       readonly batchId?: string;
-      readonly signature?: string;
+      readonly txHash?: string;
       readonly lastValidBlockHeight?: bigint | undefined;
     } = {},
   ) {
@@ -131,7 +134,7 @@ export class PaymentUnconfirmedError extends ZkpayError {
       options,
     );
     this.batchId = options.batchId;
-    this.signature = options.signature;
+    this.txHash = options.txHash;
     this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }

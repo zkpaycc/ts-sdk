@@ -10,6 +10,7 @@ import {
   type KeyPairSigner,
   type Nonce,
   type TransactionModifyingSigner,
+  type TransactionWithLifetime,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROGRAM_ID, SolanaCluster } from '../../test/solana/cluster.js';
@@ -170,7 +171,7 @@ describe('a Solana payment', () => {
     describe('when the answer to the transaction is lost', () => {
       const unconfirmed = {
         name: 'PaymentUnconfirmedError',
-        signature: expect.toSatisfy(isSignature) as string,
+        txHash: expect.toSatisfy(isSignature) as string,
         lastValidBlockHeight: 1_150n,
         cause: { name: 'TransportError' },
       };
@@ -224,12 +225,17 @@ describe('a Solana payment', () => {
         await expect(send(plan)).rejects.toMatchObject(unconfirmed);
       });
 
-      it('names no last block height when the wallet signs with a durable nonce', async () => {
+      it.each<[string, TransactionWithLifetime['lifetimeConstraint']]>([
+        [
+          'a durable nonce',
+          { nonce: NEW_WALLET as Nonce, nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT) },
+        ],
+        [
+          'a blockhash of its own, whose end Kit does not know',
+          { blockhash: NEW_WALLET as Blockhash, lastValidBlockHeight: 2n ** 64n - 1n },
+        ],
+      ])('names no last block height when the wallet signs with %s', async (_label, lifetimeConstraint) => {
         const plan = await prepare(payment, 2_000_000n);
-        const lifetimeConstraint = {
-          nonce: NEW_WALLET as Nonce,
-          nonceAccountAddress: address(OTHER_TOKEN_ACCOUNT),
-        };
         const signer: TransactionModifyingSigner = {
           address: payer.address,
           modifyAndSignTransactions: (transactions) =>
@@ -258,6 +264,33 @@ describe('a Solana payment', () => {
             : undefined;
 
         await expect(send(plan)).rejects.toMatchObject(unconfirmed);
+      });
+    });
+
+    describe('when it is sent again with the same blockhash', () => {
+      let plan: SolanaPaymentPlan;
+
+      beforeEach(async () => {
+        plan = await prepare(payment, 2_000_000n);
+      });
+
+      it('pays once and names the same transaction', async () => {
+        const first = await send(plan);
+
+        await expect(send(plan)).resolves.toEqual(first);
+        expect(cluster.coinBalance(MERCHANT)).toBe(rent + 1_990_000n);
+      });
+
+      it('does not pass for a payment that was never sent while its outcome is unknown', async () => {
+        const { signature } = await send(plan);
+        cluster.intercept = ({ method }) =>
+          method === 'getSignatureStatuses' ? { result: { value: [null] } } : undefined;
+
+        await expect(send(plan)).rejects.toMatchObject({
+          name: 'PaymentUnconfirmedError',
+          txHash: signature,
+          lastValidBlockHeight: 1_150n,
+        });
       });
     });
 

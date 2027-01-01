@@ -209,8 +209,8 @@ Every error extends `ZkpayError` and has a `code`.
 | `WebhookVerificationError` | A webhook did not pass a check |
 | `WrongNetworkError`, `RpcError`, `BalanceUnreadableError` | An RPC or the payer's wallet is on another network, or an RPC refused the request or did not return a balance |
 | `PaymentFailedError` | The payment was tried and moved no money, so it can be sent again. On Solana and Sui, `cause` has the reason |
-| `PaymentUnconfirmedError` | A payment went out, but nobody says yet whether it went through. It can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later. On Solana, ask `getSignatureStatuses` for the `signature` with `searchTransactionHistory: true`. It can't arrive any more when the network still doesn't know it after the block height has passed `lastValidBlockHeight`, about a minute later |
-| `PaymentRefusedError` | A payment on Solana is tried when you plan it and again just before it goes out. The network would not take it, so nothing was sent. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
+| `PaymentUnconfirmedError` | A payment went out, but nobody says yet whether it went through. It can still arrive, so don't send it again before you know that it failed. `getPayment` shows it once it has arrived. For a batch on EVM, the wallet may answer `wallet_getCallsStatus` for the `batchId` later. On Solana, ask `getSignatureStatuses` for the `txHash` with `searchTransactionHistory: true`. It can't arrive any more when the network still doesn't know it after the block height has passed `lastValidBlockHeight`, about a minute later. That height is not set when the wallet chose a blockhash or a nonce itself |
+| `PaymentRefusedError` | The network would not take a payment on Solana, so nothing was sent. The SDK tries it when you plan it and again just before it sends it. `reason` is `insufficient_funds`, `amount_too_small`, `destination_frozen`, `unknown_token` or `other` |
 
 ## Any token
 
@@ -258,7 +258,7 @@ Each `/pay` is for a wallet or a checkout that sends the payment itself. It has 
 | Solana | `prepareSolanaPayment`, which also tries the payment on your RPC | `sendSolanaPayment` | `decodeSolanaPaymentReceipt` |
 | Sui | `buildSuiPaymentTransaction` | `sendSuiPayment` | `decodeSuiPaymentReceipt` |
 
-When sending fails with a `PaymentFailedError`, nothing was paid. On Sui its `cause.$kind` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error from sending, look first whether the payment went through.
+When sending fails with a `PaymentFailedError` or a `PaymentRefusedError`, nothing was paid. On Sui, the `cause.$kind` of a `PaymentFailedError` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error from sending, look first whether the payment went through. With `signAndSend`, your app sends the Solana payment, so the SDK neither tries it again nor looks it up.
 
 Each `/sweep` builds the call that makes the contract forward the money. `buildSweep` builds the transaction and never signs it, `simulateSweep` tries it without sending, and `readSweepOutcome` reads what really moved after you sent it. Always read the outcome: when the destination refuses the money, the contract keeps it and the transaction still succeeds. `computeProtocolFee` from `@zkpay/sdk` splits an amount into what the merchant gets and the fee, the same way on every network.
 
