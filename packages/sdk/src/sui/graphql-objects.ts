@@ -1,9 +1,9 @@
 import { base64 } from '@scure/base';
-import type { SuiObjectInfo, SuiPackageInfo } from '@zkpay/core';
+import type { SuiObjectInfo } from '@zkpay/core';
+import { TransportError } from '../errors.js';
 import { normalizeSuiAddress } from './address.js';
 import type { SuiObjectMetadata } from './anchor.js';
 import type { GraphqlQuery, Nullable } from './graphql.js';
-import { isImmutablePublish, type TransactionCommand } from './publish.js';
 
 interface ObjectNode {
   readonly address: string;
@@ -13,33 +13,12 @@ interface ObjectNode {
   }>;
 }
 
-interface CommandNode {
-  readonly __typename: string;
-  readonly function?: { readonly fullyQualifiedName: string };
-  readonly arguments?: readonly { readonly cmd?: number }[];
+interface TransactionNode {
+  readonly transactionBcs?: Nullable<string>;
 }
 
 interface PackageNode {
-  readonly asMovePackage?: Nullable<{
-    readonly modules?: Nullable<{
-      readonly nodes: readonly { readonly name: string; readonly bytes: string }[];
-    }>;
-    readonly linkage?: Nullable<
-      readonly { readonly originalId: string; readonly upgradedId: string }[]
-    >;
-  }>;
-  readonly previousTransaction?: Nullable<{
-    readonly kind?: Nullable<{
-      readonly commands?: {
-        readonly pageInfo: { readonly hasNextPage: boolean };
-        readonly nodes: readonly CommandNode[];
-      };
-    }>;
-  }>;
-}
-
-interface TransactionData {
-  readonly transaction?: Nullable<{ readonly transactionBcs?: Nullable<string> }>;
+  readonly previousTransaction?: Nullable<TransactionNode>;
 }
 
 const OBJECT_QUERY = `
@@ -51,30 +30,9 @@ query ($id: SuiAddress!) {
   }
 }`;
 
-const PACKAGE_QUERY = `
+const PUBLISH_QUERY = `
 query ($id: SuiAddress!) {
-  object(address: $id) {
-    asMovePackage {
-      modules(first: 50) { nodes { name bytes } }
-      linkage { originalId upgradedId }
-    }
-    previousTransaction {
-      kind {
-        ... on ProgrammableTransaction {
-          commands(first: 2) {
-            pageInfo { hasNextPage }
-            nodes {
-              __typename
-              ... on MoveCallCommand {
-                function { fullyQualifiedName }
-                arguments { ... on TxResult { cmd } }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+  object(address: $id) { previousTransaction { transactionBcs } }
 }`;
 
 const TRANSACTION_QUERY = `
@@ -93,35 +51,13 @@ function toObjectInfo({ address, owner, asMoveObject }: ObjectNode): SuiObjectIn
   };
 }
 
-function toTransactionCommand(node: CommandNode): TransactionCommand {
-  if (node.__typename === 'PublishCommand') return { kind: 'publish' };
-  if (node.function === undefined) return { kind: 'other' };
-  return {
-    kind: 'move-call',
-    target: node.function.fullyQualifiedName,
-    argumentCommands: node.arguments?.map(({ cmd }) => cmd) ?? [],
-  };
-}
+const readBytes = (transaction: Nullable<TransactionNode>): Uint8Array | undefined =>
+  transaction?.transactionBcs ? base64.decode(transaction.transactionBcs) : undefined;
 
-function toPackageInfo(
-  packageId: string,
-  { asMovePackage, previousTransaction }: PackageNode,
-): SuiPackageInfo | null {
-  if (!asMovePackage) return null;
-  const modules = asMovePackage.modules?.nodes ?? [];
-  const linkage = asMovePackage.linkage?.flatMap(({ originalId, upgradedId }) => [
-    normalizeSuiAddress(originalId),
-    normalizeSuiAddress(upgradedId),
-  ]);
-  const commands = previousTransaction?.kind?.commands;
-  return {
-    packageId,
-    modules: Object.fromEntries(modules.map(({ name, bytes }) => [name, base64.decode(bytes)])),
-    immutable:
-      isImmutablePublish(commands?.nodes.map(toTransactionCommand)) &&
-      commands?.pageInfo.hasNextPage === false,
-    ...(linkage === undefined ? {} : { linkage }),
-  };
+function readPublish({ previousTransaction }: PackageNode): Uint8Array {
+  const bytes = readBytes(previousTransaction);
+  if (bytes !== undefined) return bytes;
+  throw new TransportError('The transaction that published the package could not be read');
 }
 
 /** `null` says that the object does not exist. An absent field says nothing. */
@@ -135,22 +71,22 @@ export function objectQuery(
   };
 }
 
-export function packageQuery(
-  id: string,
-): GraphqlQuery<{ readonly object?: PackageNode | null }, SuiPackageInfo | null> {
+export function publishQuery(
+  packageId: string,
+): GraphqlQuery<{ readonly object?: PackageNode | null }, Uint8Array | null> {
   return {
-    query: PACKAGE_QUERY,
-    variables: { id },
-    read: ({ object }) => object && toPackageInfo(id, object),
+    query: PUBLISH_QUERY,
+    variables: { id: packageId },
+    read: ({ object }) => object && readPublish(object),
   };
 }
 
-/** The caller has to check the bytes against the digest. */
-export function transactionQuery(digest: string): GraphqlQuery<TransactionData, Uint8Array> {
+export function transactionQuery(
+  digest: string,
+): GraphqlQuery<{ readonly transaction?: Nullable<TransactionNode> }, Uint8Array> {
   return {
     query: TRANSACTION_QUERY,
     variables: { digest },
-    read: ({ transaction }) =>
-      transaction?.transactionBcs ? base64.decode(transaction.transactionBcs) : undefined,
+    read: ({ transaction }) => readBytes(transaction),
   };
 }

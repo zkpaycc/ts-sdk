@@ -31,7 +31,7 @@ export class FakeSuiNode {
 
   static async start(): Promise<FakeSuiNode> {
     const server = createServer();
-    const node = new FakeSuiNode(await FakeSuiChain.create(), server);
+    const node = new FakeSuiNode(new FakeSuiChain(), server);
     server.on('request', (request, response) => {
       void buffer(request).then(async (body) => {
         const asked = { method: request.url?.split('/').at(-1) ?? '', body };
