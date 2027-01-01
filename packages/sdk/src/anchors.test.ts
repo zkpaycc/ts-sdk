@@ -78,6 +78,14 @@ describe('the contract for a new payment', () => {
     },
   );
 
+  it('can be an own one while the listed one is closed', () => {
+    const chains = createChains(withStatus(BASE_SEPOLIA, 'issuance-closed'));
+    const network = resolveNetwork(chains.registry, 'base-sepolia');
+    const own = { ...anchorOnBaseSepolia(createChains()), anchor: new Uint8Array(20).fill(7) };
+
+    expect(anchorForNewPayment(chains, network, adapterOn(chains, network), own)).toBe(own);
+  });
+
   it('can be one that the registry does not list', () => {
     const chains = createChains(withStatus(BASE_SEPOLIA, 'planned'));
     const network = resolveNetwork(chains.registry, 'base-sepolia');

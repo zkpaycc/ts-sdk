@@ -19,6 +19,12 @@ describe('the browser build', () => {
     });
   });
 
+  it('leaves the elements alone when the page registers them again', () => {
+    browserBuild.registerZkpayElements();
+
+    expect(customElements.get('zkpay-channel')).toBe(browserBuild.ZkpayChannelElement);
+  });
+
   describe('in an app with a bundler', () => {
     let app: string;
 

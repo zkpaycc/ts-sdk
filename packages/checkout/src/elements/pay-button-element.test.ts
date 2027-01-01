@@ -112,6 +112,18 @@ describe('<zkpay-pay-button>', () => {
     );
   });
 
+  it('can be heard around it, also from inside a component of the page', async () => {
+    await show();
+    const component = document.createElement('div');
+    component.attachShadow({ mode: 'open' }).append(element);
+    document.body.append(component);
+    const onPage = vi.fn();
+    document.body.addEventListener('zkpay-error', onPage, { once: true });
+    await click('[data-pay]');
+
+    expect(onPage).toHaveBeenCalledOnce();
+  });
+
   it('does nothing while it is disabled', async () => {
     await show({ disabled: '', 'checkout-url': CHECKOUT_URL });
 
@@ -154,6 +166,34 @@ describe('<zkpay-pay-button>', () => {
         expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
       });
       expect(findButton('[data-pay]').disabled).toBe(false);
+    });
+
+    it.each([{ checkoutUrl: CHECKOUT_URL }, { paymentId: 'zkpay1abc' }])(
+      'creates no second payment for an option that has one: %j',
+      async (link) => {
+        const createPayment = vi.fn(() => Promise.resolve({}));
+        await show();
+        element.options = [{ ...OPTION, ...link, createPayment }];
+        await flush();
+        await click('[data-option="0"]');
+
+        expect(createPayment).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
+      },
+    );
+
+    it('takes options that the page set before the element was registered', async () => {
+      element = new ZkpayPayButtonElement();
+      Object.defineProperty(element, 'options', {
+        value: [{ ...OPTION, checkoutUrl: CHECKOUT_URL }],
+        configurable: true,
+        writable: true,
+      });
+      document.body.append(element);
+      await flush();
+      await click('[data-option="0"]');
+
+      expect(assign).toHaveBeenCalledWith(CHECKOUT_URL);
     });
 
     it('never opens its own payment for an option that has none', async () => {
@@ -215,6 +255,16 @@ describe('<zkpay-pay-button>', () => {
       await show({ label: 'Buy', asset: 'USDC', 'display-amount': '25.00', options: '[{' });
 
       expect(onError).toHaveBeenCalledOnce();
+    });
+
+    it('reports a mistake again when it comes back', async () => {
+      await show();
+      for (const options of ['[{', '[]', '[{']) {
+        element.setAttribute('options', options);
+        await flush();
+      }
+
+      expect(onError).toHaveBeenCalledTimes(2);
     });
 
     it.each([

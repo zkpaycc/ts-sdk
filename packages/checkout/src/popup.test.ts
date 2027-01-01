@@ -11,7 +11,7 @@ const CHECKOUT_URL = 'https://pay.zkpay.cc/p/zkpay1abc';
 describe('openZkpayCheckout', () => {
   const assign = vi.fn();
   const popup = { closed: false, close: vi.fn() };
-  const open = vi.fn<(url: string) => unknown>(() => popup);
+  const open = vi.fn<(url: string, name: string, features: string) => unknown>(() => popup);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -116,9 +116,13 @@ describe('openZkpayCheckout', () => {
       onClose: vi.fn(),
     };
     let handle: CheckoutHandle | undefined;
-    const openPopup = (checkoutUrl = CHECKOUT_URL): CheckoutHandle => {
+    const openPopup = (
+      checkoutUrl = CHECKOUT_URL,
+      size: Pick<OpenZkpayCheckoutOptions, 'width' | 'height'> = {},
+    ): CheckoutHandle => {
       handle = openZkpayCheckout({
         ...{ checkoutUrl, paymentId: 'zkpay1abc', mode: 'popup' },
+        ...size,
         ...listeners,
       });
       return handle;
@@ -144,6 +148,18 @@ describe('openZkpayCheckout', () => {
     ])('tells the checkout which page opened it: %s', (checkoutUrl, expected) => {
       expect(openPopup(checkoutUrl).checkoutUrl).toBe(expected);
       expect(open.mock.calls[0]?.[0]).toBe(expected);
+    });
+
+    it.each([
+      ['of 480 x 760', {}, 'width=480,height=760,left=500,top=100'],
+      ['as large as the page says', { width: 600, height: 700 }, 'width=600,height=700,left=440,top=130'],
+      ['on the screen when it is larger than the page', { width: 2_000, height: 2_000 }, 'width=2000,height=2000,left=0,top=0'],
+    ])('opens a window in the middle of the page, %s', (_, size, place) => {
+      const page = { screenX: 100, screenY: 50, outerWidth: 1280, outerHeight: 860 };
+      for (const [name, value] of Object.entries(page)) vi.stubGlobal(name, value);
+      openPopup(CHECKOUT_URL, size);
+
+      expect(open.mock.calls[0]?.[2]).toBe(`popup=yes,${place}`);
     });
 
     it.each([
@@ -231,6 +247,16 @@ describe('openZkpayCheckout', () => {
       expect(listeners.onClose).toHaveBeenCalledOnce();
       expect(listeners.onPaid).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('ends once when the customer closed the window and the page closes it too', async () => {
+      const { close, closed } = openPopup();
+      popup.closed = true;
+      await vi.advanceTimersByTimeAsync(300);
+      await closed;
+      close();
+
+      expect(listeners.onClose).toHaveBeenCalledOnce();
     });
 
     it('can be closed by the page', async () => {

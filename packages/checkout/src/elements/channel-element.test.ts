@@ -113,6 +113,12 @@ describe('<zkpay-channel>', () => {
     expect(FakeSocket.opened).toHaveLength(0);
   });
 
+  it('takes blanks around the expected wallet', async () => {
+    await show({ 'payment-id': minted.id, 'expected-destination': ` ${WALLETS.evm}\n` });
+
+    expect(shownAddress()).toBe(minted.deposit.address);
+  });
+
   it.each([
     ['', 'The wallet that has to get the money is missing'],
     [' ', 'The wallet that has to get the money is missing'],
@@ -278,6 +284,15 @@ describe('<zkpay-channel>', () => {
 
       expect(shownAddress()).toBeUndefined();
       expect(textOf('[role=alert]')).toBe('The wallet that has to get the money is missing');
+    });
+
+    it('checks an entry without a wallet against the one of the element', async () => {
+      element.setAttribute('expected-destination', FOREIGN_WALLET);
+      element.channels = [{ paymentId: minted.id }];
+      await settle();
+
+      expect(shownAddress()).toBeUndefined();
+      expect(textOf('[role=alert]')).toBe('This payment id does not pay the expected wallet');
     });
 
     it('takes whichever of the attribute and the property was set last', async () => {

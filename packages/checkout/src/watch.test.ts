@@ -90,6 +90,14 @@ describe('watchZkpayPayment', () => {
     expect(FakeSocket.latest.url).toContain('wss://rt.zkpay.cc/');
   });
 
+  it('takes the id as a QR code or a form hands it over', async () => {
+    start({ paymentId: ` ${minted.id.toUpperCase()}\n` });
+    await settle();
+
+    expect(fetchFn.mock.calls[0]?.[0]).toBe(`https://api.example/v2/payments/${minted.id}`);
+    expect(sequences()).toEqual([0]);
+  });
+
   it('refuses text that is no payment id before it asks anybody', () => {
     expect(() => {
       start({ paymentId: 'zkpay1abc' });
@@ -121,6 +129,21 @@ describe('watchZkpayPayment', () => {
       receive({ ...paid, sequence: 3 });
       expect(listeners.onSeen).toHaveBeenCalledTimes(1);
       expect(listeners.onPaid).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports seen once the whole amount is on its way, whatever the status says', () => {
+      receive({ sequence: 1, received: { confirmed: '0', pending: '9000000' } });
+      expect(listeners.onSeen).not.toHaveBeenCalled();
+
+      receive({ sequence: 2, received: { confirmed: '0', pending: '10000000' } });
+      expect(listeners.onSeen).toHaveBeenCalledOnce();
+    });
+
+    it('reports each of two transfers in one transaction', () => {
+      const transfers = ['log:0', 'log:1'].map((source) => toTransfer({ source }));
+      receive({ sequence: 1, transfers });
+
+      expect(listeners.onTransfer.mock.calls.map(([transfer]) => transfer as unknown)).toEqual(transfers);
     });
 
     it('reports a transfer again only when its status changes', () => {
