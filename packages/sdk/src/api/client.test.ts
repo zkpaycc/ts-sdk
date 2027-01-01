@@ -131,6 +131,14 @@ describe('the API client', () => {
     expect(api.requests).toHaveLength(3);
   });
 
+  it('tries a POST again that is safe to repeat', async () => {
+    reply('connection lost', OK);
+
+    await expect(
+      request({ method: 'POST', path: '/v2/payments', body: {}, canRepeat: true }),
+    ).resolves.toEqual({ ok: true });
+  });
+
   it('never repeats a POST that the API would do twice', async () => {
     reply(BUSY);
 
