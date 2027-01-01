@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startJsonRpcServer, type JsonRpcServer } from '../../test/json-rpc-server.js';
 import { WrongNetworkError } from '../errors.js';
-import { createEip155Reader } from './reader.js';
+import { createEip155Reader, type Eip155ReaderOptions } from './reader.js';
 
 const ACCOUNT = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 
@@ -22,20 +22,26 @@ describe('createEip155Reader', () => {
     expect(server.calls).toEqual([{ method: 'eth_getBalance', params: [ACCOUNT, 'latest'] }]);
   });
 
+  it.each(['confirmed', { depth: 0 }] as const)('counts the newest block at %j', async (finality) => {
+    await createEip155Reader(server.url, { finality }).getBalance(ACCOUNT);
+
+    expect(server.calls).toEqual([{ method: 'eth_getBalance', params: [ACCOUNT, 'latest'] }]);
+  });
+
   it('reads all state at the block tag it is told', async () => {
-    const reader = createEip155Reader(server.url, { blockTag: 'safe' });
+    const reader = createEip155Reader(server.url, { finality: 'safe' });
     await reader.getBalance(ACCOUNT);
     await reader.getCode(ACCOUNT);
     await reader.call({ to: ACCOUNT, data: new Uint8Array() });
     expect(server.calls.map(({ params }) => params[1])).toEqual(['safe', 'safe', 'safe']);
   });
 
-  it('coalesces concurrent eth_blockNumber calls under blockDepth', async () => {
+  it('coalesces concurrent eth_blockNumber calls at a depth', async () => {
     const depthServer = await startJsonRpcServer(({ method }) => ({
       result: method === 'eth_blockNumber' ? '0xc8' : '0x2a',
     }));
     try {
-      const reader = createEip155Reader(depthServer.url, { blockDepth: 100 });
+      const reader = createEip155Reader(depthServer.url, { finality: { depth: 100 } });
       await Promise.all([
         reader.getBalance(ACCOUNT),
         reader.getCode(ACCOUNT),
@@ -53,12 +59,12 @@ describe('createEip155Reader', () => {
     }
   });
 
-  it('clamps to block 0x0 when head is below blockDepth', async () => {
+  it('reads the first block while the chain is shorter than the depth', async () => {
     const lowServer = await startJsonRpcServer(({ method }) => ({
       result: method === 'eth_blockNumber' ? '0x05' : '0x2a',
     }));
     try {
-      const reader = createEip155Reader(lowServer.url, { blockDepth: 100 });
+      const reader = createEip155Reader(lowServer.url, { finality: { depth: 100 } });
       await reader.getBalance(ACCOUNT);
       expect(lowServer.calls).toEqual([
         { method: 'eth_blockNumber', params: [] },
@@ -69,12 +75,22 @@ describe('createEip155Reader', () => {
     }
   });
 
-  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-    'rejects invalid blockDepth %s',
-    (blockDepth) => {
-      expect(() => createEip155Reader(server.url, { blockDepth })).toThrow(RangeError);
+  it.each<unknown>([{ depth: -1 }, { depth: 1.5 }, { depth: Number.NaN }, {}, 'Finalized', 'latest'])(
+    'refuses the finality %j',
+    (finality) => {
+      expect(() => createEip155Reader(server.url, { finality } as Eip155ReaderOptions)).toThrow(
+        "finality must be 'confirmed', 'safe', 'finalized' or { depth } with a whole number",
+      );
     },
   );
+
+  it('refuses an option that it does not have', () => {
+    const options = { confirmations: 6 } as Eip155ReaderOptions;
+
+    expect(() => createEip155Reader(server.url, options)).toThrow(
+      'createEip155Reader has no option "confirmations"',
+    );
+  });
 
   it('refuses an RPC of another chain', async () => {
     const reader = createEip155Reader(server.url, { chainId: 1n });

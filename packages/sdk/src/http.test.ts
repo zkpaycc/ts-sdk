@@ -60,6 +60,14 @@ describe('sendRequest', () => {
     await expect(sent).rejects.not.toThrow('secret');
   });
 
+  it('says why a connection failed', async () => {
+    const { url } = server;
+    server.close();
+    const sent = sendRequest({ url, origin: url }, {}, { timeoutMs: 5_000 });
+
+    await expect(sent).rejects.toThrow(`No answer from ${url}: fetch failed (ECONNREFUSED)`);
+  });
+
   it('calls the global fetch the way browsers and Workers want it', async () => {
     const answer = Response.json({ ok: true });
     vi.stubGlobal('fetch', function strictFetch(this: unknown) {

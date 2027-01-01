@@ -1,5 +1,5 @@
 import type { AnyFamilyAdapter, Eip155Reader } from '@zkpay/core';
-import { createRegistryClient, getSnapshot } from '@zkpay/registry';
+import { createRegistryClient, getSnapshot, type Network } from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startEvmNode, type FakeEvmNodeOptions } from '../test/evm/fake-node.js';
@@ -55,6 +55,42 @@ describe('createChainReaders', () => {
       method: 'eth_getBalance',
       params: [FOREIGN_WALLET, 'finalized'],
     });
+  });
+
+  describe('on a network whose rule for a final payment it does not know', () => {
+    const base = resolveNetwork(registry, 'base');
+    const withRule = (rule: { kind: string; value: string | number | null }): Network => ({
+      ...base,
+      finality: { ...base.finality, ...rule },
+    });
+
+    it.each([
+      { kind: 'depth', value: 'TBD-1' },
+      { kind: 'depth', value: null },
+      { kind: 'tag', value: 'justified' },
+      { kind: 'tag', value: null },
+      { kind: 'votes', value: 7 },
+    ])('refuses to count money with %j', (rule) => {
+      const readers = createChainReaders(undefined, registry);
+
+      expect(() => readers.finalReaderOn(withRule(rule), adapter)).toThrow(
+        'This version of @zkpay/sdk does not know when a payment on Base counts as confirmed',
+      );
+      expect(readers.readerOn(withRule(rule), adapter)).toBeDefined();
+    });
+
+    it('leaves that to a reader of the merchant', () => {
+      const reader = eip155Adapter.createReader('https://rpc.example');
+      const readers = createChainReaders({ base: reader }, registry);
+
+      expect(readers.finalReaderOn(withRule({ kind: 'votes', value: 7 }), adapter)).toBe(reader);
+    });
+  });
+
+  it('counts at once what a checkpoint on Sui has, because it never goes away', () => {
+    const readers = createChainReaders(undefined, registry);
+
+    expect(readers.finalReaderOn(resolveNetwork(registry, 'sui-testnet'), adapter)).toBeDefined();
   });
 
   it('refuses an RPC that serves another network', async () => {

@@ -18,7 +18,6 @@ export interface ApiRequest {
   readonly path: string;
   readonly headers: IncomingHttpHeaders;
   readonly body: unknown;
-  readonly receivedAt: number;
 }
 
 export type ApiReply =
@@ -38,6 +37,9 @@ interface Registration {
   readonly amount?: string;
   readonly quote_expiry?: string;
   readonly metadata?: Readonly<Record<string, string>>;
+  readonly kind?: string;
+  readonly reference_id?: string;
+  readonly reuse_channel?: boolean;
 }
 
 export function refusal(
@@ -49,9 +51,19 @@ export function refusal(
   return { status, body: { error: { code, message, request_id: 'req_1', ...details } } };
 }
 
+function renderOwner(id: string, reference: string | null): NonNullable<Payment['owner']> {
+  return {
+    reference_id: reference,
+    registered_via: 'api_key:zk_test_1',
+    resolution: null,
+    deliveries_url: `/v2/events?payment=${id}`,
+  };
+}
+
 export class FakeApi {
   readonly requests: ApiRequest[] = [];
   readonly payments = new Map<string, Payment>();
+  private readonly paymentsByKey = new Map<string, Payment>();
   intercept: ((request: ApiRequest) => ApiReply | undefined) | undefined;
   tamper: (payment: Payment) => unknown = (payment) => payment;
   private readonly server: Server;
@@ -81,7 +93,7 @@ export class FakeApi {
     const content = await text(message);
     const { method = '', url: path = '', headers } = message;
     const body: unknown = content === '' ? undefined : JSON.parse(content);
-    const request = { method, path, headers, body, receivedAt: performance.now() };
+    const request = { method, path, headers, body };
     this.requests.push(request);
     const reply = this.intercept?.(request) ?? (await this.answer(request));
     if (reply === 'no answer') return;
@@ -93,15 +105,36 @@ export class FakeApi {
     response.end(typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body));
   }
 
-  private async answer({ method, path, body }: ApiRequest): Promise<ApiReply> {
+  private async answer({ method, path, headers, body }: ApiRequest): Promise<ApiReply> {
     const { pathname, searchParams } = new URL(path, this.url);
-    if (method === 'POST') return this.register(body as Registration);
+    if (method === 'POST') {
+      const key = headers['idempotency-key'] as string | undefined;
+      const known = key === undefined ? undefined : this.paymentsByKey.get(key);
+      const payment =
+        known ?? (await this.register(body as Registration, headers.authorization !== undefined));
+      if (key !== undefined) this.paymentsByKey.set(key, payment);
+      return { status: known === undefined ? 201 : 200, body: this.tamper(payment) as object };
+    }
     if (pathname === '/v2/payments') return this.list(searchParams);
     return this.find(pathname.split('/').at(-1) ?? '');
   }
 
-  private async register(body: Registration): Promise<ApiReply> {
-    const { metadata = {} } = body;
+  private findChannel(body: Registration): Payment | undefined {
+    return [...this.payments.values()].find(
+      ({ network, asset, kind, amount, quote_expiry: expiry, owner }) =>
+        network === body.network &&
+        asset === body.asset &&
+        kind === 'per_customer' &&
+        amount === null &&
+        expiry === null &&
+        owner?.reference_id === body.reference_id,
+    );
+  }
+
+  private async register(body: Registration, hasAccount: boolean): Promise<Payment> {
+    const channel = body.reuse_channel === true ? this.findChannel(body) : undefined;
+    if (channel !== undefined) return channel;
+    const { metadata = {}, kind, reference_id: reference = null } = body;
     let id = body.id;
     let address = body.deposit_address;
     if (id === undefined || address === undefined) {
@@ -125,9 +158,13 @@ export class FakeApi {
       id = minted.id;
       address = minted.deposit.address;
     }
-    const payment = this.payments.get(id) ?? renderPayment(id, address, { metadata });
+    const payment = this.payments.get(id) ?? renderPayment(id, address, {
+      metadata,
+      ...(kind === undefined ? {} : { kind }),
+      ...(hasAccount ? { owner: renderOwner(id, reference) } : {}),
+    });
     this.payments.set(id, payment);
-    return { status: 201, body: this.tamper(payment) as object };
+    return payment;
   }
 
   private find(id: string): ApiReply {

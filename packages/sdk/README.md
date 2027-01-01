@@ -42,7 +42,7 @@ const { payment: anonPayment, checkoutUrl: anonCheckoutUrl } = await anon.create
 });
 ```
 
-Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call creates a new payment with its own address, so without the id you can't tell what the customer paid for.
+Save `payment.id` in your database, then send the customer to `checkoutUrl`. Every call without an `idempotencyKey` creates a new payment with its own address, so without the id you can't tell what the customer paid for.
 
 | Option | What it does |
 | --- | --- |
@@ -54,9 +54,13 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 | `autoRedirectSeconds` | How long checkout waits before it returns the customer by itself: 5 by default, 60 at most, and `0` turns it off |
 | `quoteExpiry` | When the price stops being valid |
 | `referenceId`, `metadata` | Your own labels, such as an order number. `referenceId` needs an `apiKey` |
+| `idempotencyKey` | Needs an `apiKey`. Any text of your own, such as an order number. For 24 hours, the same key with the same options returns the same payment instead of a new one, and with other options it fails with `idempotency_conflict` |
 | `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; with an `apiKey`, it replaces your dashboard endpoints for this payment only |
 
-The SDK retries a failed request safely, using an idempotency key with an `apiKey` and the same payment id without one, so a network error never creates a second payment. If an anonymous `createPayment` still ends in a `TransportError`, the payment can exist by then, so look for it with `getPayment(error.paymentId)` before you create another.
+Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends without a clear answer, the payment can exist by then, and the error says how to find it. That is a `TransportError`, or a `ZkpayApiError` with the `status` 429 or 5xx.
+
+- With an `apiKey`, call `createPayment` again with the same options and `error.idempotencyKey`, and you get that payment. It is your own `idempotencyKey` if you set one.
+- Without one, look for it with `getPayment(error.paymentId)` before you create another.
 
 ## Check whether it is paid
 
@@ -183,7 +187,7 @@ To change your destination wallet, update it in the dashboard. New payments go t
 | --- | --- |
 | `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin. It also refuses an address that is no wallet, such as an ERC-20 or ERC-721 contract, a program on Solana or an object on Sui |
 | `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
-| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts only what is final, which takes about 15 minutes on Ethereum, two on Base and seconds elsewhere |
+| `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts money once the registry calls it confirmed: after 6 blocks on Ethereum (about a minute), 100 on Base (20 seconds), and when it is final elsewhere (seconds). Ethereum and Base can in rare cases still undo such a block |
 | `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
 
 Before you ship on the answer of `readDeposit`, set your own RPC in `rpcs`: a dishonest one can report money that is not there.
@@ -199,7 +203,7 @@ Every error extends `ZkpayError` and has a `code`.
 | `SdkConfigError`, `AmountError`, `AddressError` | An option, an amount or an address is wrong. The message says what to write instead |
 | `UnsupportedAnchorError` | The network is not open for payments |
 | `DestinationRefusedError` | Your wallet can't take the network's own coin, or it isn't a wallet, such as a token contract. `reason` says which. Only checked when you set an RPC for the network |
-| `ZkpayApiError` | The API refused the request. It has `status`, `code`, `param` and `requestId` |
+| `ZkpayApiError` | The API refused the request, or it is too busy to answer it. It has `status`, `code`, `param` and `requestId` |
 | `TransportError` | No usable answer came back, from the API, an RPC or the payer's wallet |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |

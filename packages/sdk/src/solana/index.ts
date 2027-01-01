@@ -57,7 +57,7 @@ export {
 
 function toReaderOptions({ network, finality }: ReaderOptions): SolanaRpcReaderOptions {
   return {
-    commitment: finality === 'finalized' ? 'finalized' : 'confirmed',
+    commitment: finality === undefined || finality === 'confirmed' ? 'confirmed' : 'finalized',
     ...(network === undefined ? {} : { genesisHash: formatSolanaAddress(network) }),
   };
 }

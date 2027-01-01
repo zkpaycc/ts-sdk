@@ -124,17 +124,26 @@ export class PaymentUnconfirmedError extends ZkpayError {
   }
 }
 
-export class TransportError extends ZkpayError {
-  override readonly name = 'TransportError';
+/** Set when `createPayment` ended without a clear answer, so that the payment can exist. */
+export interface PaymentTrace {
+  /** Look for the payment with `getPayment(paymentId)` before you create another one. */
+  readonly paymentId?: string | undefined;
   /**
-   * Set when `createPayment` got no clear answer. The payment can exist, so look for it with
-   * `getPayment(paymentId)` before you create another one.
+   * Set instead of `paymentId` when the client has an `apiKey`. The same `createPayment` with this
+   * key returns the payment if it exists.
    */
-  readonly paymentId: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+}
 
-  constructor(message: string, options: ErrorOptions & { readonly paymentId?: string } = {}) {
+export class TransportError extends ZkpayError implements PaymentTrace {
+  override readonly name = 'TransportError';
+  readonly paymentId: string | undefined;
+  readonly idempotencyKey: string | undefined;
+
+  constructor(message: string, options: ErrorOptions & PaymentTrace = {}) {
     super('TRANSPORT', message, options);
     this.paymentId = options.paymentId;
+    this.idempotencyKey = options.idempotencyKey;
   }
 }
 
@@ -181,25 +190,32 @@ export class WebhookVerificationError extends ZkpayError {
   }
 }
 
-export class ZkpayApiError extends ZkpayError {
+export class ZkpayApiError extends ZkpayError implements PaymentTrace {
   override readonly name = 'ZkpayApiError';
   readonly status: number;
   readonly param: string | undefined;
   readonly requestId: string | undefined;
   readonly details: Readonly<Record<string, unknown>> | undefined;
+  readonly paymentId: string | undefined;
+  readonly idempotencyKey: string | undefined;
 
-  constructor(params: {
-    readonly status: number;
-    readonly code: string;
-    readonly message: string;
-    readonly param?: string | undefined;
-    readonly requestId?: string | undefined;
-    readonly details?: Readonly<Record<string, unknown>> | undefined;
-  }) {
-    super(params.code, params.message);
+  constructor(
+    params: ErrorOptions &
+      PaymentTrace & {
+        readonly status: number;
+        readonly code: string;
+        readonly message: string;
+        readonly param?: string | undefined;
+        readonly requestId?: string | undefined;
+        readonly details?: Readonly<Record<string, unknown>> | undefined;
+      },
+  ) {
+    super(params.code, params.message, 'cause' in params ? { cause: params.cause } : {});
     this.status = params.status;
     this.param = params.param;
     this.requestId = params.requestId;
     this.details = params.details;
+    this.paymentId = params.paymentId;
+    this.idempotencyKey = params.idempotencyKey;
   }
 }

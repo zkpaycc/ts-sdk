@@ -1,5 +1,6 @@
 import { base64 } from '@scure/base';
 import type { SolanaAccountInfo, SolanaReader } from '@zkpay/core';
+import { assertOptions } from '../options.js';
 import { createJsonRpcClient, type JsonRpcClient, type RpcClientOptions } from '../rpc-client.js';
 import { decodeSolanaTokenAccount } from './token-account.js';
 
@@ -33,8 +34,15 @@ export function toAccountInfo({ lamports, owner, executable, data }: RpcAccount)
 
 export function createSolanaRpcReader(
   endpoint: string | readonly string[],
-  { genesisHash, commitment = 'confirmed', ...options }: SolanaRpcReaderOptions = {},
+  readerOptions: SolanaRpcReaderOptions = {},
 ): FetchSolanaReader {
+  assertOptions('createSolanaRpcReader', readerOptions, {
+    timeoutMs: true,
+    fetch: true,
+    commitment: true,
+    genesisHash: true,
+  });
+  const { genesisHash, commitment = 'confirmed', ...options } = readerOptions;
   const { request } = createJsonRpcClient(endpoint, {
     ...options,
     network:

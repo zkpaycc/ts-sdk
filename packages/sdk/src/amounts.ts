@@ -1,4 +1,5 @@
-import { getSnapshot, createRegistryClient, type RegistryClient } from '@zkpay/registry';
+import { bundledRegistry, type Asset, type RegistryClient } from '@zkpay/registry';
+import { findListedAsset, unknownAssetError } from './assets.js';
 import { AmountError } from './errors.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
 
@@ -25,41 +26,25 @@ export function toAtomicAmount(amount: AmountInput): bigint {
   return atomic;
 }
 
-function findListedDecimals(
-  networkInput: NetworkInput,
-  assetInput: string,
-  registry: RegistryClient,
-): { readonly decimals: number; readonly symbol: string } {
+function findUnit(networkInput: NetworkInput, asset: string, registry: RegistryClient): Asset {
   const network = resolveNetwork(registry, networkInput);
-  const byId = registry.getAsset(assetInput);
-  if (byId !== undefined && byId.network === network.caip2) {
-    return { decimals: byId.decimals, symbol: byId.symbol };
-  }
-  const listed = registry
-    .getSnapshot()
-    .assets.find(
-      (asset) =>
-        asset.network === network.caip2 &&
-        (asset.id === assetInput || asset.symbol.toUpperCase() === assetInput.toUpperCase()),
-    );
-  if (listed === undefined) {
-    throw new AmountError(`Unknown asset "${assetInput}" on ${network.name}`);
-  }
-  return { decimals: listed.decimals, symbol: listed.symbol };
+  const listed = findListedAsset(asset, network, registry);
+  if (listed === undefined) throw unknownAssetError(asset, registry, network);
+  return listed;
 }
 
 export function parseAssetAmount(
   decimal: string,
   network: NetworkInput,
   asset: string,
-  registry: RegistryClient = createRegistryClient(getSnapshot()),
+  registry: RegistryClient = bundledRegistry,
 ): string {
   if (typeof decimal !== 'string' || !DECIMAL_RE.test(decimal)) {
     throw new AmountError(
       `Invalid decimal amount ${JSON.stringify(decimal)}. Pass a plain positive string like "25.00" with no commas, signs, or whitespace`,
     );
   }
-  const { decimals, symbol } = findListedDecimals(network, asset, registry);
+  const { decimals, symbol } = findUnit(network, asset, registry);
   const [whole = '0', fraction = ''] = decimal.split('.');
   if (fraction.length > decimals) {
     throw new AmountError(
@@ -67,9 +52,8 @@ export function parseAssetAmount(
     );
   }
   const scaled = BigInt(`${whole}${fraction.padEnd(decimals, '0')}`);
-  if (scaled <= 0n || scaled > MAX_AMOUNT) {
-    throw new AmountError(`Amount "${decimal}" must be greater than zero`);
-  }
+  if (scaled === 0n) throw new AmountError(`Amount "${decimal}" must be greater than zero`);
+  if (scaled > MAX_AMOUNT) throw new AmountError(`Amount "${decimal}" is too large`);
   return scaled.toString(10);
 }
 
@@ -77,7 +61,7 @@ export function formatAssetAmount(
   smallestUnits: string | bigint,
   network: NetworkInput,
   asset: string,
-  registry: RegistryClient = createRegistryClient(getSnapshot()),
+  registry: RegistryClient = bundledRegistry,
 ): string {
   const isDigits = typeof smallestUnits === 'string' && NON_NEGATIVE_INT_RE.test(smallestUnits);
   if (typeof smallestUnits !== 'bigint' && !isDigits) {
@@ -87,7 +71,7 @@ export function formatAssetAmount(
   if (value < 0n) {
     throw new AmountError(`Amount ${String(value)} must not be negative`);
   }
-  const { decimals, symbol } = findListedDecimals(network, asset, registry);
+  const { decimals, symbol } = findUnit(network, asset, registry);
   if (decimals === 0) return value.toString(10);
   const digits = value.toString(10).padStart(decimals + 1, '0');
   const whole = digits.slice(0, -decimals);
