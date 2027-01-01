@@ -23,7 +23,11 @@ import type { SuiUnsignedSweepPayload } from './transaction.js';
 export type { SweepSimulation } from '../sweep-outcome.js';
 export { buildImmutablePublishTx } from './deploy.js';
 export { readSweepOutcome, type SuiEventRecord } from './sweep-outcome.js';
-export { isSuiReceiveAbort, isSuiReceiveRefConflict } from './receive-abort.js';
+export {
+  isSuiReceiveAbort,
+  isSuiReceiveRefConflict,
+  isSuiSweepConflict,
+} from './receive-abort.js';
 export { simulateSweep } from './sweep-simulation.js';
 export { pickSuiSweepCoins };
 export type { SuiUnsignedSweepPayload };
@@ -83,8 +87,9 @@ function summarize({ asset, coins, addressBalance }: Holding): SweepAssetSummary
 }
 
 /**
- * Takes the 500 largest coins of each asset. Only `readSweepOutcome` says what a sent sweep moved.
- * The summary is an estimate. All assets share one transaction, so one refused coin stops the others.
+ * Takes the 500 largest coins of each asset, and those of one unit only when there are no larger ones.
+ * The summary is an estimate. Only `readSweepOutcome` says what a sent sweep moved. All assets share
+ * one transaction, so one refused coin stops the others.
  */
 export async function buildSweep(
   id: DecodedId,

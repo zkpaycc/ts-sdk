@@ -4,25 +4,28 @@ import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
 import type { SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
 import {
-  isSuiReceiveAbort,
   isSuiReceiveRefConflict,
+  isSuiSweepConflict,
   readSweepOutcome,
   type SuiUnsignedSweepPayload,
 } from '@zkpay/sdk/sui/sweep';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
-import { messageOf } from '../../errors.js';
-
-export class ReceiveConflictError extends Error {
-  override readonly name = 'ReceiveConflictError';
-}
+import { SweepConflictError, messageOf } from '../../errors.js';
 
 type Call = SuiGrpcReader['call'];
 
 const WAIT_MS = 60_000;
 
-function buildBytes({ payload }: UnsignedSweep, call: Call): Promise<Uint8Array> {
+async function buildBytes({ payload }: UnsignedSweep, call: Call): Promise<Uint8Array> {
   const { transaction } = payload as SuiUnsignedSweepPayload;
-  return call((client) => transaction.build({ client }));
+  try {
+    return await call((client) => transaction.build({ client }));
+  } catch (err: unknown) {
+    const isConflict =
+      (err instanceof SimulationError && isSuiSweepConflict(err.executionError)) ||
+      isSuiReceiveRefConflict(err, transaction);
+    throw isConflict ? new SweepConflictError(messageOf(err), { cause: err }) : err;
+  }
 }
 
 export async function exportSweep(
@@ -47,7 +50,7 @@ async function readStatus(
       : {
           state: 'failed',
           reason: status.error.message,
-          ...(isSuiReceiveAbort(status.error) ? { conflict: true } : {}),
+          ...(isSuiSweepConflict(status.error) ? { conflict: true } : {}),
         };
   } catch (err: unknown) {
     if (err instanceof TransactionError) return { state: 'unknown' };
@@ -60,19 +63,7 @@ export async function signSweep(
   keypair: Keypair,
   { call }: Pick<SuiGrpcReader, 'call'>,
 ): Promise<SignedTransaction<SweepOutcome>> {
-  const { transaction } = sweep.payload as SuiUnsignedSweepPayload;
-  let bytes: Uint8Array;
-  try {
-    bytes = await buildBytes(sweep, call);
-  } catch (err: unknown) {
-    if (
-      (err instanceof SimulationError && isSuiReceiveAbort(err.executionError)) ||
-      isSuiReceiveRefConflict(err, transaction)
-    ) {
-      throw new ReceiveConflictError(messageOf(err), { cause: err });
-    }
-    throw err;
-  }
+  const bytes = await buildBytes(sweep, call);
   const { signature } = await keypair.signTransaction(bytes);
   const id = TransactionDataBuilder.getDigestFromBytes(bytes);
   return {

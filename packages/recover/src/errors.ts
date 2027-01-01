@@ -24,6 +24,14 @@ export class CliError extends Error {
   }
 }
 
+export class SweepConflictError extends Error {
+  override readonly name = 'SweepConflictError';
+
+  constructor(reason: string, options?: ErrorOptions) {
+    super(`Somebody else forwarded a part of it first: ${reason}`, options);
+  }
+}
+
 export function usageError(message: string): CliError {
   return new CliError(EXIT_CODES.usage, message);
 }

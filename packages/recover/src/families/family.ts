@@ -33,20 +33,25 @@ export interface Holding {
 
 export interface Signer {
   readonly address: string;
-  /** Reads fees and expiry from the chain, so call it right before sending. */
+  /**
+   * Reads fees and expiry from the chain, so call it right before sending.
+   * Throws a `SweepConflictError` when the sweep has to be planned again.
+   */
   readonly sign: (sweep: UnsignedSweep) => Promise<SignedTransaction<SweepOutcome>>;
+}
+
+export interface SweepPlanOptions {
+  /** Somebody else forwards the same money, so no small part of it may hold up a large one. */
+  readonly isContested?: boolean;
 }
 
 export interface Sweeper {
   readonly plan: (
     holdings: readonly Holding[],
     sender: string,
+    options?: SweepPlanOptions,
   ) => Promise<readonly UnsignedSweep[]>;
   readonly simulate: (sweep: UnsignedSweep) => Promise<SweepSimulation>;
-  readonly retryAfterConflict?: (
-    sweep: UnsignedSweep,
-    sender: string,
-  ) => Promise<UnsignedSweep | null>;
   /** Can return fewer, because some have to wait until the one before them landed. */
   readonly exportUnsigned: (
     sweeps: readonly UnsignedSweep[],
