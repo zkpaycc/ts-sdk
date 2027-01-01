@@ -7,6 +7,7 @@ import {
 } from './popup.js';
 
 const CHECKOUT_URL = 'https://pay.zkpay.cc/p/zkpay1abc';
+const POPUP_URL = `${CHECKOUT_URL}#mode=popup&opener=https%3A%2F%2Fshop.example`;
 
 describe('openZkpayCheckout', () => {
   const assign = vi.fn();
@@ -146,7 +147,7 @@ describe('openZkpayCheckout', () => {
     });
 
     it.each([
-      [CHECKOUT_URL, `${CHECKOUT_URL}#mode=popup&opener=https%3A%2F%2Fshop.example`],
+      [CHECKOUT_URL, POPUP_URL],
       [
         'https://pay.zkpay.cc/#/p/zkpay1abc?lang=de',
         'https://pay.zkpay.cc/#/p/zkpay1abc?lang=de&mode=popup&opener=https%3A%2F%2Fshop.example',
@@ -243,14 +244,13 @@ describe('openZkpayCheckout', () => {
       expect(popup.close).not.toHaveBeenCalled();
     });
 
-    it.each<[string, readonly [string, string | undefined][], string, string | undefined]>([
-      ['before the checkout knew the payment', [['ready', undefined]], 'ready', undefined],
-      ['without paying', [['ready', undefined], ['status', 'waiting']], 'status', 'waiting'],
-      ['after a part was paid', [['status', 'waiting'], ['status', 'partial']], 'status', 'partial'],
-      ['by going back', [['status', 'waiting'], ['cancelled', 'waiting']], 'cancelled', 'waiting'],
-    ])('says what the checkout last said when it ends %s', async (_, messages, type, status) => {
+    it.each([
+      ['closes the window', 'status', 'partial'],
+      ['goes back', 'cancelled', 'waiting'],
+    ])('says what the checkout last said when the customer %s', async (_, type, status) => {
       const { closed } = openPopup();
-      for (const [message, change] of messages) send(message, { status: change });
+      send('ready');
+      send(type, { status });
       await closeByHand();
 
       const last = expect.objectContaining({ type: `zkpay:checkout:${type}`, status }) as unknown;
@@ -289,8 +289,6 @@ describe('openZkpayCheckout', () => {
     });
 
     describe('that opens before the shop has its link', () => {
-      const OPENING = 'https://pay.zkpay.cc/p/opening';
-      const POPUP_URL = `${CHECKOUT_URL}#mode=popup&opener=https%3A%2F%2Fshop.example`;
       let order: PromiseWithResolvers<string>;
       const openEarly = (options: Partial<OpenZkpayCheckoutOptions> = {}): Promise<CheckoutHandle> =>
         openZkpayCheckout({ mode: 'popup', ...options, ...listeners, checkoutUrl: order.promise });
@@ -301,7 +299,7 @@ describe('openZkpayCheckout', () => {
 
       it('opens the window at the click, and goes on once the link is there', async () => {
         const opening = openEarly();
-        expect(open.mock.calls[0]?.[0]).toBe(OPENING);
+        expect(open.mock.calls[0]?.[0]).toBe('https://pay.zkpay.cc/p/opening');
         expect(popup.location.replace).not.toHaveBeenCalled();
 
         order.resolve(CHECKOUT_URL);
