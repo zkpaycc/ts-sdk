@@ -201,8 +201,9 @@ describe('a Solana payment', () => {
 
         beforeEach(async () => {
           plan = await prepare(payment, 2_000_000n);
-          cluster.beforeLanding = () => {
-            leavePayerWith(1_000_000n);
+          cluster.intercept = ({ method }) => {
+            if (method === 'sendTransaction') leavePayerWith(1_000_000n);
+            return undefined;
           };
         });
 
