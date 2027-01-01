@@ -62,7 +62,7 @@ Ship only when your server says that the payment is paid, by a verified webhook 
 | `onUpdate` | The payment changed, for example to `partial`. The `status` of the message says to what |
 | `onSeen`, `onPaid` | The payment was seen on chain, and it is confirmed |
 | `onDone`, `onCancel` | The customer finished, or went back. The popup closes |
-| `onClose` | The popup is closed, for any reason. It gets the last message of the checkout, so a `status` of `waiting` means that nothing was paid, and `partial` that a part was. `closed` of the handle resolves to the same |
+| `onClose` | The popup is closed, for any reason. It gets the last message of the checkout: a `status` of `partial` means that a part was paid, and `waiting` that zkpay had seen nothing by then. A payment can still be on its way after that, so let the webhook decide, and not this. `closed` of the handle resolves to the same |
 
 A popup can't report back if your page sends `Cross-Origin-Opener-Policy: same-origin`, and one that opens before its link never gets to the checkout. Use `same-origin-allow-popups` there.
 
