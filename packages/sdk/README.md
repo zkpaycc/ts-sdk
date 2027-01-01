@@ -57,7 +57,7 @@ Save `payment.id` in your database, then send the customer to `checkoutUrl`. Eve
 | `idempotencyKey` | Needs an `apiKey`. Any text of your own, such as an order number. For 24 hours, the same key with the same options returns the same payment instead of a new one, and with other options it fails with `idempotency_conflict` |
 | `webhookUrl` | Where to send events for this payment. Works with or without an `apiKey`; with an `apiKey`, it replaces your dashboard endpoints for this payment only |
 
-Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends in a `TransportError`, the payment can exist by then:
+Within one call, the SDK sends a failed request again without creating a second payment. If the call still ends without a clear answer, the payment can exist by then, and the error says how to find it. That is a `TransportError`, or a `ZkpayApiError` with the `status` 429 or 5xx.
 
 - With an `apiKey`, call `createPayment` again with the same options and `error.idempotencyKey`, and you get that payment. It is your own `idempotencyKey` if you set one.
 - Without one, look for it with `getPayment(error.paymentId)` before you create another.
@@ -203,7 +203,7 @@ Every error extends `ZkpayError` and has a `code`.
 | `SdkConfigError`, `AmountError`, `AddressError` | An option, an amount or an address is wrong. The message says what to write instead |
 | `UnsupportedAnchorError` | The network is not open for payments |
 | `DestinationRefusedError` | Your wallet can't take the network's own coin, or it isn't a wallet, such as a token contract. `reason` says which. Only checked when you set an RPC for the network |
-| `ZkpayApiError` | The API refused the request. It has `status`, `code`, `param` and `requestId` |
+| `ZkpayApiError` | The API refused the request, or it is too busy to answer it. It has `status`, `code`, `param` and `requestId` |
 | `TransportError` | No usable answer came back, from the API, an RPC or the payer's wallet |
 | `DestinationMismatchError` | A payment is not yours, or not the one you asked for. `field` names what differs. Don't show its address to anybody |
 | `WebhookVerificationError` | A webhook did not pass a check |
