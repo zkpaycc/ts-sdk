@@ -1,6 +1,6 @@
 {
   "name": "@zkpay/chains",
-  "version": "2.14.0",
+  "version": "2.14.1",
   "description": "Chain adapters, readers, payment builders, sweepers, and pure-JS chain helpers for zkpay.",
   "type": "module",
   "license": "Apache-2.0",

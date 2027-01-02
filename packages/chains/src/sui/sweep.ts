@@ -2,7 +2,6 @@ import { Transaction } from '@mysten/sui/transactions';
 import {
   computeProtocolFee,
   digest,
-  UnsupportedAnchorError,
   type AssetRef,
   type DecodedId,
   type SweepAssetSummary,
@@ -13,6 +12,7 @@ import {
 import { requireDistinctAssets } from '../sweep-assets.js';
 import type { SuiCoinObject, SuiReader } from '../types.js';
 import { formatSuiAddress, parseSuiAddress } from './address.js';
+import { requirePackageId } from './anchor.js';
 import { decodeSuiAssetCoinType } from './coin-type.js';
 import { pickSuiSweepCoins } from './coins.js';
 import { deriveDeposit } from './deposit.js';
@@ -46,12 +46,6 @@ interface Holding {
   readonly coinType: string;
   readonly coins: readonly SuiCoinObject[];
   readonly addressBalance: bigint;
-}
-
-function requirePackageId({ constants }: VerifiedAnchor): string {
-  const { packageId } = constants;
-  if (typeof packageId === 'string') return packageId;
-  throw new UnsupportedAnchorError('The anchor does not name its Sui package', 'not-deployed');
 }
 
 async function readHolding(

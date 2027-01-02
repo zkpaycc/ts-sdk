@@ -1,11 +1,13 @@
 import { base64 } from '@scure/base';
 import {
   FAMILY_CODES,
+  UnsupportedAnchorError,
   type AnchorCheck,
   type AnchorFailure,
   type DecodedId,
   type ListedDeployment,
   type SchemeConstants,
+  type VerifiedAnchor,
 } from '@zkpay/core';
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
@@ -22,6 +24,12 @@ const REGISTRY_TYPE = `::${SUI_1_SCHEME.registryModule}::${SUI_1_SCHEME.registry
 export interface SuiObjectMetadata {
   readonly ownerType: string;
   readonly bcs?: Uint8Array | string;
+}
+
+export function requirePackageId({ constants }: VerifiedAnchor): string {
+  const { packageId } = constants;
+  if (typeof packageId === 'string') return packageId;
+  throw new UnsupportedAnchorError('The anchor does not name its Sui package', 'not-deployed');
 }
 
 export function deploymentConstants({ anchor, packageId, rootId }: ListedDeployment): SchemeConstants {

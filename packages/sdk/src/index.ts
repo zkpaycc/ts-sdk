@@ -54,6 +54,8 @@ export {
   type DestinationWarning,
   type DestinationWarningCode,
   type NetworkDestinationResult,
+  type SmartContractNetworkMismatchWarning,
+  type UnfundedDestinationWarning,
   type ValidateDestinationOptions,
   type ValidateDestinationResult,
 } from './destination-check.js';

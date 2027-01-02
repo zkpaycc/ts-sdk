@@ -1,5 +1,12 @@
 # @zkpay/sdk
 
+## 2.14.1
+
+### Patch Changes
+
+- Make `DestinationWarning` a discriminated union and include `contractNetworks` and `nonContractNetworks` on `smart_contract_network_mismatch` warnings (`SmartContractNetworkMismatchWarning` / `UnfundedDestinationWarning`).
+- Updated dependencies: `@zkpay/chains@2.14.1`.
+
 ## 2.13.0
 
 ### Minor Changes
