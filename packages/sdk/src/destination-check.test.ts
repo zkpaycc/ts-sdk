@@ -71,9 +71,21 @@ describe('validateDestination', () => {
     });
     expect(res.ok).toBe(true);
     expect(res.status).toBe('accepted');
-    expect(res.warnings.map((w) => w.code)).toEqual([
-      'smart_contract_network_mismatch',
-      'unfunded_destination',
+    expect(res.warnings).toEqual([
+      {
+        code: 'smart_contract_network_mismatch',
+        message:
+          'Destination is a smart contract on eip155:11155111 but not on eip155:84532. Make sure you control it on every selected network.',
+        networks: ['eip155:11155111', 'eip155:84532'],
+        contractNetworks: ['eip155:11155111'],
+        nonContractNetworks: ['eip155:84532'],
+      },
+      {
+        code: 'unfunded_destination',
+        message:
+          'Destination has no balance yet on eip155:84532. Small first payments may be deferred until it meets account minimums.',
+        networks: ['eip155:84532'],
+      },
     ]);
   });
 

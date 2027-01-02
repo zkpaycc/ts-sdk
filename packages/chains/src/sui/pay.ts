@@ -3,13 +3,13 @@ import { coinWithBalance, Transaction } from '@mysten/sui/transactions';
 import {
   PaymentFailedError,
   PaymentUnconfirmedError,
-  UnsupportedAnchorError,
   digest,
   type DecodedId,
   type VerifiedAnchor,
 } from '@zkpay/core';
 import type { SuiCoinObject } from '../types.js';
 import { formatSuiAddress, normalizeSuiAddress, parseSuiAddress } from './address.js';
+import { requirePackageId } from './anchor.js';
 import { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType, normalizeSuiCoinType } from './coin-type.js';
 import { deriveDeposit } from './deposit.js';
 import { parseSuiSweptEvent } from './events.js';
@@ -55,12 +55,6 @@ export interface DecodedSuiPaymentReceipt {
 
 export function detectAtomicCapability(): Promise<SuiAtomicCapability> {
   return Promise.resolve('supported');
-}
-
-function requirePackageId({ constants }: VerifiedAnchor): string {
-  const { packageId } = constants;
-  if (typeof packageId === 'string') return packageId;
-  throw new UnsupportedAnchorError('The anchor does not name its Sui package', 'not-deployed');
 }
 
 export function planPayment({

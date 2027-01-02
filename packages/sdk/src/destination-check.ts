@@ -10,11 +10,23 @@ import { createChainReaders, type RpcSource } from './readers.js';
 
 export type DestinationWarningCode = 'smart_contract_network_mismatch' | 'unfunded_destination';
 
-export interface DestinationWarning {
-  readonly code: DestinationWarningCode;
+export interface SmartContractNetworkMismatchWarning {
+  readonly code: 'smart_contract_network_mismatch';
+  readonly message: string;
+  readonly networks: readonly string[];
+  readonly contractNetworks: readonly string[];
+  readonly nonContractNetworks: readonly string[];
+}
+
+export interface UnfundedDestinationWarning {
+  readonly code: 'unfunded_destination';
   readonly message: string;
   readonly networks: readonly string[];
 }
+
+export type DestinationWarning =
+  | SmartContractNetworkMismatchWarning
+  | UnfundedDestinationWarning;
 
 export interface NetworkDestinationResult {
   readonly network: string;
@@ -80,6 +92,8 @@ function buildWarnings(results: readonly NetworkDestinationResult[]): Destinatio
         code: 'smart_contract_network_mismatch',
         message: `Destination is a smart contract on ${contracts.join(', ')} but not on ${nonContracts.join(', ')}. Make sure you control it on every selected network.`,
         networks: [...contracts, ...nonContracts],
+        contractNetworks: contracts,
+        nonContractNetworks: nonContracts,
       });
     }
   }
