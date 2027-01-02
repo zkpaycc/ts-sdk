@@ -1,4 +1,4 @@
-import type { DepositExtras, FamilyReader } from './adapter.js';
+import type { DepositExtras } from './adapter.js';
 import type { FamilyName } from './id/families/codes.js';
 import { addressChecks } from './testing/address-checks.js';
 import { anchorChecks } from './testing/anchor-checks.js';
@@ -20,7 +20,7 @@ export interface ConformanceSuiteRunner {
 
 export function buildAdapterConformanceChecks<
   F extends FamilyName,
-  R = FamilyReader<F>,
+  R = unknown,
   E extends Record<string, unknown> = DepositExtras,
 >(fixture: AdapterConformanceFixture<F, R, E>): readonly ConformanceCheck[] {
   return [
@@ -33,7 +33,7 @@ export function buildAdapterConformanceChecks<
 
 export function defineAdapterConformanceSuite<
   F extends FamilyName,
-  R = FamilyReader<F>,
+  R = unknown,
   E extends Record<string, unknown> = DepositExtras,
 >(runner: ConformanceSuiteRunner, fixture: AdapterConformanceFixture<F, R, E>): void {
   for (const { name, run } of buildAdapterConformanceChecks(fixture)) runner.it(name, run);

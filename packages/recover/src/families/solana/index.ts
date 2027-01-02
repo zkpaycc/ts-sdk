@@ -6,7 +6,7 @@ import {
   parseSolanaAddress,
   readSolanaTokenStandard,
   solanaAdapter,
-} from '@zkpay/sdk/solana';
+} from '@zkpay/chains/solana';
 import type { Family } from '../family.js';
 import { createSweeper } from './sweeper.js';
 import { readTokenAccount } from './token-account.js';

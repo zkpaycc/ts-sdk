@@ -2,9 +2,9 @@ import { createAdapterSet, decodeId, encodeId, type AnyFamilyAdapter } from '@zk
 import { hexToBytes } from '@zkpay/core/bytes';
 import { activeAnchors, getSnapshot, isOpen, type SchemeDeployment, type Snapshot } from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
-import { createEip155Reader, eip155Adapter, schemeConstants } from '@zkpay/sdk/evm';
-import { solanaAdapter } from '@zkpay/sdk/solana';
-import { suiAdapter } from '@zkpay/sdk/sui';
+import { createEip155Reader, eip155Adapter, schemeConstants } from '@zkpay/chains/evm';
+import { solanaAdapter } from '@zkpay/chains/solana';
+import { suiAdapter } from '@zkpay/chains/sui';
 
 const ADAPTERS = createAdapterSet([eip155Adapter, solanaAdapter, suiAdapter]);
 

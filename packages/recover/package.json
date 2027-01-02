@@ -1,6 +1,6 @@
 {
   "name": "zkpay-recover",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "Makes the zkpay contract forward a payment to its merchant, without any zkpay server.",
   "type": "module",
   "license": "Apache-2.0",
@@ -36,6 +36,7 @@
   "dependencies": {
     "@mysten/sui": "3.2.0",
     "@solana/kit": "8.6.0",
+    "@zkpay/chains": "workspace:*",
     "@zkpay/core": "workspace:*",
     "@zkpay/registry": "workspace:*",
     "@zkpay/sdk": "workspace:*",

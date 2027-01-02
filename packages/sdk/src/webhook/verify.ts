@@ -1,9 +1,9 @@
-import type { DecodedId } from '@zkpay/core';
+import type { AnyFamilyAdapter, DecodedId } from '@zkpay/core';
+import type { OptionNames } from '@zkpay/core/adapter-internal';
 import { utf8ToBytes } from '@zkpay/core/bytes';
 import type { RegistryClient } from '@zkpay/registry';
 import type { PayerPayment } from '../api/types.js';
 import { SdkConfigError, WebhookVerificationError } from '../errors.js';
-import type { OptionNames } from '../options.js';
 import { parseEvent, type WebhookEvent } from './event.js';
 import { assertExpectedTerms, type VerifyWebhookExpectedTerms } from './expected-terms.js';
 import { readDeliveryHeaders, type WebhookHeaders } from './headers.js';
@@ -36,6 +36,7 @@ export interface VerifiedWebhook {
 export interface WebhookVerifier {
   readonly signers: WebhookSigners;
   readonly registry: RegistryClient;
+  readonly adapters?: readonly AnyFamilyAdapter[] | undefined;
   readonly checkPayment: (payment: PayerPayment) => DecodedId | Promise<DecodedId>;
 }
 
@@ -121,7 +122,7 @@ export async function verifyDelivery(
   rawBody: string | Uint8Array,
   headers: WebhookHeaders,
   checks: WebhookChecks,
-  { signers, registry, checkPayment }: WebhookVerifier,
+  { signers, registry, adapters, checkPayment }: WebhookVerifier,
 ): Promise<VerifiedWebhook> {
   if (checks.expectedMerchantId === '') {
     throw new SdkConfigError('expectedMerchantId cannot be empty');
@@ -139,6 +140,8 @@ export async function verifyDelivery(
   }
   const payment = await requireOwnPayment(event.data.payment, checks);
   const decodedId = await checkPayment(payment);
-  if (checks.expected !== undefined) assertExpectedTerms(payment, checks.expected, registry);
+  if (checks.expected !== undefined) {
+    assertExpectedTerms(payment, checks.expected, registry, adapters);
+  }
   return { ...verified, decodedId };
 }

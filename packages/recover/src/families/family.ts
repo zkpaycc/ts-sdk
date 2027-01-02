@@ -5,10 +5,10 @@ import type {
   DecodedId,
   Deposit,
   SweepOutcome,
+  SweepSimulation,
   UnsignedSweep,
   VerifiedAnchor,
 } from '@zkpay/core';
-import type { SweepSimulation } from '@zkpay/sdk/evm/sweep';
 import type { AssetNetwork } from '@zkpay/sdk/mint';
 import type { TokenRef } from '../assets.js';
 import type { SignedTransaction } from '../broadcast.js';

@@ -1,15 +1,17 @@
-import type { DecodedId, DestinationCheck } from '@zkpay/core';
+import type { AssetMetadata, DecodedId } from '@zkpay/core';
+import { assertKnownOptions, assertOptions, type OptionNames } from '@zkpay/core/adapter-internal';
+import { hexToBytes } from '@zkpay/core/bytes';
 import { createApiClient } from './api/client.js';
 import type { Payment, PayerPayment } from './api/types.js';
-import { findAsset, type AssetInfo } from './assets.js';
+import { findAsset, resolveAsset, type AssetInfo, type AssetInput } from './assets.js';
 import { adapterOn } from './chains.js';
 import { parseConfig, type ZkpayConfig } from './config.js';
 import { readDeposit, type ReadDepositOptions, type ReadDepositResult } from './deposits.js';
-import { checkDestination } from './destination-check.js';
+import { validateDestinationOn, type ValidateDestinationResult } from './destination-check.js';
 import { DestinationMismatchError, SdkConfigError, WebhookVerificationError } from './errors.js';
+import { inspectPaymentIdOn, type InspectedPaymentId } from './inspect.js';
 import type { Merchant } from './merchant.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
-import { assertKnownOptions, assertOptions, type OptionNames } from './options.js';
 import { assertOwnId, assertValidPayment } from './own-ids.js';
 import { MINT_OPTIONS, mintOn, type MintParams, type MintedId } from './payment-ids.js';
 import {
@@ -53,7 +55,12 @@ export interface ZkpayClient {
     checks: WebhookChecks,
   ): Promise<VerifiedWebhook>;
   getAsset(network: NetworkInput, asset: string): AssetInfo;
-  checkDestination(network: NetworkInput, address: string): Promise<DestinationCheck>;
+  inspectAsset(network: NetworkInput, asset: AssetInput): Promise<AssetMetadata | null>;
+  inspectPaymentId(id: string): Promise<InspectedPaymentId>;
+  validateDestination(
+    networks: NetworkInput | readonly NetworkInput[],
+    address: string,
+  ): Promise<ValidateDestinationResult>;
   assertOwnId(id: string, expectedDestination: string): DecodedId;
   /** Asks your own RPC only if you set it in `rpcs`. Do that before you ship on the answer. */
   readDeposit(id: string, options?: ReadDepositOptions): Promise<ReadDepositResult>;
@@ -118,7 +125,7 @@ async function checkWebhookPayment(
 
 export function createZkpay(config: ZkpayConfig = {}): ZkpayClient {
   const { merchant, api: apiOptions, checkoutOrigin, webhookSigners } = parseConfig(config);
-  const { chains } = merchant;
+  const { chains, readers } = merchant;
   const { registry } = chains;
   const { logger } = apiOptions;
   const context = { api: createApiClient(apiOptions), merchant, checkoutOrigin, logger };
@@ -160,7 +167,27 @@ export function createZkpay(config: ZkpayConfig = {}): ZkpayClient {
       const network = resolveNetwork(registry, networkInput);
       return findAsset(asset, network, registry, adapterOn(chains, network));
     },
-    checkDestination: (network, address) => checkDestination(merchant, network, address),
+    async inspectAsset(networkInput, assetInput) {
+      const network = resolveNetwork(registry, networkInput);
+      const adapter = adapterOn(chains, network);
+      const assetRef = resolveAsset(assetInput, network, registry, adapter);
+      const reader = readers.readerOn(network, adapter);
+      if (adapter.inspectAsset !== undefined && reader !== undefined) {
+        const inspected = await adapter.inspectAsset(assetRef, reader);
+        if (inspected !== null) return inspected;
+      }
+      const listed = registry.getAsset(assetRef.caip19);
+      if (listed === undefined) return null;
+      return {
+        caip19: listed.id,
+        standard: listed.standard,
+        decimals: listed.decimals,
+        symbol: listed.symbol,
+        name: listed.name,
+      };
+    },
+    inspectPaymentId: (id) => inspectPaymentIdOn(chains, id, checkoutOrigin),
+    validateDestination: (networks, address) => validateDestinationOn(merchant, networks, address),
     assertOwnId: (id, expectedDestination) => assertOwnId(id, expectedDestination, merchant),
     readDeposit: (id, options) => readDeposit(merchant, id, options),
     async createPaymentId(params) {
@@ -169,6 +196,9 @@ export function createZkpay(config: ZkpayConfig = {}): ZkpayClient {
       if (typeof destination !== 'string' || destination.trim() === '') {
         throw new SdkConfigError('createPaymentId requires a non-empty destination');
       }
+      // Validate shape right away using the resolved network ref when available.
+      const network = resolveNetwork(registry, mintParams.network);
+      adapterOn(chains, network).parseAddress(destination, hexToBytes(network.networkRef));
       return mintFor(merchant, mintParams, destination, checkoutOrigin);
     },
   };

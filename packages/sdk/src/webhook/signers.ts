@@ -1,7 +1,7 @@
+import { formatChainAddress, parseChainAddress } from '@zkpay/chains/addresses';
 import { AddressError } from '@zkpay/core';
 import { listWebhookSigners, type WebhookSigner } from '@zkpay/registry';
 import { SdkConfigError } from '../errors.js';
-import { formatEip55Address, parseEip55Address } from '../evm/address.js';
 
 /** Addresses with their EIP-55 checksum. */
 export type WebhookSigners = ReadonlySet<string>;
@@ -11,7 +11,10 @@ const ACCEPTED_STATUSES: ReadonlySet<string> = new Set(['active', 'retiring']);
 
 function parseSigner(address: string, option: string): string {
   try {
-    return formatEip55Address(parseEip55Address(address));
+    const raw = parseChainAddress('eip155', address);
+    const formatted = raw === undefined ? undefined : formatChainAddress('eip155', raw);
+    if (formatted === undefined) throw new Error('eip155 address parser unavailable');
+    return formatted;
   } catch (err: unknown) {
     if (!(err instanceof AddressError)) throw err;
     throw new SdkConfigError(`${option} holds something that is not an address: ${err.message}`);

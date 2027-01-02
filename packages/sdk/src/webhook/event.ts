@@ -1,7 +1,7 @@
+import { isRecord, parseJson } from '@zkpay/core/adapter-internal';
 import { bytesToUtf8Strict } from '@zkpay/core/bytes';
 import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/types.js';
 import { WebhookVerificationError } from '../errors.js';
-import { isRecord, parseJson } from '../json.js';
 
 export interface WebhookEvent {
   readonly object: string;

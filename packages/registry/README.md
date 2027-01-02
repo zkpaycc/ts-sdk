@@ -32,7 +32,7 @@ getSchemeDeployment('eip155:84532', 'eip155/1')?.anchor; // the contract address
 | `getSnapshot` | All data at once, frozen |
 | `bundledRegistry` | All of these lookups as one object, for code that takes a registry client |
 | `createRegistryClient(snapshot)` | The same lookups over other data, such as a snapshot with your local chain |
-| `NETWORKS`, `SUI_NETWORK_REF_MAP` | CAIP-2 ids as constants, and by Sui chain identifier |
+| `NETWORKS`, `NETWORK_REF_MAP` | CAIP-2 ids as constants, and by lookup-mapped chain identifier |
 | `SNAPSHOT_SHA256`, `SPEC_REF` | The hash of the data, and the spec release it comes from |
 | `@zkpay/registry/public-rpcs` | `getPublicRpcs(caip2)`: public nodes that need no key |
 | `@zkpay/registry/snapshot.json` | The data as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) |

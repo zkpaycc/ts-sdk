@@ -38,6 +38,7 @@ Save `payment.id`, send the customer to `checkoutUrl`, and ship when a [webhook]
 | [`@zkpay/sdk`](packages/sdk/README.md) | Creates payments, checks whether they are paid and verifies webhooks |
 | [`@zkpay/checkout`](packages/checkout/README.md) | Opens the checkout from your site, follows a payment live, and shows pay buttons and payment addresses |
 | [`zkpay-recover`](packages/recover/README.md) | Makes the contract forward a payment to its merchant, without any zkpay server |
+| [`@zkpay/chains`](packages/chains/README.md) | Chain adapters, light readers, pure-JS helpers, and optional payment/sweep builders |
 | [`@zkpay/core`](packages/core/README.md) | Reads and writes payment ids, and defines the interface of a chain adapter |
 | [`@zkpay/registry`](packages/registry/README.md) | Lists the networks, assets, contracts and webhook signers that zkpay knows |
 
@@ -64,8 +65,8 @@ These suites run against a real chain or browser. Without the program they need,
 
 | Command | Needs |
 | --- | --- |
-| `pnpm --filter @zkpay/sdk --filter zkpay-recover test:anvil` | [Foundry](https://getfoundry.sh) |
-| `pnpm --filter @zkpay/sdk --filter zkpay-recover test:localnet` | The [Sui CLI](https://docs.sui.io/getting-started/onboarding/sui-install) |
+| `pnpm --filter @zkpay/chains --filter zkpay-recover test:anvil` | [Foundry](https://getfoundry.sh) |
+| `pnpm --filter @zkpay/chains --filter zkpay-recover test:localnet` | The [Sui CLI](https://docs.sui.io/getting-started/onboarding/sui-install) |
 | `pnpm --filter @zkpay/core test:browser` | `pnpm --filter @zkpay/core exec playwright install` |
 
 Some files are generated. Change their source and run the command:
@@ -74,8 +75,8 @@ Some files are generated. Change their source and run the command:
 | --- | --- | --- |
 | `pnpm gen:openapi-types` | `packages/sdk/src/api/types.gen.ts` | `https://api.zkpay.cc/v2/openapi.json`, or a file with `--from <file>` |
 | `pnpm gen:registry-types` | `packages/registry/src/types.gen.ts` | `spec-vectors/registry-schema` |
-| `pnpm gen:schemes --scheme <scheme> --contracts <folder>` | `packages/sdk/src/{evm,solana,sui}/schemes` | A checkout of `zkpaycc/contracts` at the scheme's commit in `packages/sdk/schemes.lock` |
-| `pnpm gen:solana-client` | `packages/sdk/src/solana/generated` | `packages/sdk/src/solana/idl/zkpay.json` |
+| `pnpm gen:schemes --scheme <scheme> --contracts <folder>` | `packages/chains/src/{evm,solana,sui}/schemes` | A checkout of `zkpaycc/contracts` at the scheme's commit in `packages/chains/schemes.lock` |
+| `pnpm gen:solana-client` | `packages/chains/src/solana/generated` | `packages/chains/src/solana/idl/zkpay.json` |
 
 ## Releases
 
@@ -89,4 +90,4 @@ Please don't open a public issue. [SECURITY.md](SECURITY.md) says where to write
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE). The contract bytes in `packages/sdk/src/{evm,solana,sui}/schemes` stay under the BUSL-1.1 license of `zkpaycc/contracts`.
+Apache-2.0, see [LICENSE](LICENSE). The contract bytes in `packages/chains/src/{evm,solana,sui}/schemes` stay under the BUSL-1.1 license of `zkpaycc/contracts`.

@@ -1,10 +1,10 @@
 import type { UnsignedSweep } from '@zkpay/core';
-import type { FetchEip155Reader } from '@zkpay/sdk/evm';
+import type { FetchEip155Reader } from '@zkpay/chains/evm';
 import {
   simulateSweep,
   type EvmUnsignedSweepPayload,
   type SweepSimulation,
-} from '@zkpay/sdk/evm/sweep';
+} from '@zkpay/chains/evm/sweep';
 import { SweepConflictError } from '../../errors.js';
 
 type Call = Pick<EvmUnsignedSweepPayload, 'from' | 'to' | 'data'>;

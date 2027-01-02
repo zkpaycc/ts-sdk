@@ -6,7 +6,7 @@ import { isTemporary, type ApiClient, type SdkLogger } from './api/client.js';
 import type { ListPaymentsResponse, Payment, RegisterPaymentRequest } from './api/types.js';
 import { resolveAsset } from './assets.js';
 import { adapterOn } from './chains.js';
-import { checkDestination } from './destination-check.js';
+import { validateDestinationOn } from './destination-check.js';
 import {
   DestinationMismatchError,
   DestinationRefusedError,
@@ -217,9 +217,10 @@ async function refuseBadDestination(
 ): Promise<void> {
   const { chains, readers } = merchant;
   if (!readers.isConfigured(resolveNetwork(chains.registry, network))) return;
-  const check = await checkDestination(merchant, network, address);
-  if (check.status === 'refused') throw new DestinationRefusedError(network, check.code);
-  if (check.status === 'unchecked') {
+  const validated = await validateDestinationOn(merchant, network, address);
+  const check = validated.results[0]?.check;
+  if (check?.status === 'refused') throw new DestinationRefusedError(network, check.code);
+  if (check?.status === 'unchecked') {
     const reason = check.cause instanceof Error ? check.cause.message : check.reason;
     logger?.warn('Your RPC could not check the destination', { network, reason });
   }
@@ -320,7 +321,9 @@ export async function getOrCreateChannel(
   if (typeof params.referenceId !== 'string' || params.referenceId.trim() === '') {
     throw new SdkConfigError('getOrCreateChannel requires a non-empty referenceId');
   }
-  const { network, asset } = resolveTerms(params, context.merchant);
+  const { chains, anchorOverrides } = context.merchant;
+  const { network, adapter, asset } = resolveTerms(params, context.merchant);
+  anchorForNewPayment(chains, network, adapter, anchorOverrides.get(network.caip2));
   const body: RequestBody = {
     ...toDetails(params),
     network: network.caip2,
@@ -345,8 +348,12 @@ export async function getOrCreateChannel(
 }
 
 export async function getPayment(id: string, context: PaymentsContext): Promise<Payment> {
-  const digest = digestHex(decodeId(id).payload);
-  const answer = await context.api.request({ method: 'GET', path: `/v2/payments/${id}` });
+  const normalized = id.trim().toLowerCase();
+  const digest = digestHex(decodeId(normalized).payload);
+  const answer = await context.api.request({
+    method: 'GET',
+    path: `/v2/payments/${encodeURIComponent(normalized)}`,
+  });
   const payment = await verifyPayment(answer, context);
   if (payment.digest.toLowerCase() !== digest) {
     throw new DestinationMismatchError('id', 'The API returned another payment than you asked for');

@@ -1,7 +1,7 @@
-import type { SuiCoinObject, UnsignedSweep } from '@zkpay/core';
-import { decodeSuiAssetCoinType } from '@zkpay/sdk/sui';
-import type { SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
-import { buildSweep, pickSuiSweepCoins, simulateSweep } from '@zkpay/sdk/sui/sweep';
+import type { UnsignedSweep } from '@zkpay/core';
+import { decodeSuiAssetCoinType, type SuiCoinObject } from '@zkpay/chains/sui';
+import type { SuiGrpcReader } from '@zkpay/chains/sui/grpc';
+import { buildSweep, pickSuiSweepCoins, simulateSweep } from '@zkpay/chains/sui/sweep';
 import type { Holding, SweepPlanOptions, Sweeper, VerifiedPayment } from '../family.js';
 import { parseKey } from './key.js';
 import { exportSweep, signSweep } from './transaction.js';
@@ -43,8 +43,8 @@ function toParts(batches: Batches, addressBalance: bigint, isContested: boolean)
   ];
 }
 
-function amountIn(form: string, { balances }: Holding): bigint {
-  return balances.find((balance) => balance.form === form)?.amount ?? 0n;
+function amountIn(part: 'coinObjects' | 'addressBalance', { balances }: Holding): bigint {
+  return balances.reduce((sum, balance) => sum + (balance.parts?.[part] ?? 0n), 0n);
 }
 
 export function createSweeper(
@@ -55,11 +55,11 @@ export function createSweeper(
     holding: Holding,
     { isContested = false }: SweepPlanOptions,
   ): Promise<readonly Part[]> {
-    const hasCoins = amountIn('coin-objects', holding) > LEFT_ALONE;
+    const hasCoins = amountIn('coinObjects', holding) > LEFT_ALONE;
     const coinType = decodeSuiAssetCoinType(holding.asset.raw);
     const coins = hasCoins ? await reader.listCoins(deposit.address, coinType) : [];
     const batches = toBatches(coins, isContested);
-    return toParts(batches, amountIn('address-balance', holding), isContested);
+    return toParts(batches, amountIn('addressBalance', holding), isContested);
   }
 
   async function planAsset(

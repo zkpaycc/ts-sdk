@@ -1,5 +1,5 @@
 import { decodeMinimalUint, hexToBytes } from '@zkpay/core/bytes';
-import { createEip155Reader, eip155Adapter } from '@zkpay/sdk/evm';
+import { createEip155Reader, eip155Adapter } from '@zkpay/chains/evm';
 import type { Family } from '../family.js';
 import { deployAnchors } from './deploy.js';
 import { ANY_SENDER, openSweeper } from './sweeper.js';

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { hexToBytes, utf8ToBytes } from '../bytes.js';
-import { fromCaip2, nativeAssetId, toCaip10, toCaip19, toCaip2 } from './caip.js';
+import { fromCaip2, nativeAssetId, parseCaip10, parseCaip19, sameCaipId, toCaip10, toCaip19, toCaip2 } from './caip.js';
 import { FAMILY_CODES, type KnownFamilyName } from './families/codes.js';
-import type { SuiNetworkRefMap } from './families/rules.js';
+import type { NetworkRefMap } from './families/rules.js';
 
-const SUI_NETWORKS: SuiNetworkRefMap = { '35834a8a': 'sui:mainnet', '0x4c78adac': 'sui:testnet' };
+const SUI_NETWORKS: NetworkRefMap = { '35834a8a': 'sui:mainnet', '0x4c78adac': 'sui:testnet' };
 const SOLANA_GENESIS = hexToBytes(
   '45296998a6f8e2a784db5d9f95e18fc23f70441a1039446801089879b08c7ef0',
 );
@@ -34,7 +34,7 @@ describe('a network', () => {
     expect(fromCaip2(SOLANA)).toBeUndefined();
   });
 
-  it.each<[string, family: string | number, networkRef: Uint8Array, SuiNetworkRefMap?]>([
+  it.each<[string, family: string | number, networkRef: Uint8Array, NetworkRefMap?]>([
     ['a Sui network without the names', 'sui', hexToBytes('35834a8a')],
     ['a Sui network that has no name', 'sui', hexToBytes('deadbeef'), SUI_NETWORKS],
     ['a chain id with a leading zero', 'eip155', hexToBytes('0001')],
@@ -158,5 +158,62 @@ describe('nativeAssetId', () => {
 
   it('returns undefined for an unknown family', () => {
     expect(nativeAssetId('aptos', 'aptos:1')).toBeUndefined();
+  });
+});
+
+describe('parseCaip10', () => {
+  it('parses standard accounts and preserves extra colons for TON raw addresses', () => {
+    expect(parseCaip10('eip155:8453:0x7e55C921bF5146Fa41C81F8fcE3019b3bC3187D1')).toEqual({
+      family: 'eip155',
+      reference: '8453',
+      chain: 'eip155:8453',
+      address: '0x7e55C921bF5146Fa41C81F8fcE3019b3bC3187D1',
+    });
+    const tonAddr = `0:${'ab'.repeat(32)}`;
+    expect(parseCaip10(`tvm:-239:${tonAddr}`)).toEqual({
+      family: 'tvm',
+      reference: '-239',
+      chain: 'tvm:-239',
+      address: tonAddr,
+    });
+  });
+
+  it.each(['', 'eip155:1', 'eip155::0x1', ':1:0x1', 'eip155:1:'])('rejects %s', (value) => {
+    expect(parseCaip10(value)).toBeNull();
+  });
+});
+
+describe('parseCaip19', () => {
+  it('parses native and token asset ids including colons inside Sui types', () => {
+    expect(parseCaip19('eip155:8453/slip44:60')).toEqual({
+      chain: 'eip155:8453',
+      family: 'eip155',
+      reference: '8453',
+      namespace: 'slip44',
+      assetRef: '60',
+    });
+    expect(parseCaip19('sui:mainnet/coin:0x2::sui::SUI')).toEqual({
+      chain: 'sui:mainnet',
+      family: 'sui',
+      reference: 'mainnet',
+      namespace: 'coin',
+      assetRef: '0x2::sui::SUI',
+    });
+  });
+
+  it.each(['', 'eip155:1', 'eip155:1/erc20:', 'eip155:1/:0x1', 'bad/erc20:0x1'])('rejects %s', (value) => {
+    expect(parseCaip19(value)).toBeNull();
+  });
+});
+
+describe('sameCaipId', () => {
+  it('defaults to case-insensitive only for eip155 and 0x-prefixed EVM ids', () => {
+    expect(sameCaipId('eip155:8453/erc20:0xAbCd', 'eip155:8453/erc20:0xabcd')).toBe(true);
+    const evmAddr = '0x7e55C921bF5146Fa41C81F8fcE3019b3bC3187D1';
+    expect(sameCaipId(evmAddr, evmAddr.toLowerCase())).toBe(true);
+    expect(sameCaipId('0xAbCd', '0xabcd')).toBe(false);
+    expect(sameCaipId('solana:abc/token:EPjFW', 'solana:abc/token:epjfw')).toBe(false);
+    expect(sameCaipId('sui:mainnet/coin:0x2::usdc::USDC', 'sui:mainnet/coin:0x2::usdc::usdc')).toBe(false);
+    expect(sameCaipId('eip155:1:0xAbCd', 'eip155:1:0xabcd', true)).toBe(false);
   });
 });

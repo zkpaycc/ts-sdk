@@ -16,3 +16,12 @@ export function computeProtocolFee(amount: bigint): ProtocolFeeSplit {
   const fee = (amount * PROTOCOL_FEE_BPS + PROTOCOL_FEE_BPS_DENOMINATOR - 1n) / PROTOCOL_FEE_BPS_DENOMINATOR;
   return { merchant: amount - fee, fee };
 }
+
+/** Lowest confirmed total that still counts as paid under `toleranceBps` (matches backend). */
+export function toleranceFloor(amount: bigint, toleranceBps: number): bigint {
+  if (amount < 0n) throw new RangeError('Amount must be non-negative');
+  if (!Number.isInteger(toleranceBps) || toleranceBps < 0 || toleranceBps > 10_000) {
+    throw new RangeError('toleranceBps must be an integer between 0 and 10000');
+  }
+  return amount - (amount * BigInt(toleranceBps)) / PROTOCOL_FEE_BPS_DENOMINATOR;
+}

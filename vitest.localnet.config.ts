@@ -5,7 +5,7 @@ export default defineConfig({
   ...base,
   test: {
     ...base.test,
-    globalSetup: './packages/sdk/test/sui/global-setup.ts',
+    globalSetup: './packages/chains/test/sui/global-setup.ts',
     maxWorkers: 4,
     include: ['**/*.localnet.test.ts'],
     hookTimeout: 120_000,

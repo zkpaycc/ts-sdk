@@ -1,4 +1,5 @@
-import type { AnyFamilyAdapter, FamilyReaderMap, ReaderFinality } from '@zkpay/core';
+import type { FamilyReaderMap } from '@zkpay/chains';
+import type { AnyFamilyAdapter, ReaderFinality } from '@zkpay/core';
 import { parseRpcEndpoint } from '@zkpay/core/adapter-internal';
 import { hexToBytes } from '@zkpay/core/bytes';
 import type { Network, RegistryClient } from '@zkpay/registry';
@@ -7,6 +8,11 @@ import { parseByNetwork, type ByNetwork } from './by-network.js';
 import { SdkConfigError } from './errors.js';
 
 export type RpcSource = string | readonly string[] | FamilyReaderMap[keyof FamilyReaderMap];
+
+export interface ChainReadersOptions {
+  readonly timeoutMs?: number | undefined;
+  readonly fetch?: typeof globalThis.fetch | undefined;
+}
 
 type Reader = Exclude<RpcSource, string | readonly string[]>;
 type ParsedSource = { readonly urls: readonly string[] } | { readonly reader: Reader };
@@ -47,6 +53,7 @@ function toReaderFinality({ finality: { kind, value } }: Network): ReaderFinalit
 export function createChainReaders(
   rpcs: ByNetwork<RpcSource> | undefined,
   registry: RegistryClient,
+  options: ChainReadersOptions = {},
 ): ChainReaders {
   const sources = parseByNetwork('rpcs', rpcs, registry, parseSource);
   const readers = new Map<string, unknown>();
@@ -59,6 +66,8 @@ export function createChainReaders(
     return adapter.createReader(source.urls, {
       network: hexToBytes(network.networkRef),
       ...(finality === undefined ? {} : { finality }),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
   }
 

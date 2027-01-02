@@ -1,7 +1,7 @@
+import { MAX_RFC3339_EPOCH_SECONDS } from '@zkpay/core';
 import { SdkConfigError } from './errors.js';
 
-/** 9999-12-31T23:59:59Z, the last time that has a four-digit year. */
-const LATEST = 253_402_300_799;
+const LATEST = Number(MAX_RFC3339_EPOCH_SECONDS);
 
 export function toUnixSeconds(expiry: Date | number): number {
   const seconds = expiry instanceof Date ? Math.floor(expiry.getTime() / 1000) : expiry;

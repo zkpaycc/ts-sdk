@@ -15,7 +15,6 @@ import {
   type Snapshot,
 } from '@zkpay/registry';
 import { adapterOn, createChains, type Chains } from './chains.js';
-import { findSuiRegistryIndex } from './sui/deposit.js';
 
 const UPDATE_SDK = 'Update @zkpay/sdk to the latest version.';
 
@@ -69,9 +68,8 @@ function matchesDeploymentAnchor(
   const listed = activeAnchors(deployment);
   const exact = listed.find((address) => bytesEqual(adapter.parseAddress(address), candidate));
   if (exact !== undefined) return exact;
-  if (deployment.rootId !== undefined) {
-    const index = findSuiRegistryIndex(adapter.parseAddress(deployment.rootId), candidate);
-    if (index !== undefined) return adapter.formatAddress(candidate, hexToBytes(network.networkRef));
+  if (adapter.matchesDeployment?.(candidate, deployment) === true) {
+    return adapter.formatAddress(candidate, hexToBytes(network.networkRef));
   }
   return undefined;
 }
@@ -110,11 +108,10 @@ function isListedAsClosed(
   chains: Chains,
   network: Network,
   adapter: AnyFamilyAdapter,
-  { scheme, anchor, constants }: VerifiedAnchor,
+  { scheme, anchor }: VerifiedAnchor,
 ): boolean {
   const deployment = findDeployment(chains, network, scheme);
   if (deployment === undefined || !isDeployed(deployment) || isOpen(deployment)) return false;
-  if (deployment.rootId !== undefined && constants['rootId'] === deployment.rootId) return true;
   return matchesDeploymentAnchor(adapter, network, deployment, anchor) !== undefined;
 }
 

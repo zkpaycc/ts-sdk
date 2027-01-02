@@ -1,10 +1,10 @@
-import { FAMILY_CODES, type SuiReader } from '@zkpay/core';
+import { FAMILY_CODES } from '@zkpay/core';
 import { toPrefixedHex } from '@zkpay/core/bytes';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { WrongNetworkError } from '@zkpay/sdk';
 import type { AssetNetwork } from '@zkpay/sdk/mint';
-import { chainIdentifierToNetworkRef, createSuiGraphqlReader, suiAdapter } from '@zkpay/sdk/sui';
-import { createSuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import { chainIdentifierToNetworkRef, createSuiGraphqlReader, suiAdapter, type SuiReader } from '@zkpay/chains/sui';
+import { createSuiGrpcReader } from '@zkpay/chains/sui/grpc';
 import { usageError } from '../../errors.js';
 import { describeNetwork } from '../../network.js';
 import { isSuiGraphqlUrl, suggestRpcs } from '../../rpc.js';

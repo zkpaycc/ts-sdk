@@ -1,5 +1,5 @@
-import { schemeConstants } from '@zkpay/sdk/evm';
-import { buildDeployFactoryTx } from '@zkpay/sdk/evm/sweep';
+import { schemeConstants } from '@zkpay/chains/evm';
+import { buildDeployFactoryTx } from '@zkpay/chains/evm/sweep';
 import { deliver, describeFailure } from '../../broadcast.js';
 import { CliError, EXIT_CODES } from '../../errors.js';
 import type { Report } from '../../output.js';

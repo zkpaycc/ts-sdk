@@ -2,6 +2,7 @@ import {
   digest,
   digestHex,
   paymentRef,
+  sameCaipId,
   toCaip19,
   toCaip2,
   type DecodedId,
@@ -42,19 +43,14 @@ function* fixedFields(
   yield ['network', network];
   yield ['anchor', `${String(network)}:${formatAddress(fields.anchor)}`];
   yield ['destination', `${String(network)}:${formatAddress(fields.destination)}`];
-  yield [
-    'asset',
-    toCaip19(fields.family, networkRef, terms.asset, registry.getSuiNetworkRefMap()),
-  ];
+  yield ['asset', toCaip19(fields.family, networkRef, terms.asset, registry.getNetworkRefMap())];
   yield ['amount', terms.amount?.toString() ?? null];
   if (depositAddress !== undefined) yield ['deposit_address', depositAddress];
 }
 
-/** EVM addresses, also in a CAIP id, can lack the capitals of the checksum. */
 export function isSameId(actual: unknown, expected: string | null): boolean {
   if (typeof actual !== 'string' || expected === null) return actual === expected;
-  const isHex = expected.startsWith('0x') || expected.startsWith('eip155:');
-  return isHex ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
+  return sameCaipId(actual, expected);
 }
 
 export function isSameTime(actual: unknown, seconds: bigint | number | undefined): boolean {

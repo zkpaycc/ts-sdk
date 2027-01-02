@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi } from '../test/api/fake-api.js';
-import { sendRequest, type HttpAnswer, type HttpOptions } from './http.js';
+import { sendRequest, type HttpAnswer, type HttpOptions } from '@zkpay/core/adapter-internal';
 
 describe('sendRequest', () => {
   let server: FakeApi;

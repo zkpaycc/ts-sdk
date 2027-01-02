@@ -1,9 +1,9 @@
 import { hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
-import { TOKEN_2022_PROGRAM_ID, encodeSolanaAssetTerm } from '@zkpay/sdk/solana';
+import { TOKEN_2022_PROGRAM_ID, encodeSolanaAssetTerm } from '@zkpay/chains/solana';
 import { describe, expect, it } from 'vitest';
-import { makeEvmId } from '../../sdk/test/evm/payment.js';
-import { USDC_MINT, makeSolanaId } from '../../sdk/test/solana/payment.js';
-import { makeSuiId } from '../../sdk/test/sui/payment.js';
+import { makeEvmId } from '../../chains/test/evm/payment.js';
+import { USDC_MINT, makeSolanaId } from '../../chains/test/solana/payment.js';
+import { makeSuiId } from '../../chains/test/sui/payment.js';
 import { selectAssets, selectToken, type AssetSource } from './assets.js';
 import { eip155 } from './families/eip155/index.js';
 import { solana } from './families/solana/index.js';

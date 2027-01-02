@@ -1,8 +1,8 @@
-import type { SuiCoinObject } from '@zkpay/core';
-import { createSuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import type { SuiCoinObject } from '@zkpay/chains/sui';
+import { createSuiGrpcReader } from '@zkpay/chains/sui/grpc';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FakeSuiNode } from '../../../../sdk/test/sui/fake-node.js';
-import { SUI, makeSuiPayment, type SuiPayment } from '../../../../sdk/test/sui/payment.js';
+import { FakeSuiNode } from '../../../../chains/test/sui/fake-node.js';
+import { SUI, makeSuiPayment, type SuiPayment } from '../../../../chains/test/sui/payment.js';
 import type { SweepPlanOptions, Sweeper } from '../family.js';
 import { createSweeper } from './sweeper.js';
 
@@ -35,8 +35,7 @@ describe('the plan for a payment on Sui', () => {
     const holding = {
       asset: SUI,
       balances: [
-        { asset: SUI, amount: inCoins, form: 'coin-objects' },
-        { asset: SUI, amount: balance, form: 'address-balance' },
+        { asset: SUI, amount: inCoins + balance, parts: { coinObjects: inCoins, addressBalance: balance } },
       ],
     };
     const sweeps = await sweeper.plan([holding], `0x${'1'.repeat(64)}`, options);

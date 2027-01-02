@@ -1,5 +1,5 @@
 import { ZkpayError } from '@zkpay/core';
-import type { FetchEip155Reader } from '@zkpay/sdk/evm';
+import type { FetchEip155Reader } from '@zkpay/chains/evm';
 import {
   BaseError,
   Eip1559FeesNotSupportedError,

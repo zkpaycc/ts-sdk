@@ -1,10 +1,10 @@
 import { NETWORKS, getSchemeDeployment, getSnapshot, type SchemeDeployment } from '@zkpay/registry';
-import { schemeConstants } from '@zkpay/sdk/evm';
+import { schemeConstants } from '@zkpay/chains/evm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { startEvmNode, type FakeEvmNodeOptions } from '../packages/sdk/test/evm/fake-node.ts';
-import { startJsonRpcServer, type JsonRpcServer } from '../packages/sdk/test/json-rpc-server.ts';
-import { FakeSuiNode } from '../packages/sdk/test/sui/fake-node.ts';
-import { PACKAGE_ID, REGISTRY_ID, ROOT_ID } from '../packages/sdk/test/sui/payment.ts';
+import { startEvmNode, type FakeEvmNodeOptions } from '../packages/chains/test/evm/fake-node.ts';
+import { startJsonRpcServer, type JsonRpcServer } from '../packages/chains/test/json-rpc-server.ts';
+import { FakeSuiNode } from '../packages/chains/test/sui/fake-node.ts';
+import { PACKAGE_ID, REGISTRY_ID, ROOT_ID } from '../packages/chains/test/sui/payment.ts';
 import { checkActiveDeployments } from './check-registry-anchors.ts';
 
 const { factory, implementation } = schemeConstants();

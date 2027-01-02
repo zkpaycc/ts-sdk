@@ -1,11 +1,11 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { encodeId } from '@zkpay/core';
-import { schemeConstants } from '@zkpay/sdk/evm';
+import { schemeConstants } from '@zkpay/chains/evm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { makeEvmId, makeEvmPayment } from '../../sdk/test/evm/payment.js';
-import { startJsonRpcServer, type JsonRpcServer } from '../../sdk/test/json-rpc-server.js';
-import { makeSolanaId } from '../../sdk/test/solana/payment.js';
-import { makeSuiId } from '../../sdk/test/sui/payment.js';
+import { makeEvmId, makeEvmPayment } from '../../chains/test/evm/payment.js';
+import { startJsonRpcServer, type JsonRpcServer } from '../../chains/test/json-rpc-server.js';
+import { makeSolanaId } from '../../chains/test/solana/payment.js';
+import { makeSuiId } from '../../chains/test/sui/payment.js';
 import { runCli } from '../test/io.js';
 
 const EVM_ID = encodeId(makeEvmId({ chainId: 84_532n }).fields);

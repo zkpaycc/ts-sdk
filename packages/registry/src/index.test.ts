@@ -6,13 +6,16 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   DEFAULT_ENDPOINTS,
   NETWORKS,
+  NETWORK_REF_MAP,
   SNAPSHOT_SHA256,
   SPEC_REF,
-  SUI_NETWORK_REF_MAP,
+  getExplorerAddressUrl,
+  getExplorerTxUrl,
   getNativeAsset,
   getNetwork,
   getNetworkBySlug,
   getSnapshot,
+  listAssets,
   listNetworks,
   listWebhookSigners,
   type Network,
@@ -67,9 +70,12 @@ describe('the bundled snapshot', () => {
     expect(Object.isFrozen(DEFAULT_ENDPOINTS)).toBe(true);
   });
 
-  it('indexes bundled networks by slug and native asset', () => {
+  it('indexes bundled networks by slug, native asset, assets list, and explorers', () => {
     expect(getNetworkBySlug('base')?.caip2).toBe(NETWORKS.BASE);
     expect(getNativeAsset(NETWORKS.BASE)?.symbol).toBe('ETH');
+    expect(listAssets(NETWORKS.BASE).some(({ symbol }) => symbol === 'USDC')).toBe(true);
+    expect(getExplorerTxUrl(NETWORKS.BASE, '0xabc')).toBe('https://basescan.org/tx/0xabc');
+    expect(getExplorerAddressUrl(NETWORKS.BASE, '0x123')).toBe('https://basescan.org/address/0x123');
   });
 
   it('says in its types that a value can still be a placeholder', () => {
@@ -83,7 +89,7 @@ describe('the CAIP ids of @zkpay/core', () => {
   it.each(networks.map(({ caip2, family, networkRef }) => [caip2, family, networkRef] as const))(
     'writes %s from the bytes in a payment id',
     (caip2, family, networkRef) => {
-      expect(toCaip2(family, hexToBytes(networkRef), SUI_NETWORK_REF_MAP)).toBe(caip2);
+      expect(toCaip2(family, hexToBytes(networkRef), NETWORK_REF_MAP)).toBe(caip2);
     },
   );
 
@@ -91,7 +97,7 @@ describe('the CAIP ids of @zkpay/core', () => {
   it.each(readable.map(({ caip2, networkRef }) => [caip2, networkRef] as const))(
     'reads the bytes of %s back',
     (caip2, networkRef) => {
-      const { networkRef: bytes } = fromCaip2(caip2, SUI_NETWORK_REF_MAP) ?? {};
+      const { networkRef: bytes } = fromCaip2(caip2, NETWORK_REF_MAP) ?? {};
       expect(bytes && toPrefixedHex(bytes)).toBe(networkRef);
     },
   );
@@ -107,6 +113,6 @@ describe('the CAIP ids of @zkpay/core', () => {
     return [{ id, family, networkRef, term: contract === null ? undefined : encode?.(contract) }];
   });
   it.each(encodable)('writes $id', ({ id, family, networkRef, term }) => {
-    expect(toCaip19(family, hexToBytes(networkRef), term, SUI_NETWORK_REF_MAP)).toBe(id);
+    expect(toCaip19(family, hexToBytes(networkRef), term, NETWORK_REF_MAP)).toBe(id);
   });
 });

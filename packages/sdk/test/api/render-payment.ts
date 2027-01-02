@@ -1,15 +1,7 @@
+import { formatChainAddress } from '@zkpay/chains/addresses';
 import { decodeId, digest, digestHex, paymentRef, toCaip19, toCaip2 } from '@zkpay/core';
-import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
-import { formatEip55Address } from '../../src/evm/index.js';
+import { NETWORK_REF_MAP } from '@zkpay/registry';
 import type { Payment } from '../../src/index.js';
-import { formatSolanaAddress } from '../../src/solana/index.js';
-import { formatSuiAddress } from '../../src/sui/index.js';
-
-const FORMAT_ADDRESS: Readonly<Record<string, (address: Uint8Array) => string>> = {
-  eip155: formatEip55Address,
-  solana: formatSolanaAddress,
-  sui: formatSuiAddress,
-};
 
 export function renderPayment(
   id: string,
@@ -17,10 +9,11 @@ export function renderPayment(
   change: Partial<Payment> = {},
 ): Payment {
   const { familyName = '', fields, terms, payload } = decodeId(id);
-  const formatAddress = FORMAT_ADDRESS[familyName];
-  const network = toCaip2(fields.family, fields.networkRef, SUI_NETWORK_REF_MAP);
-  const asset = toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP);
-  if (formatAddress === undefined || network === undefined || asset === undefined) {
+  const network = toCaip2(fields.family, fields.networkRef, NETWORK_REF_MAP);
+  const asset = toCaip19(fields.family, fields.networkRef, terms.asset, NETWORK_REF_MAP);
+  const anchor = formatChainAddress(familyName, fields.anchor);
+  const destination = formatChainAddress(familyName, fields.destination);
+  if (anchor === undefined || destination === undefined || network === undefined || asset === undefined) {
     throw new Error(`The API takes no payments on ${familyName}`);
   }
   return {
@@ -29,8 +22,8 @@ export function renderPayment(
     ref: paymentRef(digest(payload)),
     scheme: `${familyName}/${String(fields.scheme)}`,
     network,
-    anchor: `${network}:${formatAddress(fields.anchor)}`,
-    destination: `${network}:${formatAddress(fields.destination)}`,
+    anchor: `${network}:${anchor}`,
+    destination: `${network}:${destination}`,
     deposit_address: depositAddress,
     asset,
     amount: terms.amount?.toString() ?? null,

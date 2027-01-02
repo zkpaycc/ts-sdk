@@ -1,5 +1,5 @@
-import type { SolanaReader, SuiReader } from '@zkpay/core';
-import type { SuiObjectMetadata } from '../../src/sui/index.js';
+import type { SolanaReader } from '@zkpay/chains/solana';
+import type { SuiObjectMetadata, SuiReader } from '@zkpay/chains/sui';
 
 export interface ChainRead {
   readonly getGenesisHash?: string;

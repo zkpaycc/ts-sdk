@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { assertKnownOptions, assertOptions } from '@zkpay/core/adapter-internal';
 import { SdkConfigError } from './errors.js';
-import { assertKnownOptions, assertOptions } from './options.js';
 
 interface Options {
   readonly amount?: string | undefined;

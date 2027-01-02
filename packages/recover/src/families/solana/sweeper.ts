@@ -1,5 +1,5 @@
-import type { FetchSolanaReader } from '@zkpay/sdk/solana';
-import { buildSweep, simulateSweep } from '@zkpay/sdk/solana/sweep';
+import type { FetchSolanaReader } from '@zkpay/chains/solana';
+import { buildSweep, simulateSweep } from '@zkpay/chains/solana/sweep';
 import type { Holding, Sweeper, VerifiedPayment } from '../family.js';
 import { parseKey } from './key.js';
 import { exportSweep, signSweep } from './transaction.js';

@@ -1,10 +1,10 @@
 import type { UnsignedSweep } from '@zkpay/core';
-import { formatEip55Address } from '@zkpay/sdk/evm';
+import { formatEip55Address } from '@zkpay/chains/evm';
 import {
   buildSweep,
   readSweepOutcome,
   type EvmUnsignedSweepPayload,
-} from '@zkpay/sdk/evm/sweep';
+} from '@zkpay/chains/evm/sweep';
 import { CliError, EXIT_CODES } from '../../errors.js';
 import type { Holding, Sweeper, UnsignedTransaction, VerifiedPayment } from '../family.js';
 import { dryRun, findGasLimit } from './gas.js';

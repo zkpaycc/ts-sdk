@@ -1,13 +1,13 @@
-import type { AnyFamilyAdapter, Eip155Reader } from '@zkpay/core';
+import { eip155Adapter, type Eip155Reader } from '@zkpay/chains/evm';
+import type { AnyFamilyAdapter } from '@zkpay/core';
 import { createRegistryClient, getSnapshot, type Network } from '@zkpay/registry';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startEvmNode, type FakeEvmNodeOptions } from '../test/evm/fake-node.js';
+import { startEvmNode, type FakeEvmNodeOptions } from '../../chains/test/evm/fake-node.js';
 import type { JsonRpcServer } from '../test/json-rpc-server.js';
 import { FOREIGN_WALLET } from '../test/merchant.js';
 import type { ByNetwork } from './by-network.js';
 import { WrongNetworkError } from './errors.js';
-import { eip155Adapter } from './evm/index.js';
 import { resolveNetwork, type NetworkName } from './networks.js';
 import { createChainReaders, type RpcSource } from './readers.js';
 

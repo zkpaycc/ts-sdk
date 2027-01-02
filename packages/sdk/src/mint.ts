@@ -6,6 +6,12 @@ export {
   type AssetNetwork,
   type CustomAssetInput,
 } from './assets.js';
+export {
+  inspectPaymentId,
+  type InspectPaymentIdOptions,
+  type InspectedPaymentAsset,
+  type InspectedPaymentId,
+} from './inspect.js';
 export { resolveNetwork, type NetworkInput, type NetworkName } from './networks.js';
 export {
   mintId,

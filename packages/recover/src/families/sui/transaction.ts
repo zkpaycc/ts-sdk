@@ -2,13 +2,13 @@ import { SimulationError, TransactionError } from '@mysten/sui/client';
 import type { Keypair } from '@mysten/sui/cryptography';
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
-import type { SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import type { SuiGrpcReader } from '@zkpay/chains/sui/grpc';
 import {
   isSuiReceiveRefConflict,
   isSuiSweepConflict,
   readSweepOutcome,
   type SuiUnsignedSweepPayload,
-} from '@zkpay/sdk/sui/sweep';
+} from '@zkpay/chains/sui/sweep';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
 import { SweepConflictError, messageOf } from '../../errors.js';
 

@@ -1,4 +1,4 @@
-import type { DepositExtras, FamilyReader, VerifiedAnchor } from '../adapter.js';
+import type { DepositExtras, VerifiedAnchor } from '../adapter.js';
 import type { FamilyName } from '../id/families/codes.js';
 import type { AdapterConformanceFixture, ConformanceCheck } from './fixture.js';
 
@@ -26,7 +26,7 @@ export async function errorOf(action: () => unknown): Promise<unknown> {
 
 export async function verifyAnchor<
   F extends FamilyName,
-  R = FamilyReader<F>,
+  R = unknown,
   E extends Record<string, unknown> = DepositExtras,
 >({ adapter, validId, reader }: AdapterConformanceFixture<F, R, E>): Promise<VerifiedAnchor> {
   const check = await adapter.checkAnchor(validId, reader === undefined ? {} : { reader });

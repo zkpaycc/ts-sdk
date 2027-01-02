@@ -1,14 +1,20 @@
-import { IdError, decodeId, familyNameByCode, type DecodedId } from '@zkpay/core';
+import { formatChainAddress } from '@zkpay/chains/addresses';
+import {
+  IdError,
+  decodeId,
+  familyNameByCode,
+  type AnyFamilyAdapter,
+  type DecodedId,
+} from '@zkpay/core';
+import { assertOptions, type OptionNames } from '@zkpay/core/adapter-internal';
 import {
   bundledRegistry,
   createRegistryClient,
   type RegistryClient,
   type Snapshot,
 } from '@zkpay/registry';
-import { addressFormatOf } from './address-format.js';
 import type { PayerPayment } from './api/types.js';
 import { WebhookVerificationError } from './errors.js';
-import { assertOptions, type OptionNames } from './options.js';
 import { findMismatch } from './payment-check.js';
 import type { WebhookHeaders } from './webhook/headers.js';
 import { parseSigners, pinnedSigners } from './webhook/signers.js';
@@ -31,6 +37,7 @@ export interface VerifyWebhookOptions extends WebhookChecks {
   readonly signers?: readonly string[];
   readonly environment?: string;
   readonly snapshot?: Snapshot;
+  readonly adapters?: readonly AnyFamilyAdapter[];
 }
 
 const OPTIONS: OptionNames<VerifyWebhookOptions> = {
@@ -38,6 +45,7 @@ const OPTIONS: OptionNames<VerifyWebhookOptions> = {
   signers: true,
   environment: true,
   snapshot: true,
+  adapters: true,
 };
 
 function decodePaymentId(id: string): DecodedId {
@@ -49,11 +57,29 @@ function decodePaymentId(id: string): DecodedId {
   }
 }
 
-function checkPayment(payment: PayerPayment, registry: RegistryClient): DecodedId {
+function checkPayment(
+  payment: PayerPayment,
+  registry: RegistryClient,
+  adapters?: readonly AnyFamilyAdapter[],
+): DecodedId {
   const decoded = decodePaymentId(payment.id);
-  const family = familyNameByCode(decoded.fields.family) ?? '';
-  const formatAddress = addressFormatOf(family);
-  if (formatAddress === undefined) {
+  const { family: code, networkRef } = decoded.fields;
+  const custom = adapters?.find((adapter) => adapter.code === code);
+  const family = custom?.family ?? familyNameByCode(code) ?? '';
+  const formatAddress =
+    custom !== undefined
+      ? (bytes: Uint8Array) => custom.formatAddress(bytes, networkRef)
+      : (bytes: Uint8Array) => {
+          const formatted = formatChainAddress(family, bytes);
+          if (formatted === undefined) {
+            throw new WebhookVerificationError(
+              'body_mismatch',
+              `This version of @zkpay/sdk cannot check payments on ${family}. Update it to the latest version.`,
+            );
+          }
+          return formatted;
+        };
+  if (custom === undefined && formatChainAddress(family, decoded.fields.anchor) === undefined) {
     throw new WebhookVerificationError(
       'body_mismatch',
       `This version of @zkpay/sdk cannot check payments on ${family}. Update it to the latest version.`,
@@ -76,11 +102,12 @@ export async function verifyWebhook(
   options: VerifyWebhookOptions,
 ): Promise<VerifiedWebhook> {
   assertOptions('verifyWebhook', options, OPTIONS);
-  const { signers, environment, snapshot } = options;
+  const { signers, environment, snapshot, adapters } = options;
   const registry = snapshot === undefined ? bundledRegistry : createRegistryClient(snapshot);
   return verifyDelivery(rawBody, headers, options, {
     registry,
+    adapters,
     signers: signers === undefined ? pinnedSigners(environment) : parseSigners(signers, 'signers'),
-    checkPayment: (payment) => checkPayment(payment, registry),
+    checkPayment: (payment) => checkPayment(payment, registry, adapters),
   });
 }

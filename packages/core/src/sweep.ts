@@ -1,6 +1,17 @@
 import type { AssetRef } from './adapter.js';
 import type { FamilyName } from './id/families/codes.js';
 
+/** Minimum amount worth sweeping (amounts of 0 or 1 leave nothing for the merchant after fee). */
+export const MIN_SWEEPABLE_AMOUNT = 2n;
+
+export type SweepSimulation =
+  | {
+      readonly ok: true;
+      /** `null` when the network accepts the sweep but does not show what it would move. */
+      readonly outcome: SweepOutcome | null;
+    }
+  | { readonly ok: false; readonly error: string; readonly conflict?: boolean };
+
 export interface SweepOptions {
   readonly sender: string;
 }

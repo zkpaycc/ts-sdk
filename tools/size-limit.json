@@ -2,7 +2,7 @@
   {
     "name": "@zkpay/core",
     "path": "../packages/core/dist/index.js",
-    "limit": "20 kB"
+    "limit": "22 kB"
   },
   {
     "name": "@zkpay/registry",
@@ -13,6 +13,26 @@
     "name": "@zkpay/registry/snapshot.json",
     "path": "../packages/registry/snapshot.json",
     "limit": "10 kB"
+  },
+  {
+    "name": "@zkpay/chains",
+    "path": "../packages/chains/dist/index.js",
+    "limit": "45 kB"
+  },
+  {
+    "name": "@zkpay/chains/evm",
+    "path": "../packages/chains/dist/evm/index.js",
+    "limit": "20 kB"
+  },
+  {
+    "name": "@zkpay/chains/solana",
+    "path": "../packages/chains/dist/solana/index.js",
+    "limit": "20 kB"
+  },
+  {
+    "name": "@zkpay/chains/sui",
+    "path": "../packages/chains/dist/sui/index.js",
+    "limit": "22 kB"
   },
   {
     "name": "@zkpay/sdk",
@@ -28,21 +48,6 @@
     "name": "@zkpay/sdk/webhooks",
     "path": "../packages/sdk/dist/webhooks.js",
     "limit": "22 kB"
-  },
-  {
-    "name": "@zkpay/sdk/evm",
-    "path": "../packages/sdk/dist/evm/index.js",
-    "limit": "15 kB"
-  },
-  {
-    "name": "@zkpay/sdk/solana",
-    "path": "../packages/sdk/dist/solana/index.js",
-    "limit": "17 kB"
-  },
-  {
-    "name": "@zkpay/sdk/sui",
-    "path": "../packages/sdk/dist/sui/index.js",
-    "limit": "17 kB"
   },
   {
     "name": "@zkpay/checkout",

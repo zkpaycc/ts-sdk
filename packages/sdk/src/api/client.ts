@@ -1,5 +1,5 @@
+import { sendRequest, type HttpAnswer } from '@zkpay/core/adapter-internal';
 import { TransportError, ZkpayApiError } from '../errors.js';
-import { sendRequest, type HttpAnswer } from '../http.js';
 import type { ApiErrorBody } from './types.js';
 
 export interface SdkLogger {

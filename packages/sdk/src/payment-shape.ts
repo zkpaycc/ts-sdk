@@ -1,6 +1,6 @@
 import type { PayerPayment, Payment, PaymentSettlement, PaymentTransfer } from './api/types.js';
 import { TransportError } from './errors.js';
-import { isRecord } from './json.js';
+import { isRecord } from '@zkpay/core/adapter-internal';
 
 type Check = (value: unknown) => boolean;
 type Shape<T> = { readonly [Field in keyof T]-?: Check };

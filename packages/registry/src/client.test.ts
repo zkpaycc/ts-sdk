@@ -9,7 +9,6 @@ const BASE = 'eip155:8453';
 const SUI_USDC = '0xabc::usdc::USDC';
 const SUI_PAIR = '0xabc::pool::LP<0x2::sui::SUI, 0xabc::usdc::USDC>';
 
-const snapshot = structuredClone(fixture) as unknown as Snapshot;
 const suiAsset = (contract: string, id: string) => ({
   id,
   network: 'sui:mainnet',
@@ -17,12 +16,18 @@ const suiAsset = (contract: string, id: string) => ({
   contract,
   decimals: 6,
   symbol: 'TEST',
+  name: 'Test',
   sweepThreshold: '1',
 });
-snapshot.assets.push(
-  suiAsset(SUI_USDC, 'sui:mainnet/coin:0xabc%3A%3Ausdc%3A%3AUSDC'),
-  suiAsset(SUI_PAIR, `sui:mainnet/coin:${encodeURIComponent(SUI_PAIR)}`),
-);
+const baseSnapshot = structuredClone(fixture) as unknown as Snapshot;
+const snapshot: Snapshot = {
+  ...baseSnapshot,
+  assets: [
+    ...baseSnapshot.assets,
+    suiAsset(SUI_USDC, 'sui:mainnet/coin:0xabc%3A%3Ausdc%3A%3AUSDC'),
+    suiAsset(SUI_PAIR, `sui:mainnet/coin:${encodeURIComponent(SUI_PAIR)}`),
+  ],
+};
 const registry = createRegistryClient(snapshot);
 
 describe('getNetwork', () => {
@@ -184,8 +189,33 @@ describe('listWebhookSigners', () => {
   });
 });
 
-describe('getSuiNetworkRefMap', () => {
-  it('names the networks of Sui only', () => {
-    expect(registry.getSuiNetworkRefMap()).toEqual({ '35834a8a': 'sui:mainnet' });
+describe('listAssets', () => {
+  it('lists all assets or only those on a given network', () => {
+    expect(registry.listAssets().length).toBe(snapshot.assets.length);
+    const baseAssets = registry.listAssets(BASE);
+    expect(baseAssets.length).toBeGreaterThan(0);
+    expect(baseAssets.every((asset) => asset.network === BASE)).toBe(true);
+    expect(registry.listAssets('unknown:1')).toEqual([]);
+  });
+});
+
+describe('getExplorerTxUrl and getExplorerAddressUrl', () => {
+  it('formats explorer links from a network id or object', () => {
+    const base = registry.getNetwork(BASE);
+    if (base === undefined) throw new Error('expected base network');
+    expect(registry.getExplorerTxUrl(BASE, '0xabc')).toBe(
+      `${base.explorers[0].base.replace(/\/+$/, '')}${base.explorers[0].tx.replace('{hash}', '0xabc')}`,
+    );
+    expect(registry.getExplorerAddressUrl(base, '0x123')).toBe(
+      `${base.explorers[0].base.replace(/\/+$/, '')}${base.explorers[0].address.replace('{address}', '0x123')}`,
+    );
+    expect(registry.getExplorerTxUrl('unknown:1', '0xabc')).toBeUndefined();
+    expect(registry.getExplorerAddressUrl('unknown:1', '0x123')).toBeUndefined();
+  });
+});
+
+describe('getNetworkRefMap', () => {
+  it('names the networks of lookup-mapped families only', () => {
+    expect(registry.getNetworkRefMap()).toEqual({ '35834a8a': 'sui:mainnet' });
   });
 });

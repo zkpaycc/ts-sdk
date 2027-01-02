@@ -2,7 +2,7 @@ import type { AnyFamilyAdapter } from '@zkpay/core';
 import { NETWORKS, getSnapshot } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { parseConfig, type ZkpayConfig } from './config.js';
-import { eip155Adapter } from './evm/index.js';
+import { eip155Adapter } from '@zkpay/chains/evm';
 import { anchorFromRegistry } from './mint.js';
 
 function parse(options: Partial<ZkpayConfig> = {}): ReturnType<typeof parseConfig> {

@@ -1,8 +1,8 @@
 import { AddressError, toCaip19, type AnyFamilyAdapter, type AssetRef } from '@zkpay/core';
+import { assertOptions } from '@zkpay/core/adapter-internal';
 import { hexToBytes } from '@zkpay/core/bytes';
 import type { Asset, Network, RegistryClient } from '@zkpay/registry';
 import { SdkConfigError } from './errors.js';
-import { assertOptions } from './options.js';
 
 interface TokenDetails {
   readonly decimals?: number;

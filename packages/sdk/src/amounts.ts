@@ -1,3 +1,4 @@
+import { formatDecimalUnits, parseDecimalUnits } from '@zkpay/core';
 import { bundledRegistry, type Asset, type RegistryClient } from '@zkpay/registry';
 import { findListedAsset, unknownAssetError } from './assets.js';
 import { AmountError } from './errors.js';
@@ -8,7 +9,6 @@ export type AmountInput = string | bigint;
 
 const WHOLE_NUMBER_RE = /^[1-9][0-9]*$/;
 const NON_NEGATIVE_INT_RE = /^(?:0|[1-9][0-9]*)$/;
-const DECIMAL_RE = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const MAX_AMOUNT = 2n ** 256n - 1n;
 const USD_STABLECOINS = new Set(['USDC', 'USDT']);
 const UNIT_HELP =
@@ -39,19 +39,19 @@ export function parseAssetAmount(
   asset: string,
   registry: RegistryClient = bundledRegistry,
 ): string {
-  if (typeof decimal !== 'string' || !DECIMAL_RE.test(decimal)) {
-    throw new AmountError(
-      `Invalid decimal amount ${JSON.stringify(decimal)}. Pass a plain positive string like "25.00" with no commas, signs, or whitespace`,
-    );
-  }
   const { decimals, symbol } = findUnit(network, asset, registry);
-  const [whole = '0', fraction = ''] = decimal.split('.');
-  if (fraction.length > decimals) {
-    throw new AmountError(
-      `${symbol} on ${network} supports at most ${String(decimals)} decimal places, got ${String(fraction.length)}`,
-    );
+  let scaled: bigint;
+  try {
+    scaled = parseDecimalUnits(decimal, decimals);
+  } catch (err: unknown) {
+    if (err instanceof AmountError && err.message.startsWith('Amount supports at most')) {
+      const fraction = decimal.split('.')[1] ?? '';
+      throw new AmountError(
+        `${symbol} on ${network} supports at most ${String(decimals)} decimal places, got ${String(fraction.length)}`,
+      );
+    }
+    throw err;
   }
-  const scaled = BigInt(`${whole}${fraction.padEnd(decimals, '0')}`);
   if (scaled === 0n) throw new AmountError(`Amount "${decimal}" must be greater than zero`);
   if (scaled > MAX_AMOUNT) throw new AmountError(`Amount "${decimal}" is too large`);
   return scaled.toString(10);
@@ -68,15 +68,7 @@ export function formatAssetAmount(
     throw new AmountError(`Invalid smallest-unit amount ${JSON.stringify(smallestUnits)}`);
   }
   const value = BigInt(smallestUnits);
-  if (value < 0n) {
-    throw new AmountError(`Amount ${String(value)} must not be negative`);
-  }
   const { decimals, symbol } = findUnit(network, asset, registry);
-  if (decimals === 0) return value.toString(10);
-  const digits = value.toString(10).padStart(decimals + 1, '0');
-  const whole = digits.slice(0, -decimals);
-  const fraction = digits.slice(-decimals);
-  const minFraction = USD_STABLECOINS.has(symbol.toUpperCase()) ? Math.min(2, decimals) : 0;
-  const trimmed = fraction.replace(/0+$/, '').padEnd(minFraction, '0');
-  return trimmed === '' ? whole : `${whole}.${trimmed}`;
+  const minFractionDigits = USD_STABLECOINS.has(symbol.toUpperCase()) ? Math.min(2, decimals) : 0;
+  return formatDecimalUnits(value, decimals, { minFractionDigits });
 }

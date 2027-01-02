@@ -9,12 +9,12 @@ import {
   type DecodedId,
   type Deposit,
 } from '@zkpay/core';
+import { assertOptions } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
 import type { Network, RegistryClient } from '@zkpay/registry';
 import { resolveAsset, type AssetInput } from './assets.js';
 import { SdkConfigError } from './errors.js';
 import type { Merchant } from './merchant.js';
-import { assertOptions } from './options.js';
 
 export interface ReadDepositOptions {
   readonly assets?: readonly AssetInput[];
@@ -35,7 +35,7 @@ function ownAsset({ fields, terms }: DecodedId, network: Network, registry: Regi
     fields.family,
     fields.networkRef,
     terms.asset,
-    registry.getSuiNetworkRefMap(),
+    registry.getNetworkRefMap(),
   );
   if (caip19 === undefined) {
     throw new SdkConfigError(`Name the token of this payment on ${network.name} in assets`);
@@ -50,7 +50,7 @@ function assetsToRead(
   registry: RegistryClient,
   requested: readonly AssetInput[] | undefined,
 ): readonly AssetRef[] {
-  const listed = registry.getSnapshot().assets.filter((asset) => asset.network === network.caip2);
+  const listed = registry.listAssets(network.caip2);
   const assets: AssetRef[] = [];
   const isRead = (raw: Uint8Array | null): boolean =>
     assets.some((asset) => isSameToken(asset.raw, raw));

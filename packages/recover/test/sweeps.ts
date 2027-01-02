@@ -1,5 +1,5 @@
 import type { AssetRef, UnsignedSweep } from '@zkpay/core';
-import { coinAsset } from '../../sdk/test/sui/payment.js';
+import { coinAsset } from '../../chains/test/sui/payment.js';
 import type { Holding } from '../src/families/family.js';
 import type { Step } from '../src/sweep/plan.js';
 
@@ -19,7 +19,7 @@ export function makeSweep(amount: bigint, ...assets: readonly AssetRef[]): Unsig
 }
 
 export function makeHolding(asset: AssetRef, amount: bigint): Holding {
-  return { asset, balances: [{ asset, amount, form: 'coin-objects' }] };
+  return { asset, balances: [{ asset, amount, parts: { coinObjects: amount, addressBalance: 0n } }] };
 }
 
 export function toStep(sweep: UnsignedSweep): Step {

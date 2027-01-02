@@ -3,8 +3,9 @@ import {
   UnsupportedSchemeError,
   type AnchorFailure,
 } from './errors.js';
-import type { FamilyName, KnownFamilyName } from './id/families/codes.js';
+import type { FamilyName } from './id/families/codes.js';
 import type { DecodedId } from './id/types.js';
+import { MIN_SWEEPABLE_AMOUNT } from './sweep.js';
 
 declare const verifiedAnchorBrand: unique symbol;
 
@@ -33,28 +34,31 @@ export type AnchorCheck =
     };
 
 export const DESTINATION_REFUSAL_CODES = {
-  eip155: {
-    rejectsNative: 'destination_rejects_native',
-    isToken: 'destination_is_token',
-  },
-  solana: {
-    executable: 'destination_executable',
-    tokenAccount: 'destination_token_account',
-    programOwned: 'destination_program_owned',
-  },
-  sui: {
-    isObject: 'destination_is_object',
-  },
+  rejectsNative: 'destination_rejects_native',
+  isToken: 'destination_is_token',
+  executable: 'destination_executable',
+  tokenAccount: 'destination_token_account',
+  programOwned: 'destination_program_owned',
+  isObject: 'destination_is_object',
 } as const;
 
 export type KnownDestinationRefusalCode =
-  | (typeof DESTINATION_REFUSAL_CODES.eip155)[keyof typeof DESTINATION_REFUSAL_CODES.eip155]
-  | (typeof DESTINATION_REFUSAL_CODES.solana)[keyof typeof DESTINATION_REFUSAL_CODES.solana]
-  | (typeof DESTINATION_REFUSAL_CODES.sui)[keyof typeof DESTINATION_REFUSAL_CODES.sui];
+  (typeof DESTINATION_REFUSAL_CODES)[keyof typeof DESTINATION_REFUSAL_CODES];
+
+export type DestinationAccountKind = 'eoa' | 'contract' | 'delegated' | 'unknown';
 
 export type DestinationCheck =
-  | { readonly status: 'accepted' }
-  | { readonly status: 'refused'; readonly code: string }
+  | {
+      readonly status: 'accepted';
+      readonly accountKind?: DestinationAccountKind;
+      readonly funded?: boolean;
+    }
+  | {
+      readonly status: 'refused';
+      readonly code: string;
+      readonly accountKind?: DestinationAccountKind;
+      readonly funded?: boolean;
+    }
   | {
       readonly status: 'unchecked';
       readonly reason: 'no-check-for-family' | 'reader-failed';
@@ -85,73 +89,35 @@ export interface AssetRef {
   readonly decimals: number | undefined;
 }
 
+export interface AssetMetadata {
+  readonly caip19: string;
+  readonly standard: string;
+  readonly decimals: number;
+  readonly symbol?: string;
+  readonly name?: string;
+}
+
 export interface Balance {
   readonly asset: AssetRef;
   readonly amount: bigint;
-  /** On Sui, `coin-objects` or `address-balance`. An asset has a row for each, so add them up. */
-  readonly form?: string;
   readonly account?: string;
+  /** Optional chain-specific breakdown summing to `amount` (e.g. Sui `coinObjects` + `addressBalance`). */
+  readonly parts?: Readonly<Record<string, bigint>>;
 }
 
-export interface Eip155StateOverrideEntry {
-  readonly balance?: bigint;
-  readonly code?: Uint8Array;
+export function totalBalance(balances: readonly Balance[], caip19?: string): bigint {
+  return balances.reduce(
+    (sum, balance) =>
+      caip19 === undefined || balance.asset.caip19 === caip19 ? sum + balance.amount : sum,
+    0n,
+  );
 }
 
-export interface Eip155Call {
-  readonly to: string;
-  readonly data: Uint8Array;
-  readonly gas?: bigint;
-  readonly stateOverride?: Readonly<Record<string, Eip155StateOverrideEntry>>;
-}
-
-export interface Eip155Reader {
-  getBalance(address: string): Promise<bigint>;
-  getCode(address: string): Promise<Uint8Array>;
-  call(params: Eip155Call): Promise<Uint8Array>;
-}
-
-export interface SolanaAccountInfo {
-  readonly lamports: bigint;
-  readonly owner: string;
-  readonly executable: boolean;
-  readonly data: Uint8Array;
-}
-
-export interface SolanaReader {
-  getGenesisHash(): Promise<string>;
-  getAccountInfo(address: string): Promise<SolanaAccountInfo | null>;
-  getBalance(address: string): Promise<bigint>;
-  getTokenAccountBalance(ata: string): Promise<bigint | null>;
-  getSignaturesForAddress(address: string, opts?: { readonly limit?: number }): Promise<readonly string[]>;
-}
-
-export interface SuiCoinObject {
-  readonly coinObjectId: string;
-  readonly version: string;
-  readonly digest: string;
-  readonly balance: bigint;
-}
-
-export interface SuiObjectInfo {
-  readonly objectId: string;
-  readonly type?: string;
-  readonly content?: unknown;
-}
-
-export interface SuiBalanceBreakdown {
-  readonly totalBalance: bigint;
-  readonly coinObjectsBalance: bigint;
-  readonly addressBalance: bigint;
-}
-
-export interface SuiReader {
-  chainIdentifier(): Promise<string>;
-  getObject(id: string): Promise<SuiObjectInfo | null>;
-  /** The BCS of the transaction that published a package, `null` when nothing has this id. */
-  getPublishTransaction(packageId: string): Promise<Uint8Array | null>;
-  listCoins(owner: string, coinType: string): Promise<readonly SuiCoinObject[]>;
-  getBalance(owner: string, coinType: string): Promise<SuiBalanceBreakdown>;
+export function hasSweepableBalance(
+  balances: readonly Balance[],
+  minAmount: bigint = MIN_SWEEPABLE_AMOUNT,
+): boolean {
+  return balances.some((balance) => balance.amount >= minAmount);
 }
 
 export type ReaderFinality = 'confirmed' | 'safe' | 'finalized' | { readonly depth: number };
@@ -161,17 +127,9 @@ export interface ReaderOptions {
   readonly network?: Uint8Array;
   /** Without it, the newest block counts too, which the network can still drop. */
   readonly finality?: ReaderFinality;
+  readonly timeoutMs?: number;
+  readonly fetch?: typeof globalThis.fetch;
 }
-
-export interface FamilyReaderMap {
-  eip155: Eip155Reader;
-  solana: SolanaReader;
-  sui: SuiReader;
-}
-
-export type FamilyReader<F extends FamilyName = FamilyName> = F extends keyof FamilyReaderMap
-  ? FamilyReaderMap[F]
-  : Record<string, unknown>;
 
 export interface ListedDeployment {
   readonly anchor: string;
@@ -183,24 +141,31 @@ export interface ListedDeployment {
 
 export interface FamilyAdapter<
   F extends FamilyName = FamilyName,
-  R = FamilyReader<F>,
+  R = unknown,
   E extends Record<string, unknown> = DepositExtras,
 > {
   readonly family: F;
   readonly code: number;
   readonly schemes: readonly number[];
   readonly tokenStandards: Readonly<Record<string, string>>;
+  readonly nativeDecimals?: number;
+  readonly addressCaseSensitive?: boolean;
 
-  parseAddress(text: string): Uint8Array;
+  parseAddress(text: string, network?: Uint8Array): Uint8Array;
   formatAddress(bytes: Uint8Array, network: Uint8Array): string;
+  parseAnchor?(text: string): Uint8Array;
+  formatAnchor?(bytes: Uint8Array, network: Uint8Array): string;
   encodeToken(reference: string, standard: string): Uint8Array;
+  formatToken?(bytes: Uint8Array, network: Uint8Array): string;
 
   deploymentConstants(deployment: ListedDeployment): SchemeConstants;
+  matchesDeployment?(anchor: Uint8Array, deployment: ListedDeployment): boolean;
   checkAnchor(id: DecodedId, ctx?: { readonly reader?: R }): Promise<AnchorCheck>;
   deriveDeposit(id: DecodedId, anchor: VerifiedAnchor): Promise<Deposit<E>>;
   paymentRequest(id: DecodedId, deposit: Deposit<E>): PaymentRequest;
   readBalances(deposit: Deposit<E>, assets: readonly AssetRef[], reader: R): Promise<readonly Balance[]>;
   checkDestination(destination: Uint8Array, network: Uint8Array, reader: R): Promise<DestinationCheck>;
+  inspectAsset?(asset: AssetRef, reader: R): Promise<AssetMetadata | null>;
   createReader(endpoint: string | readonly string[], options?: ReaderOptions): R;
 }
 
@@ -209,23 +174,29 @@ export interface AnyFamilyAdapter {
   readonly code: number;
   readonly schemes: readonly number[];
   readonly tokenStandards: Readonly<Record<string, string>>;
+  readonly nativeDecimals?: number;
+  readonly addressCaseSensitive?: boolean;
 
-  parseAddress(text: string): Uint8Array;
+  parseAddress(text: string, network?: Uint8Array): Uint8Array;
   formatAddress(bytes: Uint8Array, network: Uint8Array): string;
+  parseAnchor?(text: string): Uint8Array;
+  formatAnchor?(bytes: Uint8Array, network: Uint8Array): string;
   encodeToken(reference: string, standard: string): Uint8Array;
+  formatToken?(bytes: Uint8Array, network: Uint8Array): string;
 
   deploymentConstants(deployment: ListedDeployment): SchemeConstants;
+  matchesDeployment?(anchor: Uint8Array, deployment: ListedDeployment): boolean;
   checkAnchor(id: DecodedId, ctx?: { readonly reader?: unknown }): Promise<AnchorCheck>;
   deriveDeposit(id: DecodedId, anchor: VerifiedAnchor): Promise<Deposit>;
   paymentRequest(id: DecodedId, deposit: Deposit): PaymentRequest;
   readBalances(deposit: Deposit, assets: readonly AssetRef[], reader: unknown): Promise<readonly Balance[]>;
   checkDestination(destination: Uint8Array, network: Uint8Array, reader: unknown): Promise<DestinationCheck>;
+  inspectAsset?(asset: AssetRef, reader: unknown): Promise<AssetMetadata | null>;
   createReader(endpoint: string | readonly string[], options?: ReaderOptions): unknown;
 }
 
 export interface AdapterSet {
   getByCode(code: number): AnyFamilyAdapter | undefined;
-  getByFamily<F extends KnownFamilyName>(family: F): FamilyAdapter<F> | undefined;
   getByFamily(family: FamilyName): AnyFamilyAdapter | undefined;
   has(familyOrCode: FamilyName | number): boolean;
   forId(id: DecodedId): AnyFamilyAdapter;
@@ -249,15 +220,13 @@ export function createAdapterSet(adapters: readonly AnyFamilyAdapter[]): Adapter
     ordered.push(adapter);
   }
 
-  function getByFamily(family: FamilyName): AnyFamilyAdapter | undefined {
-    return byFamily.get(family);
-  }
-
   return {
     getByCode(code: number): AnyFamilyAdapter | undefined {
       return byCode.get(code);
     },
-    getByFamily,
+    getByFamily(family: FamilyName): AnyFamilyAdapter | undefined {
+      return byFamily.get(family);
+    },
     has(familyOrCode: FamilyName | number): boolean {
       return typeof familyOrCode === 'number'
         ? byCode.has(familyOrCode)

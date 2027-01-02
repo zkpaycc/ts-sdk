@@ -1,6 +1,6 @@
 import { CORE_TERM_TAGS, decodeId, digest, digestHex, paymentRef, toCaip19 } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
-import { activeAnchors, getSchemeDeployment, getSnapshot, NETWORKS, SUI_NETWORK_REF_MAP } from '@zkpay/registry';
+import { activeAnchors, getSchemeDeployment, getSnapshot, NETWORKS, NETWORK_REF_MAP } from '@zkpay/registry';
 import { describe, expect, it } from 'vitest';
 import { WALLETS, withStatus } from '../test/merchant.js';
 import { anchorFromRegistry } from './anchors.js';
@@ -32,7 +32,7 @@ describe('mintId', () => {
     expect(allowedAnchors).toContain(adapter?.formatAddress(fields.anchor, fields.networkRef));
     expect(adapter?.formatAddress(fields.destination, fields.networkRef)).toBe(destination);
     expect(terms).toMatchObject({ amount: 25_000_000n, quoteExpiry: 2_085_393_600n });
-    const caip19 = toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP);
+    const caip19 = toCaip19(fields.family, fields.networkRef, terms.asset, NETWORK_REF_MAP);
     expect(caip19).toContain(`${caip2}/`);
   });
 

@@ -1,30 +1,18 @@
-import {
-  digest,
-  digestHex,
-  familyNameByCode,
-  paymentRef,
-  toCaip19,
-  type AnchorCheck,
-  type AnyFamilyAdapter,
-  type DecodedId,
-} from '@zkpay/core';
+import { MAX_RFC3339_EPOCH_SECONDS, digest, digestHex, familyNameByCode, paymentRef, toCaip19, type AnchorCheck, type AnyFamilyAdapter, type DecodedId } from '@zkpay/core';
 import { toPrefixedHex } from '@zkpay/core/bytes';
-import { SUI_NETWORK_REF_MAP } from '@zkpay/registry';
+import { NETWORK_REF_MAP } from '@zkpay/registry';
 import type { CommandArgs } from '../args.js';
 import { findAdapter } from '../families/index.js';
 import { networkOfPayment } from '../network.js';
 import type { Report } from '../output.js';
 import { decodePayment } from '../payment.js';
 
-/** 9999-12-31T23:59:59Z, the last second that RFC 3339 can write. */
-const LAST_DATE_SECONDS = 253_402_300_799n;
-
 function formatAddress(bytes: Uint8Array, { fields }: DecodedId, adapter?: AnyFamilyAdapter): string {
   return adapter === undefined ? toPrefixedHex(bytes) : adapter.formatAddress(bytes, fields.networkRef);
 }
 
 function describeAsset({ fields, terms }: DecodedId): string {
-  const caip19 = toCaip19(fields.family, fields.networkRef, terms.asset, SUI_NETWORK_REF_MAP);
+  const caip19 = toCaip19(fields.family, fields.networkRef, terms.asset, NETWORK_REF_MAP);
   return caip19 ?? (terms.asset === undefined ? 'native' : toPrefixedHex(terms.asset));
 }
 
@@ -32,7 +20,7 @@ function describeExpiry({ terms }: DecodedId) {
   const { quoteExpiry } = terms;
   if (quoteExpiry === undefined) return { date: null, seconds: null, text: 'none' };
   const seconds = String(quoteExpiry);
-  if (quoteExpiry > LAST_DATE_SECONDS) return { date: null, seconds, text: `${seconds}s` };
+  if (quoteExpiry > MAX_RFC3339_EPOCH_SECONDS) return { date: null, seconds, text: `${seconds}s` };
   const date = new Date(Number(quoteExpiry) * 1_000).toISOString();
   return { date, seconds, text: date };
 }
