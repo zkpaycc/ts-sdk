@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startEvmNode, type FakeEvmNodeOptions } from '../packages/sdk/test/evm/fake-node.ts';
 import { startJsonRpcServer, type JsonRpcServer } from '../packages/sdk/test/json-rpc-server.ts';
 import { FakeSuiNode } from '../packages/sdk/test/sui/fake-node.ts';
-import { PACKAGE_ID, REGISTRY_ID } from '../packages/sdk/test/sui/payment.ts';
+import { PACKAGE_ID, REGISTRY_ID, ROOT_ID } from '../packages/sdk/test/sui/payment.ts';
 import { checkActiveDeployments } from './check-registry-anchors.ts';
 
 const { factory, implementation } = schemeConstants();
@@ -77,8 +77,10 @@ describe('checkActiveDeployments', () => {
       scheme: 'sui/1',
       status: 'active',
       anchor: REGISTRY_ID,
-      deployTx: '9C5FuHmE5y8FKRy9tew4u3e8oqZU5AspqXjioMqSMi54',
-      deployBlock: 424_167_036,
+      rootId: ROOT_ID,
+      registries: [REGISTRY_ID],
+      deployTx: '7BM4nsf59u3xM4q6FbQskDYh5B6qEtqQ4oMfGCyvVTSW',
+      deployBlock: 424_634_057,
     };
 
     beforeEach(async () => {
@@ -101,6 +103,15 @@ describe('checkActiveDeployments', () => {
     ])('refuses a list that names %s', async (_, named) => {
       const problems = await check({ ...onSuiTestnet, ...named });
       expect(problems).toEqual([`${REGISTRY_ID}: the package on the chain is ${PACKAGE_ID}`]);
+    });
+
+    it('refuses a list that names another rootId', async () => {
+      const problems = await check({
+        ...onSuiTestnet,
+        packageId: PACKAGE_ID,
+        rootId: REGISTRY_ID,
+      });
+      expect(problems).toEqual([`${REGISTRY_ID}: the root on the chain is ${ROOT_ID}`]);
     });
   });
 
