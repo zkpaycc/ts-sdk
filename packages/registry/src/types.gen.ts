@@ -199,9 +199,19 @@ export interface SchemeDeployment {
   status: string;
   anchor: string;
   /**
-   * The published package. Required on Sui, where the anchor is the shared `Registry` that the package created.
+   * The published package. Required on Sui.
    */
   packageId?: string;
+  /**
+   * The cold shared `Root` created by the Sui publish transaction. Required on Sui.
+   */
+  rootId?: string;
+  /**
+   * Active `Registry` shard IDs derived from `rootId`. Required on Sui.
+   *
+   * @minItems 1
+   */
+  registries?: [string, ...string[]];
   deployTx: string;
   deployBlock: number | `TBD-${string}`;
   /**

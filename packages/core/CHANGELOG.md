@@ -1,5 +1,11 @@
 # @zkpay/core
 
+## 2.13.0
+
+### Minor Changes
+
+- Add optional `rootId` and `registries` fields to `ListedDeployment` for multi-registry Sui deployments.
+
 ## 2.12.0
 
 ### Minor Changes

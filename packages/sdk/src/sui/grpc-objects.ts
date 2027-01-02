@@ -34,13 +34,16 @@ export async function readObject(
   node: SuiGrpcNode,
   objectId: string,
 ): Promise<SuiObjectInfo | null> {
-  const object = await readFields(node, objectId, ['object_id', 'owner', 'object_type']);
+  const object = await readFields(node, objectId, ['object_id', 'owner', 'object_type', 'contents']);
   if (object === null) return null;
-  const { owner, objectType } = object;
+  const { owner, objectType, contents } = object;
   const ownerType = owner?.kind === undefined ? undefined : OWNER_TYPES[owner.kind];
   if (ownerType === undefined || objectType === undefined) {
     throw new TransportError(`Incomplete answer from ${node.origin}: no owner or no type`);
   }
-  const content: SuiObjectMetadata = { ownerType };
+  const content: SuiObjectMetadata = {
+    ownerType,
+    ...(contents?.value !== undefined ? { bcs: contents.value } : {}),
+  };
   return { objectId, type: objectType, content };
 }

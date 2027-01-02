@@ -35,11 +35,12 @@ function findAnchor(
   network: Network,
   adapter: AnyFamilyAdapter,
   scheme: number,
+  expectedAnchor: Uint8Array,
 ): VerifiedAnchor | undefined {
   const override = anchorOverrides.get(network.caip2);
   if (override !== undefined) return override.scheme === scheme ? override : undefined;
   if (!adapter.schemes.includes(scheme)) throw new UnsupportedSchemeError(adapter.family, scheme);
-  return anchorOfPayment(chains, network, adapter, scheme);
+  return anchorOfPayment(chains, network, adapter, scheme, expectedAnchor);
 }
 
 export function verifyPaymentId(id: string, merchant: Merchant): VerifiedPaymentId {
@@ -55,7 +56,7 @@ export function verifyPaymentId(id: string, merchant: Merchant): VerifiedPayment
   if (network === undefined) {
     throw new DestinationMismatchError('network', 'The payment is on a network zkpay does not list');
   }
-  const anchor = findAnchor(merchant, network, adapter, scheme);
+  const anchor = findAnchor(merchant, network, adapter, scheme, decoded.fields.anchor);
   if (anchor === undefined || !bytesEqual(anchor.anchor, decoded.fields.anchor)) {
     throw new DestinationMismatchError(
       'anchor',

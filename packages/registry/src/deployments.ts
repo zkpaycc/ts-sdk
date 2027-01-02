@@ -15,3 +15,11 @@ export function isServed({ status }: WithStatus): boolean {
 export function isDeployed({ status }: WithStatus): boolean {
   return status !== 'planned';
 }
+
+/** Active anchor addresses for issuing new payments (one for EVM/Solana, all shards for Sui). */
+export function activeAnchors({
+  anchor,
+  registries,
+}: Pick<SchemeDeployment, 'anchor' | 'registries'>): readonly string[] {
+  return registries !== undefined && registries.length > 0 ? registries : [anchor];
+}

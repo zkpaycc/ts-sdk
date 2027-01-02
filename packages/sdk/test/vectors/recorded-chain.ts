@@ -14,6 +14,7 @@ export interface ChainRead {
     readonly objectId: string;
     readonly type: string;
     readonly ownerType: string;
+    readonly bcs?: string;
   }>;
   /** As base64, by package id. */
   readonly getPublishTransaction?: Recorded<string>;
@@ -67,8 +68,11 @@ export function replaySui({
         ? notRecorded('chainIdentifier')
         : Promise.resolve(chainIdentifier),
     getObject: (id) =>
-      recall(getObject, id, ({ objectId, type, ownerType }) => {
-        const content: SuiObjectMetadata = { ownerType };
+      recall(getObject, id, ({ objectId, type, ownerType, bcs }) => {
+        const content: SuiObjectMetadata = {
+          ownerType,
+          ...(bcs === undefined ? {} : { bcs: fromBase64(bcs) }),
+        };
         return { objectId, type, content };
       }),
     getPublishTransaction: (id) => recall(getPublishTransaction, id, fromBase64),

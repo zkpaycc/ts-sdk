@@ -1,5 +1,11 @@
 # @zkpay/checkout
 
+## 2.13.0
+
+### Minor Changes
+
+- Pass payment ID anchor into `anchorFromRegistry` so `<zkpay-channel>` accepts future Sui `Registry` shards derived from the listed `Root`.
+
 ## 2.12.1
 
 ### Patch Changes

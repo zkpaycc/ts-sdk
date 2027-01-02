@@ -177,6 +177,8 @@ export interface ListedDeployment {
   readonly anchor: string;
   readonly treasury?: string;
   readonly packageId?: string;
+  readonly rootId?: string;
+  readonly registries?: readonly string[];
 }
 
 export interface FamilyAdapter<

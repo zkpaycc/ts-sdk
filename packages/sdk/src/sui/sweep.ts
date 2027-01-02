@@ -21,7 +21,7 @@ import { createSweepCalls } from './sweep-calls.js';
 import type { SuiUnsignedSweepPayload } from './transaction.js';
 
 export type { SweepSimulation } from '../sweep-outcome.js';
-export { buildImmutablePublishTx } from './deploy.js';
+export { buildCreateRegistryTx, buildImmutablePublishTx, type CreateRegistryParams } from './deploy.js';
 export { readSweepOutcome, type SuiEventRecord } from './sweep-outcome.js';
 export {
   isSuiReceiveAbort,

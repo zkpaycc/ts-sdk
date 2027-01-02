@@ -11,7 +11,16 @@ import { createSuiGraphqlReader } from './reader.js';
 
 export type { SuiObjectMetadata } from './anchor.js';
 export { SUI_NATIVE_COIN_TYPE, decodeSuiAssetCoinType } from './coin-type.js';
-export { deriveSuiDepositRaw } from './deposit.js';
+export {
+  deriveSuiDepositRaw,
+  deriveSuiRegistryId,
+  deriveSuiRegistryIdRaw,
+  findSuiRegistryIndex,
+  parseSuiRegistryBcs,
+  parseSuiRootBcs,
+  type ParsedSuiRegistry,
+  type ParsedSuiRoot,
+} from './deposit.js';
 export type { SuiGraphqlOptions } from './graphql.js';
 export { chainIdentifierToNetworkRef } from './network.js';
 export { schemeConstants, type SuiSchemeConstants } from './scheme.js';

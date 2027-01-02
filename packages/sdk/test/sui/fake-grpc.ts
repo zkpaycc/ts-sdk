@@ -58,7 +58,7 @@ function toFailure(failure: 'unavailable' | 'HTTP 404'): GrpcTypes.GetObjectResu
 function readRegistry({ registry }: FakeSuiChain, objectId: string, mask?: ReadMask) {
   if (registry === null) return objectError(GrpcStatusCode.NOT_FOUND);
   if (typeof registry === 'string') return toFailure(registry);
-  const { type, owner } = registry;
+  const { type, owner, bcs } = registry;
   const kinds = GrpcTypes.Owner_OwnerKind;
   const object = GrpcTypes.Object.create({
     objectId,
@@ -67,6 +67,7 @@ function readRegistry({ registry }: FakeSuiChain, objectId: string, mask?: ReadM
     owner:
       owner === 'Shared' ? { kind: kinds.SHARED, version: 1n } : { kind: kinds.ADDRESS, address: objectId },
     objectType: type,
+    ...(bcs === undefined ? {} : { contents: { value: bcs } }),
   });
   return toObject(object, mask);
 }

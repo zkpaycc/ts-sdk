@@ -1,5 +1,11 @@
 # zkpay-recover
 
+## 2.13.0
+
+### Minor Changes
+
+- Updated bundled `@zkpay/core`, `@zkpay/registry`, and `@zkpay/sdk` for `sui/1` multi-registry `Root` verification.
+
 ## 2.12.0
 
 ### Minor Changes

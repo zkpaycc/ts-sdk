@@ -1,6 +1,9 @@
 import { Transaction, TransactionDataBuilder } from '@mysten/sui/transactions';
 import { fromBase58, toHex } from '@mysten/sui/utils';
 import { blake2b } from '@noble/hashes/blake2.js';
+import { concatBytes } from '@zkpay/core/bytes';
+import { parseSuiAddress } from '../../src/sui/address.js';
+import { deriveSuiRegistryId } from '../../src/sui/deposit.js';
 import { SUI_1_PUBLISH_KIND_BASE64 } from '../../src/sui/schemes/sui-1.publish.gen.js';
 import { buildImmutablePublishTx } from '../../src/sui/sweep.js';
 
@@ -21,21 +24,30 @@ export function createdId(transactionDigest: string, index: number): string {
   return `0x${toHex(blake2b(Uint8Array.from(preimage), { dkLen: 32 }))}`;
 }
 
+export function encodeRegistryBcs(registryId: string, rootId: string, index: bigint | number): Uint8Array {
+  const indexBytes = new Uint8Array(8);
+  new DataView(indexBytes.buffer).setBigUint64(0, BigInt(index), true);
+  return concatBytes([parseSuiAddress(registryId), parseSuiAddress(rootId), indexBytes]);
+}
+
 export interface PublishedContract {
   readonly transaction: Uint8Array;
   readonly digest: string;
   readonly packageId: string;
+  readonly rootId: string;
   readonly registryId: string;
 }
 
 /** Without gas coins `packageIndex` is 1: Sui makes a coin of an address balance first. */
 export function publishedBy(transaction: Uint8Array, packageIndex = 0): PublishedContract {
   const digest = TransactionDataBuilder.getDigestFromBytes(transaction);
+  const rootId = createdId(digest, packageIndex + 1);
   return {
     transaction,
     digest,
     packageId: createdId(digest, packageIndex),
-    registryId: createdId(digest, packageIndex + 1),
+    rootId,
+    registryId: deriveSuiRegistryId(rootId, 0),
   };
 }
 

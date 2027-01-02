@@ -7,7 +7,7 @@ export {
   type RegistryClient,
   type WebhookSignerFilter,
 } from './client.js';
-export { isDeployed, isOpen, isServed } from './deployments.js';
+export { activeAnchors, isDeployed, isOpen, isServed } from './deployments.js';
 export { DEFAULT_ENDPOINTS } from './endpoints.js';
 export { NETWORKS } from './networks.js';
 export { SNAPSHOT_SHA256, SPEC_REF } from './snapshot.js';

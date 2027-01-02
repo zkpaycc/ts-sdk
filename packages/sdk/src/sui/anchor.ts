@@ -1,3 +1,4 @@
+import { base64 } from '@scure/base';
 import {
   FAMILY_CODES,
   type AnchorCheck,
@@ -10,6 +11,7 @@ import {
 import { issueVerifiedAnchor } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
 import { formatSuiAddress, normalizeSuiAddress } from './address.js';
+import { deriveSuiRegistryIdRaw, parseSuiRegistryBcs } from './deposit.js';
 import { chainIdentifierToNetworkRef } from './network.js';
 import { findPublishFailure } from './publish.js';
 import { schemeConstants } from './scheme.js';
@@ -19,13 +21,15 @@ const REGISTRY_TYPE = `::${SUI_1_SCHEME.registryModule}::${SUI_1_SCHEME.registry
 
 export interface SuiObjectMetadata {
   readonly ownerType: string;
+  readonly bcs?: Uint8Array | string;
 }
 
-export function deploymentConstants({ anchor, packageId }: ListedDeployment): SchemeConstants {
+export function deploymentConstants({ anchor, packageId, rootId }: ListedDeployment): SchemeConstants {
   return {
     ...schemeConstants(),
     registryId: anchor,
     ...(packageId === undefined ? {} : { packageId }),
+    ...(rootId === undefined ? {} : { rootId }),
   };
 }
 
@@ -40,6 +44,18 @@ function parseRegistryPackageId(type: string): string | null {
     : null;
 }
 
+function readBcsBytes(bcs: SuiObjectMetadata['bcs']): Uint8Array | null {
+  if (bcs instanceof Uint8Array) return bcs;
+  if (typeof bcs === 'string') {
+    try {
+      return base64.decode(bcs);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<AnchorCheck> {
   const { networkRef, anchor } = fields;
   if (!bytesEqual(chainIdentifierToNetworkRef(await reader.chainIdentifier()), networkRef)) {
@@ -48,13 +64,25 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
   const registryId = formatSuiAddress(anchor);
   const registry = await reader.getObject(registryId);
   if (registry === null) return unsupported('not-deployed');
-  const { ownerType } = registry.content as SuiObjectMetadata;
+  const { ownerType, bcs } = registry.content as SuiObjectMetadata;
   const packageId = parseRegistryPackageId(registry.type ?? '');
   if (packageId === null || ownerType !== 'Shared') return unsupported('anchor-mismatch');
 
+  const rawBcs = readBcsBytes(bcs);
+  const parsed = rawBcs === null ? null : parseSuiRegistryBcs(rawBcs);
+  if (
+    parsed === null ||
+    parsed.index > BigInt(Number.MAX_SAFE_INTEGER) ||
+    !bytesEqual(parsed.id, anchor) ||
+    !bytesEqual(deriveSuiRegistryIdRaw(parsed.root, parsed.index), anchor)
+  ) {
+    return unsupported('anchor-mismatch');
+  }
+  const rootId = formatSuiAddress(parsed.root);
+
   const publish = await reader.getPublishTransaction(packageId);
   if (publish === null) return unsupported('not-deployed');
-  const failure = findPublishFailure(publish, { packageId, registryId });
+  const failure = findPublishFailure(publish, { packageId, rootId });
   if (failure !== undefined) return unsupported(failure);
 
   const verified = issueVerifiedAnchor({
@@ -63,7 +91,13 @@ async function checkOnChain({ fields }: DecodedId, reader: SuiReader): Promise<A
     anchor,
     network: networkRef,
     source: 'chain',
-    constants: { ...schemeConstants(), registryId, packageId },
+    constants: {
+      ...schemeConstants(),
+      registryId,
+      packageId,
+      rootId,
+      registryIndex: Number(parsed.index),
+    },
   });
   return { status: 'verified', anchor: verified };
 }
