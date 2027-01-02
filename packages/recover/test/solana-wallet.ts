@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { generateKeyPairSync } from 'node:crypto';
-import { formatSolanaAddress } from '@zkpay/sdk/solana';
+import { formatSolanaAddress } from '@zkpay/chains/solana';
 
 export interface SolanaWallet {
   readonly address: string;

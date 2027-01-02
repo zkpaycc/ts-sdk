@@ -1,12 +1,12 @@
 import { UnsupportedAnchorError, type AnyFamilyAdapter, type VerifiedAnchor } from '@zkpay/core';
+import { assertOptions, type OptionNames } from '@zkpay/core/adapter-internal';
 import { bytesEqual, hexToBytes } from '@zkpay/core/bytes';
 import { DEFAULT_ENDPOINTS, type Network, type Snapshot } from '@zkpay/registry';
 import type { ApiClientOptions, SdkLogger } from './api/client.js';
 import { parseByNetwork, type ByNetwork } from './by-network.js';
-import { DEFAULT_LAUNCH_ADAPTERS, createChains } from './chains.js';
+import { createChains, mergeAdapters } from './chains.js';
 import { SdkConfigError } from './errors.js';
 import type { Merchant } from './merchant.js';
-import { assertOptions, type OptionNames } from './options.js';
 import { DEFAULT_CHECKOUT_ORIGIN } from './payment-ids.js';
 import { createChainReaders, type RpcSource } from './readers.js';
 import { parseBaseUrl } from './urls.js';
@@ -54,11 +54,6 @@ const CONFIG_OPTIONS: OptionNames<ZkpayConfig> = {
   adapters: true,
 };
 
-function mergeAdapters(extra: readonly AnyFamilyAdapter[]): readonly AnyFamilyAdapter[] {
-  const byCode = new Map([...DEFAULT_LAUNCH_ADAPTERS, ...extra].map((adapter) => [adapter.code, adapter]));
-  return [...byCode.values()];
-}
-
 function assertFits(anchor: VerifiedAnchor, network: Network): VerifiedAnchor {
   const isSameNetwork = bytesEqual(anchor.network, hexToBytes(network.networkRef));
   if (anchor.family === network.family && isSameNetwork) return anchor;
@@ -68,13 +63,13 @@ function assertFits(anchor: VerifiedAnchor, network: Network): VerifiedAnchor {
   );
 }
 
-function toMerchant({ adapters = [], ...config }: ZkpayConfig): Merchant {
+function toMerchant({ adapters = [], timeoutMs, fetch, ...config }: ZkpayConfig): Merchant {
   const chains = createChains(config.snapshot, mergeAdapters(adapters));
   const { registry } = chains;
   return {
     chains,
     anchorOverrides: parseByNetwork('anchorOverrides', config.anchorOverrides, registry, assertFits),
-    readers: createChainReaders(config.rpcs, registry),
+    readers: createChainReaders(config.rpcs, registry, { timeoutMs, fetch }),
   };
 }
 

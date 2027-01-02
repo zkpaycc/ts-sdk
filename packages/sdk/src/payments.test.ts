@@ -4,11 +4,11 @@ import { NETWORKS } from '@zkpay/registry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi, refusal, type ApiReply } from '../test/api/fake-api.js';
 import { renderPayment } from '../test/api/render-payment.js';
-import { startEvmNode } from '../test/evm/fake-node.js';
+import { eip155Adapter } from '@zkpay/chains/evm';
+import { startEvmNode } from '../../chains/test/evm/fake-node.js';
 import type { JsonRpcServer } from '../test/json-rpc-server.js';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
 import { anchorFromRegistry } from './anchors.js';
-import { eip155Adapter } from './evm/index.js';
 import {
   createZkpay,
   type CreatePaymentParams,

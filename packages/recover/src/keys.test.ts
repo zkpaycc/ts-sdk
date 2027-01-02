@@ -5,7 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Secp256k1Keypair } from '@mysten/sui/keypairs/secp256k1';
 import { Secp256r1Keypair } from '@mysten/sui/keypairs/secp256r1';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FUNDED_WALLET } from '../../sdk/test/evm/anvil.js';
+import { FUNDED_WALLET } from '../../chains/test/evm/anvil.js';
 import { createJumpingClock } from '../test/io.js';
 import { makeSolanaWallet } from '../test/solana-wallet.js';
 import { parseKey as parseEvmKey } from './families/eip155/key.js';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_CODE, exampleAdapter, makeExampleId } from '../test/example-adapter.js';
 import { paymentFields } from '../test/payment-fields.js';
-import { createAdapterSet } from './adapter.js';
+import { createAdapterSet, hasSweepableBalance, totalBalance, type Balance } from './adapter.js';
 import { decodePayload, encodePayload } from './id/payload.js';
 
 describe('createAdapterSet', () => {
@@ -49,5 +49,27 @@ describe('createAdapterSet', () => {
     ['code', { ...exampleAdapter, family: 'other' }],
   ])('refuses two adapters with the same %s', (_what, second) => {
     expect(() => createAdapterSet([exampleAdapter, second])).toThrow(RangeError);
+  });
+});
+
+describe('balance helpers', () => {
+  const native = { caip19: 'sui:mainnet/slip44:784', raw: null, decimals: 9 };
+  const token = { caip19: 'sui:mainnet/coin:0xabc::usdc::USDC', raw: Uint8Array.of(1), decimals: 6 };
+  const balances: readonly Balance[] = [
+    { asset: native, amount: 10n, parts: { coinObjects: 4n, addressBalance: 6n } },
+    { asset: token, amount: 1n },
+  ];
+
+  it('sums all balances or only a matching caip19', () => {
+    expect(totalBalance(balances)).toBe(11n);
+    expect(totalBalance(balances, native.caip19)).toBe(10n);
+    expect(totalBalance(balances, 'unknown')).toBe(0n);
+  });
+
+  it('checks sweepable threshold defaulting to MIN_SWEEPABLE_AMOUNT (2n)', () => {
+    expect(hasSweepableBalance([{ asset: token, amount: 1n }])).toBe(false);
+    expect(hasSweepableBalance([{ asset: token, amount: 2n }])).toBe(true);
+    expect(hasSweepableBalance(balances)).toBe(true);
+    expect(hasSweepableBalance(balances, 20n)).toBe(false);
   });
 });

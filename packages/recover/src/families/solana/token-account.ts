@@ -1,9 +1,10 @@
-import { AddressError, type Balance, type Deposit, type SolanaReader } from '@zkpay/core';
+import type { SolanaReader } from '@zkpay/chains/solana';
+import { AddressError, type Balance, type Deposit } from '@zkpay/core';
 import {
   decodeSolanaAssetTerm,
   decodeSolanaTokenAccount,
   parseSolanaAddress,
-} from '@zkpay/sdk/solana';
+} from '@zkpay/chains/solana';
 import type { TokenRef } from '../../assets.js';
 import { usageError } from '../../errors.js';
 

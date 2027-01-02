@@ -34,14 +34,28 @@ async function readActivity({ connection, deposit }: OpenPayment): Promise<Secti
   }
 }
 
-function toLine({ asset, amount, form, account }: Balance, address: string): string {
-  const kind = form === undefined ? '' : ` [${form}]`;
+function toLine({ asset, amount, parts, account }: Balance, address: string): string {
+  const breakdown =
+    parts === undefined
+      ? ''
+      : ` [${Object.entries(parts)
+          .map(([k, v]) => `${k}=${String(v)}`)
+          .join(', ')}]`;
   const holder = account === undefined || account === address ? '' : ` (${account})`;
-  return `  ${asset.caip19}${kind}: ${String(amount)}${holder}`;
+  return `  ${asset.caip19}${breakdown}: ${String(amount)}${holder}`;
 }
 
-function toRow({ asset, amount, form, account }: Balance) {
-  return { ...describeAsset(asset), amount: String(amount), form, account };
+function toRow({ asset, amount, parts, account }: Balance) {
+  const formattedParts =
+    parts === undefined
+      ? undefined
+      : Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, String(v)]));
+  return {
+    ...describeAsset(asset),
+    amount: String(amount),
+    ...(formattedParts === undefined ? {} : { parts: formattedParts }),
+    account,
+  };
 }
 
 function describeHoldings({ held, unread }: Holdings, address: string): Section {

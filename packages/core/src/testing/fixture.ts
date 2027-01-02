@@ -1,4 +1,4 @@
-import type { AssetRef, DepositExtras, FamilyAdapter, FamilyReader, ListedDeployment } from '../adapter.js';
+import type { AssetRef, DepositExtras, FamilyAdapter, ListedDeployment } from '../adapter.js';
 import type { AddressErrorCode } from '../errors.js';
 import type { FamilyName } from '../id/families/codes.js';
 import type { DecodedId } from '../id/types.js';
@@ -21,7 +21,7 @@ export interface ConformanceToken {
 
 export interface AdapterConformanceFixture<
   F extends FamilyName = FamilyName,
-  R = FamilyReader<F>,
+  R = unknown,
   E extends Record<string, unknown> = DepositExtras,
 > {
   readonly adapter: FamilyAdapter<F, R, E>;

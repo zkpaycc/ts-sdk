@@ -12,7 +12,7 @@ export default defineConfig(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/*.gen.ts',
-      'packages/sdk/src/solana/generated/**',
+      'packages/chains/src/solana/generated/**',
     ],
   },
   js.configs.recommended,
@@ -57,9 +57,20 @@ export default defineConfig(
           paths: [
             {
               name: '@zkpay/core/adapter-internal',
-              allowImportNames: ['parseRpcEndpoint', 'RpcEndpoint'],
+              allowImportNames: [
+                'parseRpcEndpoint',
+                'RpcEndpoint',
+                'sendRequest',
+                'HttpAnswer',
+                'HttpOptions',
+                'parseJson',
+                'isRecord',
+                'assertKnownOptions',
+                'assertOptions',
+                'OptionNames',
+              ],
               message:
-                'Only the family adapters and anchors.ts in packages/sdk/src may import more than the RPC URL check from @zkpay/core/adapter-internal.',
+                'Only @zkpay/core, @zkpay/chains, and packages/sdk/src/anchors.ts may import internal anchor primitives from @zkpay/core/adapter-internal.',
             },
           ],
         },
@@ -69,7 +80,7 @@ export default defineConfig(
   {
     files: [
       'packages/core/src/**/*.ts',
-      'packages/sdk/src/{evm,solana,sui}/**/*.ts',
+      'packages/chains/src/**/*.ts',
       'packages/sdk/src/anchors.ts',
     ],
     rules: {

@@ -35,7 +35,7 @@ function git(...args: string[]): string {
 }
 
 function sdkDir(root: string): string {
-  return path.join(root, 'packages', 'sdk');
+  return path.join(root, 'packages', 'chains');
 }
 
 function schemesDir(root: string, scheme: Scheme): string {

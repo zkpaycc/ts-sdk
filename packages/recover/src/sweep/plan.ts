@@ -1,5 +1,5 @@
 import type { AssetRef, UnsignedSweep } from '@zkpay/core';
-import type { SweepSimulation } from '@zkpay/sdk/evm/sweep';
+import type { SweepSimulation } from '@zkpay/core';
 import type { Holding, Sweeper } from '../families/family.js';
 import type { Money } from './money.js';
 import { toResult, type OpenAsset, type SweepResult } from './result.js';

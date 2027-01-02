@@ -1,9 +1,9 @@
 import { CORE_TERM_TAGS, FAMILY_CODES, encodeId, type IdFields } from '@zkpay/core';
 import { hexToBytes } from '@zkpay/core/bytes';
-import { schemeConstants } from '@zkpay/sdk/evm';
+import { schemeConstants } from '@zkpay/chains/evm';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { MERCHANT as SOLANA_MERCHANT, makeSolanaId } from '../../../sdk/test/solana/payment.js';
-import { MERCHANT as SUI_MERCHANT, USDC_TYPE, makeSuiId } from '../../../sdk/test/sui/payment.js';
+import { MERCHANT as SOLANA_MERCHANT, makeSolanaId } from '../../../chains/test/solana/payment.js';
+import { MERCHANT as SUI_MERCHANT, USDC_TYPE, makeSuiId } from '../../../chains/test/sui/payment.js';
 import { runCli } from '../../test/io.js';
 
 const EXAMPLE =

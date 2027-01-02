@@ -7,7 +7,7 @@ interface PackageJson {
 }
 
 /** The packages import each other's sources in tests, so that no test runs against an old build. */
-const sources = ['core', 'registry', 'sdk', 'checkout'].flatMap((name) => {
+const sources = ['core', 'registry', 'chains', 'sdk', 'checkout'].flatMap((name) => {
   const folder = path.join(import.meta.dirname, 'packages', name);
   const { exports } = JSON.parse(
     readFileSync(path.join(folder, 'package.json'), 'utf8'),

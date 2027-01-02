@@ -1,10 +1,10 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { encodeId } from '@zkpay/core';
-import { createSuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import { createSuiGrpcReader } from '@zkpay/chains/sui/grpc';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HAS_SUI, START_TIMEOUT_MS, SuiNetwork } from '../../../../sdk/test/sui/local-network.js';
-import { makeSuiPayment } from '../../../../sdk/test/sui/payment.js';
-import { DenylistedCoin, TestCoin } from '../../../../sdk/test/sui/test-coin.js';
+import { HAS_SUI, START_TIMEOUT_MS, SuiNetwork } from '../../../../chains/test/sui/local-network.js';
+import { makeSuiPayment } from '../../../../chains/test/sui/payment.js';
+import { DenylistedCoin, TestCoin } from '../../../../chains/test/sui/test-coin.js';
 import { FAST_CLOCK, runCli } from '../../../test/io.js';
 
 const EPOCH_MS = 10_000;

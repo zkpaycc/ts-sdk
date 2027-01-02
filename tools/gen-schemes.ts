@@ -73,7 +73,7 @@ class PinnedArtifacts {
   readonly #artifactDir: string;
 
   constructor({ contractsDir, workspaceRoot }: GenerateOptions, slug: string, family: string) {
-    this.#packageDir = path.join(workspaceRoot, 'packages', 'sdk');
+    this.#packageDir = path.join(workspaceRoot, 'packages', 'chains');
     this.familyDir = path.join(this.#packageDir, 'src', family);
     this.commit = this.#readPinnedCommit(slug);
     this.#slug = slug;

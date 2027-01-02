@@ -35,10 +35,16 @@ export const getAsset = bundledRegistry.getAsset;
 
 export const getNativeAsset = bundledRegistry.getNativeAsset;
 
+export const listAssets = bundledRegistry.listAssets;
+
 export const getSchemeDeployment = bundledRegistry.getSchemeDeployment;
 
 export const listNetworks = bundledRegistry.listNetworks;
 
 export const listWebhookSigners = bundledRegistry.listWebhookSigners;
 
-export const SUI_NETWORK_REF_MAP = bundledRegistry.getSuiNetworkRefMap();
+export const NETWORK_REF_MAP = bundledRegistry.getNetworkRefMap();
+
+export const getExplorerTxUrl = bundledRegistry.getExplorerTxUrl;
+
+export const getExplorerAddressUrl = bundledRegistry.getExplorerAddressUrl;

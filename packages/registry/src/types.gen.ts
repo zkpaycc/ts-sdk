@@ -4,14 +4,14 @@
  * Top-level shape of the RFC 8785 (JCS) canonical snapshot.json whose sha256 is pinned at every hop. Excludes public RPC URLs.
  */
 export interface Snapshot {
-  specRef: {
-    tag: string;
-    commit: string;
+  readonly specRef: {
+    readonly tag: string;
+    readonly commit: string;
   };
-  networks: Network[];
-  assets: Asset[];
-  schemeDeployments: SchemeDeployment[];
-  webhookSigners: WebhookSigner[];
+  readonly networks: readonly Network[];
+  readonly assets: readonly Asset[];
+  readonly schemeDeployments: readonly SchemeDeployment[];
+  readonly webhookSigners: readonly WebhookSigner[];
 }
 /**
  * Describes one blockchain network in the canonical zkpay registry. Never contains RPC URLs or secrets.
@@ -20,136 +20,90 @@ export interface Network {
   /**
    * CAIP-2 network identifier (or documented zkpay spelling where no ChainAgnostic namespace exists). Must be consistent with networkRef for pure-function families (eip155, tron, solana, tvm, near).
    */
-  caip2: string;
+  readonly caip2: string;
   /**
    * Open string family identifier. Known launch and planned families: eip155, tron, solana, tvm, sui, near.
    */
-  family: string;
+  readonly family: string;
   /**
    * Short unique network alias used by SDKs and APIs (e.g. ethereum, base, bnb, sepolia, base-sepolia).
    */
-  slug: string;
+  readonly slug: string;
   /**
    * Exact lowercase hex bytes of the network ref as encoded inside a format 0x02 payment ID payload.
    */
-  networkRef: string;
-  name: string;
-  testnet: boolean;
-  finality: {
+  readonly networkRef: string;
+  readonly name: string;
+  readonly testnet: boolean;
+  readonly finality: {
     /**
      * Open finality model kind. Known kinds: tag, depth, solidified, commitment, masterchain, checkpoint, final; or TBD-<task id>.
      */
-    kind: string;
+    readonly kind: string;
     /**
      * Kind-specific finality threshold (e.g. 'finalized' or 'safe' for tag, confirmation depth integer for depth, 'finalized' for commitment, null where implicit).
      */
-    value: null | string | number | `TBD-${string}`;
+    readonly value: null | string | number | `TBD-${string}`;
     /**
      * Positive integer number of tip blocks/slots whose hashes the monitor retains for reorg detection.
      */
-    reorgWindow: number | `TBD-${string}`;
+    readonly reorgWindow: number | `TBD-${string}`;
     /**
      * Typical block, slot, or checkpoint interval in milliseconds.
      */
-    blockTimeMs?: number;
+    readonly blockTimeMs?: number;
     /**
      * Typical wall-clock seconds until confirmation under this finality policy.
      */
-    estimatedSeconds?: number;
+    readonly estimatedSeconds?: number;
     [k: string]: unknown | undefined;
   };
   /**
    * Open map of chain capability flags affecting monitor, sweeper, or deploy code paths. Future families may add flags without a schema version bump.
    */
-  capabilities: {
+  readonly capabilities: {
     /**
      * Block height at which EIP-7708 system-address native Transfer logs activated, or null if inactive.
      */
-    eip7708Logs?: null | number | `TBD-${string}`;
+    readonly eip7708Logs?: null | number | `TBD-${string}`;
     /**
      * Whether EIP-8037 state creation gas rules are active on this network.
      */
-    eip8037Rules?: boolean | `TBD-${string}`;
+    readonly eip8037Rules?: boolean | `TBD-${string}`;
     /**
      * Status of Nick's deterministic deployer 0x4e59...956C on EVM networks.
      */
-    nickProxy?: ('present' | 'installable' | 'blocked') | `TBD-${string}`;
+    readonly nickProxy?: ('present' | 'installable' | 'blocked') | `TBD-${string}`;
     [k: string]: unknown | undefined;
   };
   /**
    * @minItems 1
    */
-  explorers: [Explorer, ...Explorer[]];
+  readonly explorers: readonly [Explorer, ...Explorer[]];
   /**
-   * Optional per-network fee model metadata (e.g. eip1559, l1FeeMethod).
+   * Optional per-network runtime fee model metadata (e.g. eip1559, l1FeeMethod, l1FeeOracle, l1DataBytes, maxFeePerGas).
    */
-  fees?: {
-    [k: string]: unknown | undefined;
-  };
-  /**
-   * Optional per-scheme network cost inputs (e.g. schemes['eip155/1'].sweepGas, schemes['solana/1'].sweepCost, schemes['sui/1'].sweepCost).
-   */
-  schemes?: {
-    'eip155/1'?: {
-      sweepGas?: {
-        firstSweep: number;
-        repeatSweep: number;
-        extraAsset: number;
-        l1DataBytes: number;
-      };
-      [k: string]: unknown | undefined;
-    };
-    'solana/1'?: {
-      sweepCost?: {
-        nativeCu: number;
-        classicTokenCreateAtaCu: number;
-        classicTokenExistingAtaCu: number;
-        token2022CreateAtaCu: number;
-        token2022ExistingAtaCu: number;
-        classicAtaSizeBytes: number;
-        token2022AtaBaseSizeBytes: number;
-      };
-      [k: string]: unknown | undefined;
-    };
-    'sui/1'?: {
-      sweepCost?: {
-        singleCoinsComputationMist: number;
-        singleCoinsStorageMist: number;
-        singleCoinsRebateMist: number;
-        singleCoinsNetMist: number;
-        singleBalanceComputationMist: number;
-        singleBalanceStorageMist: number;
-        singleBalanceRebateMist: number;
-        singleBalanceNetMist: number;
-        batch10CoinsNetPerSweepMist: number;
-        batch10BalanceNetPerSweepMist: number;
-        accumulatorWritesPerCoinsSweep: number;
-        accumulatorWritesPerBalanceSweep: number;
-        eventsPerSweep: number;
-        maxSweepsPerPtb: number;
-      };
-      [k: string]: unknown | undefined;
-    };
+  readonly fees?: {
     [k: string]: unknown | undefined;
   };
   /**
    * Optional provenance notes and documentation URLs backing finality and capability readings.
    */
-  sources?: {
+  readonly sources?: {
     [k: string]: unknown | undefined;
   };
   [k: string]: unknown | undefined;
 }
 export interface Explorer {
-  base: string;
+  readonly base: string;
   /**
    * Path template starting with '/' containing exactly one {hash} placeholder.
    */
-  tx: string;
+  readonly tx: string;
   /**
    * Path template starting with '/' containing exactly one {address} placeholder.
    */
-  address: string;
+  readonly address: string;
 }
 /**
  * Describes one officially listed native or token asset on a network. Never contains RPC URLs or secrets.
@@ -158,31 +112,31 @@ export interface Asset {
   /**
    * CAIP-19 asset identifier or documented zkpay spelling (e.g. eip155:8453/erc20:0x..., solana:.../token:..., sui:mainnet/coin:...).
    */
-  id: string;
+  readonly id: string;
   /**
    * CAIP-2 network identifier matching a network entry.
    */
-  network: string;
+  readonly network: string;
   /**
    * Open string asset standard. Known standards: native, erc20, trc20, trc10, spl, token-2022, jetton, sui-coin, nep141.
    */
-  standard: string;
+  readonly standard: string;
   /**
    * Contract address, mint, jetton master, coin type, or NEP-141 account ID; null for native coins.
    */
-  contract: null | string;
+  readonly contract: null | string;
   /**
    * Optional token program address (e.g. SPL Token or Token-2022 program ID on Solana).
    */
-  tokenProgram?: string;
-  decimals: number;
-  symbol: string;
-  name?: string;
+  readonly tokenProgram?: string;
+  readonly decimals: number;
+  readonly symbol: string;
+  readonly name: string;
   /**
    * Minimum base-unit balance worth sweeping, or TBD-<task id> before economics calibration.
    */
-  sweepThreshold: string | `TBD-${string}`;
-  sources?: {
+  readonly sweepThreshold: string | `TBD-${string}`;
+  readonly sources?: {
     [k: string]: unknown | undefined;
   };
   [k: string]: unknown | undefined;
@@ -191,33 +145,33 @@ export interface Asset {
  * Records one scheme deployment on one network. TBD-<task id> placeholders are permitted only while status is 'planned'.
  */
 export interface SchemeDeployment {
-  caip2: string;
-  scheme: string;
+  readonly caip2: string;
+  readonly scheme: string;
   /**
    * Open string deployment lifecycle status. Known statuses: planned, active, issuance-closed, recovery-only.
    */
-  status: string;
-  anchor: string;
+  readonly status: string;
+  readonly anchor: string;
   /**
    * The published package. Required on Sui.
    */
-  packageId?: string;
+  readonly packageId?: string;
   /**
    * The cold shared `Root` created by the Sui publish transaction. Required on Sui.
    */
-  rootId?: string;
+  readonly rootId?: string;
   /**
    * Active `Registry` shard IDs derived from `rootId`. Required on Sui.
    *
    * @minItems 1
    */
-  registries?: [string, ...string[]];
-  deployTx: string;
-  deployBlock: number | `TBD-${string}`;
+  readonly registries?: readonly [string, ...string[]];
+  readonly deployTx: string;
+  readonly deployBlock: number | `TBD-${string}`;
   /**
-   * The address that gets the fees. Left out where they stay in the contract (sui/1).
+   * Optional fee recipient address. Omitted where fees stay in the contract (e.g. sui/1) or are configured separately.
    */
-  treasury?: string;
+  readonly treasury?: string;
   [k: string]: unknown | undefined;
 }
 /**
@@ -227,18 +181,22 @@ export interface WebhookSigner {
   /**
    * Public Ethereum-format signing address of the zkpay webhook operator.
    */
-  address: string;
+  readonly address: string;
+  /**
+   * Webhook signature scheme identifier. Defaults to 'eip712v1' when omitted.
+   */
+  readonly scheme?: string;
   /**
    * Open string environment identifier (e.g. production, staging, testnet).
    */
-  environment: string;
+  readonly environment: string;
   /**
    * Open string signer lifecycle status (known: active, retiring, retired).
    */
-  status: string;
-  validFrom?: string;
-  validUntil?: null | string;
-  note?: string;
+  readonly status: string;
+  readonly validFrom?: string;
+  readonly validUntil?: null | string;
+  readonly note?: string;
   [k: string]: unknown | undefined;
 }
 
@@ -246,14 +204,14 @@ export interface WebhookSigner {
  * Non-hashed keyless public fallback RPC URL list (excluded from SNAPSHOT_SHA256), re-exported as @zkpay/registry/public-rpcs for apps/pay, SDK reader, and zkpay-recover.
  */
 export interface PublicRpcs {
-  schemaVersion: 1;
-  updatedAt?: string;
-  networks: {
+  readonly schemaVersion: 1;
+  readonly updatedAt?: string;
+  readonly networks: {
     /**
      * @minItems 1
      *
      * Items: Keyless public HTTP(S) RPC endpoint without query-string API keys.
      */
-    [k: string]: [string, ...string[]] | undefined;
+    [k: string]: readonly [string, ...string[]] | undefined;
   };
 }

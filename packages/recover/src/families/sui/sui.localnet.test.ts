@@ -2,16 +2,16 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
 import { decodeId, encodeId } from '@zkpay/core';
-import { SUI_NATIVE_COIN_TYPE } from '@zkpay/sdk/sui';
-import { createSuiGrpcReader, type SuiGrpcReader } from '@zkpay/sdk/sui/grpc';
+import { SUI_NATIVE_COIN_TYPE } from '@zkpay/chains/sui';
+import { createSuiGrpcReader, type SuiGrpcReader } from '@zkpay/chains/sui/grpc';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   HAS_SUI,
   START_TIMEOUT_MS,
   SuiNetwork,
-} from '../../../../sdk/test/sui/local-network.js';
-import { makeSuiPayment } from '../../../../sdk/test/sui/payment.js';
-import { TestCoin } from '../../../../sdk/test/sui/test-coin.js';
+} from '../../../../chains/test/sui/local-network.js';
+import { makeSuiPayment } from '../../../../chains/test/sui/payment.js';
+import { TestCoin } from '../../../../chains/test/sui/test-coin.js';
 import { FAST_CLOCK, runCli, type Person } from '../../../test/io.js';
 
 const TEST_TIMEOUT_MS = 60_000;
@@ -68,8 +68,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
 
     expect(before.json).toMatchObject({
       balances: [
-        { form: 'coin-objects', amount: '10001' },
-        { form: 'address-balance', amount: '20001' },
+        { amount: '30002', parts: { coinObjects: '10001', addressBalance: '20001' } },
       ],
     });
     expect(exitCode).toBe(0);
@@ -176,8 +175,7 @@ describe.skipIf(!HAS_SUI)('zkpay-recover on a local Sui network', { timeout: TES
     const before = await run('balances', []);
     expect(before.json).toMatchObject({
       balances: [
-        { form: 'coin-objects', amount: '5000' },
-        { form: 'address-balance', amount: '0' },
+        { amount: '5000', parts: { coinObjects: '5000', addressBalance: '0' } },
       ],
     });
 

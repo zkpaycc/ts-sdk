@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_FEE_BPS, PROTOCOL_FEE_BPS_DENOMINATOR, computeProtocolFee } from './fee.js';
+import { PROTOCOL_FEE_BPS, PROTOCOL_FEE_BPS_DENOMINATOR, computeProtocolFee, toleranceFloor } from './fee.js';
 
 const MAX_UINT256 = (1n << 256n) - 1n;
 
@@ -25,5 +25,22 @@ describe('computeProtocolFee', () => {
 
   it('refuses a negative amount', () => {
     expect(() => computeProtocolFee(-1n)).toThrow(RangeError);
+  });
+});
+
+describe('toleranceFloor', () => {
+  it('matches the backend formula amount - floor(amount * toleranceBps / 10000)', () => {
+    expect(toleranceFloor(1_000_000n, 0)).toBe(1_000_000n);
+    expect(toleranceFloor(1_000_000n, 100)).toBe(990_000n);
+    expect(toleranceFloor(101n, 50)).toBe(101n);
+    expect(toleranceFloor(200n, 50)).toBe(199n);
+    expect(toleranceFloor(1_000_000n, 10_000)).toBe(0n);
+  });
+
+  it('rejects negative amounts and out-of-range bps', () => {
+    expect(() => toleranceFloor(-1n, 100)).toThrow(RangeError);
+    expect(() => toleranceFloor(100n, -1)).toThrow(RangeError);
+    expect(() => toleranceFloor(100n, 10_001)).toThrow(RangeError);
+    expect(() => toleranceFloor(100n, 1.5)).toThrow(RangeError);
   });
 });

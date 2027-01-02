@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findUndeclaredImports } from './bundle.ts';
 
 const MANIFEST = {
+  name: '@zkpay/chains',
   dependencies: { '@noble/hashes': '^2.5.1' },
   exports: {
     './evm': { types: './dist/evm/index.d.ts', default: './dist/evm/index.js' },
@@ -62,7 +63,7 @@ describe('findUndeclaredImports', () => {
       'dist/shared.js': code,
     });
     expect(findUndeclaredImports(sdkDir)).toEqual([
-      `@zkpay/sdk: "./evm" loads ${specifier}, which is not a dependency`,
+      `@zkpay/chains: "./evm" loads ${specifier}, which is not a dependency`,
     ]);
   });
 
@@ -79,28 +80,39 @@ describe('findUndeclaredImports', () => {
       'dist/shared.d.ts': `export * from './evm/index.js';\n${declarations}`,
     });
     expect(findUndeclaredImports(sdkDir)).toEqual([
-      '@zkpay/sdk: "./evm" loads viem, which is not a dependency',
+      '@zkpay/chains: "./evm" loads viem, which is not a dependency',
     ]);
   });
 
   it('refuses an adapter that loads its own sweep file', () => {
     write({ 'dist/evm/index.js': 'import "./sweep.js";', 'dist/evm/sweep.js': 'import "viem";' });
     expect(findUndeclaredImports(sdkDir)).toEqual([
-      '@zkpay/sdk: "./evm" loads viem, which is not a dependency',
+      '@zkpay/chains: "./evm" loads viem, which is not a dependency',
     ]);
   });
 
   it('refuses a sweep export that loads the library of another chain', () => {
     write({ 'dist/evm/index.js': '', 'dist/evm/sweep.js': 'import "viem";\nimport "@solana/kit";' });
     expect(findUndeclaredImports(sdkDir)).toEqual([
-      '@zkpay/sdk: "./evm/sweep" loads @solana/kit, which is not a dependency',
+      '@zkpay/chains: "./evm/sweep" loads @solana/kit, which is not a dependency',
+    ]);
+  });
+
+  it('refuses a chain library even on ./evm/sweep for @zkpay/sdk', () => {
+    write({
+      'package.json': JSON.stringify({ ...MANIFEST, name: '@zkpay/sdk' }),
+      'dist/evm/index.js': '',
+      'dist/evm/sweep.js': 'import "viem";',
+    });
+    expect(findUndeclaredImports(sdkDir)).toEqual([
+      '@zkpay/sdk: "./evm/sweep" loads viem, which is not a dependency',
     ]);
   });
 
   it('names an export that is not built', () => {
     expect(findUndeclaredImports(sdkDir)).toEqual([
-      '@zkpay/sdk: "./evm" is not built',
-      '@zkpay/sdk: "./evm/sweep" is not built',
+      '@zkpay/chains: "./evm" is not built',
+      '@zkpay/chains: "./evm/sweep" is not built',
     ]);
   });
 });

@@ -1,8 +1,7 @@
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { Signature, recoverPublicKey } from '@noble/secp256k1';
-import { concatBytes, hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
-import { formatEip55Address } from '../evm/address.js';
-import { encodeUint256 } from '../evm/uint256.js';
+import { formatChainAddress } from '@zkpay/chains/addresses';
+import { concatBytes, encodeMinimalUint, hexToBytes, utf8ToBytes } from '@zkpay/core/bytes';
 
 const DOMAIN_SEPARATOR = hashAll(
   hashText('EIP712Domain(string name,string version)'),
@@ -23,13 +22,20 @@ function hashAll(...parts: readonly Uint8Array[]): Uint8Array {
   return keccak_256(concatBytes(parts));
 }
 
+function encodeUint256(value: number): Uint8Array {
+  const digits = encodeMinimalUint(BigInt(value));
+  return concatBytes([new Uint8Array(32 - digits.length), digits]);
+}
+
 export function webhookDigest(id: string, timestamp: number, body: Uint8Array): Uint8Array {
   const webhook = hashAll(WEBHOOK_TYPE, hashText(id), encodeUint256(timestamp), keccak_256(body));
   return hashAll(TYPED_DATA_PREFIX, DOMAIN_SEPARATOR, webhook);
 }
 
 export function toSignerAddress(publicKey: Uint8Array): string {
-  return formatEip55Address(keccak_256(publicKey.subarray(1)).subarray(12));
+  const formatted = formatChainAddress('eip155', keccak_256(publicKey.subarray(1)).subarray(12));
+  if (formatted === undefined) throw new Error('eip155 address formatter unavailable');
+  return formatted;
 }
 
 /** Refuses a high `s`, because anyone can turn a valid signature into a second one with it. */

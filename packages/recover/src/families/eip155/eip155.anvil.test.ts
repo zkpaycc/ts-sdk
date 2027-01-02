@@ -1,16 +1,16 @@
 import { encodeId } from '@zkpay/core';
-import { schemeConstants } from '@zkpay/sdk/evm';
+import { schemeConstants } from '@zkpay/chains/evm';
 import { numberToHex, type Address, type Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Anvil, FUNDED_WALLET, HAS_ANVIL } from '../../../../sdk/test/evm/anvil.js';
-import { MERCHANT, makeEvmPayment, nativeAsset, tokenAsset } from '../../../../sdk/test/evm/payment.js';
+import { Anvil, FUNDED_WALLET, HAS_ANVIL } from '../../../../chains/test/evm/anvil.js';
+import { MERCHANT, makeEvmPayment, nativeAsset, tokenAsset } from '../../../../chains/test/evm/payment.js';
 import {
   forwardTo,
   startJsonRpcServer,
   type JsonRpcCall,
   type JsonRpcReply,
   type JsonRpcServer,
-} from '../../../../sdk/test/json-rpc-server.js';
+} from '../../../../chains/test/json-rpc-server.js';
 import { runCli, type Person } from '../../../test/io.js';
 
 const COIN = nativeAsset();

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { renderVisitor } from '@codama/renderers-js';
 import { createFromRoot, type RootNode } from 'codama';
 
-const SOLANA_DIR = path.resolve(import.meta.dirname, '..', 'packages', 'sdk', 'src', 'solana');
+const SOLANA_DIR = path.resolve(import.meta.dirname, '..', 'packages', 'chains', 'src', 'solana');
 const IDL = path.join(SOLANA_DIR, 'idl', 'zkpay.json');
 const CLIENT_DIR = path.join(SOLANA_DIR, 'generated');
 

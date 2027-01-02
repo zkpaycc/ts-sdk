@@ -1,4 +1,4 @@
-import type { AssetRef } from '@zkpay/core';
+import { MIN_SWEEPABLE_AMOUNT, type AssetRef } from '@zkpay/core';
 import type { CommandArgs } from '../args.js';
 import { selectAssets, selectToken, type TokenRef } from '../assets.js';
 import { CliError, EXIT_CODES } from '../errors.js';
@@ -14,7 +14,11 @@ export interface Money {
 
 /** The contract leaves a single unit alone, because its fee would take it. */
 function isWorthSweeping({ balances }: Holding): boolean {
-  return balances.some(({ amount }) => amount > 1n);
+  return balances.some((balance) =>
+    balance.parts !== undefined
+      ? Object.values(balance.parts).some((part) => part >= MIN_SWEEPABLE_AMOUNT)
+      : balance.amount >= MIN_SWEEPABLE_AMOUNT,
+  );
 }
 
 function isToken(asset: AssetRef): asset is TokenRef {

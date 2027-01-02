@@ -4,14 +4,17 @@ import type { Candidate } from './types.js';
 
 const HEX_HASH = /^(0x)?([0-9a-f]{64})$/i;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
+const BASE64_32 = /^[A-Za-z0-9+/_-]{43}=?$/;
 const PAYMENT_REF = /^[0-9A-Za-z]{5}[- ]?[0-9A-Za-z]{5}$/;
 
 function familiesOfTxHash(text: string): readonly string[] {
   const hex = HEX_HASH.exec(text);
   if (hex !== null) return hex[1] === undefined ? ['tron', 'tvm'] : ['eip155'];
-  if (!BASE58.test(text)) return [];
-  if (text.length >= 86 && text.length <= 90) return ['solana'];
-  return text.length === 43 || text.length === 44 ? ['sui', 'near'] : [];
+  if (BASE58.test(text)) {
+    if (text.length >= 86 && text.length <= 90) return ['solana'];
+    if (text.length >= 32 && text.length <= 44) return ['sui', 'near'];
+  }
+  return BASE64_32.test(text) ? ['tvm'] : [];
 }
 
 function txHashes(text: string): readonly Candidate[] {

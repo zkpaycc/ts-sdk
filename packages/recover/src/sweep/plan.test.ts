@@ -1,5 +1,5 @@
 import type { UnsignedSweep } from '@zkpay/core';
-import type { SweepSimulation } from '@zkpay/sdk/evm/sweep';
+import type { SweepSimulation } from '@zkpay/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { USDC, USDT, makeHolding, makeSweep, toStep } from '../../test/sweeps.js';
 import type { Sweeper } from '../families/family.js';

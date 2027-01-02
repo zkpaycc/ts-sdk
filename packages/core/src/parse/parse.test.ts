@@ -101,14 +101,40 @@ describe('parse', () => {
     });
   });
 
+  it('gives a transaction hash for short base58 and TON base64 digests', () => {
+    const shortB58 = '5'.repeat(32);
+    expect(parse(shortB58)).toEqual({
+      kind: 'candidates',
+      items: [
+        { kind: 'txHash', families: ['sui', 'near'], hash: shortB58 },
+        { kind: 'address', family: 'solana', address: shortB58 },
+      ],
+    });
+    const tonB64 = `${'A'.repeat(43)}=`;
+    expect(parse(tonB64)).toEqual({
+      kind: 'candidates',
+      items: [{ kind: 'txHash', families: ['tvm'], hash: tonB64 }],
+    });
+  });
+
+  it('gives a transaction hash and a TRON address for a 34-char base58 address', () => {
+    const address = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+    expect(parse(address)).toEqual({
+      kind: 'candidates',
+      items: [
+        { kind: 'txHash', families: ['sui', 'near'], hash: address },
+        { kind: 'address', family: 'tron', address },
+      ],
+    });
+  });
+
   it.each([
     ['eip155', EVM_ADDRESS],
-    ['tron', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'],
-    ['solana', '9'.repeat(42)],
     ['tvm', `UQ${'A'.repeat(43)}JKZ`],
     ['tvm', `-1:${HASH}`],
     ['near', 'merchant.near'],
-    ['near', '0u1234567890abcdef1234567890abcdef12345678'],
+    ['near', '0s1234567890abcdef1234567890abcdef12345678'],
+    ['near', `0u${'a'.repeat(52)}`],
   ])('gives the %s address %s', (family, address) => {
     expect(parse(address)).toEqual({
       kind: 'candidates',

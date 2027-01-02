@@ -1,12 +1,12 @@
 import { FAMILY_CODES, fromCaip2, toCaip2, type DecodedId } from '@zkpay/core';
 import { bytesToHex, toPrefixedHex } from '@zkpay/core/bytes';
-import { SUI_NETWORK_REF_MAP, bundledRegistry } from '@zkpay/registry';
+import { NETWORK_REF_MAP, bundledRegistry } from '@zkpay/registry';
 import { SdkConfigError } from '@zkpay/sdk';
 import { resolveNetwork, type AssetNetwork } from '@zkpay/sdk/mint';
 import { usageError } from './errors.js';
 
 export function describeNetwork(family: number, ref: Uint8Array): string {
-  const known = toCaip2(family, ref, SUI_NETWORK_REF_MAP);
+  const known = toCaip2(family, ref, NETWORK_REF_MAP);
   if (known !== undefined) return known;
   return family === FAMILY_CODES.sui ? `sui:${bytesToHex(ref)}` : toPrefixedHex(ref);
 }

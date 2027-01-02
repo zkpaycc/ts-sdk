@@ -185,7 +185,10 @@ To change your destination wallet, update it in the dashboard. New payments go t
 
 | Method | What it does |
 | --- | --- |
-| `checkDestination(network, address)` | Asks the chain whether a wallet can take the network's own coin. It also refuses an address that is no wallet, such as an ERC-20 or ERC-721 contract, a program on Solana or an object on Sui |
+| `validateDestination(networks, address)` | Asks the chain(s) whether a wallet can take the network's own coin, refuses non-wallets (such as a token contract, Solana program, or Sui object), and warns about cross-network smart-contract mismatches or unfunded destinations |
+| `inspectPaymentId(id)` | Decodes a payment id, verifies its anchor against the registry, derives its deposit address, and returns normalized asset and checkout metadata |
+| `inspectAsset(network, asset)` | Reads on-chain asset metadata (decimals, symbol, name) when available, falling back to the registry |
+| `normalizeAddress(networkOrFamily, address)`, `isSameAddress(networkOrFamily, a, b)` | Normalizes or compares addresses using the family adapter rules |
 | `assertOwnId(id, expectedDestination)` | Throws unless the id is intact and pays `expectedDestination`. It doesn't say who created the payment |
 | `readDeposit(id)` | Reads what a payment address holds, from the chain and not from zkpay. It counts money once the registry calls it confirmed: after 6 blocks on Ethereum (about a minute), 100 on Base (20 seconds), and when it is final elsewhere (seconds). Ethereum and Base can in rare cases still undo such a block |
 | `createPaymentId(params)` | Creates a payment id locally for `params.destination` with no network call. Nothing watches that payment until its id is registered |
@@ -226,7 +229,7 @@ const { id } = await zkpay.createPaymentId({
 const { balances } = await zkpay.readDeposit(id);
 ```
 
-On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token program is part of the id. `readSolanaTokenStandard` from `@zkpay/sdk/solana` asks the chain which one a mint has.
+On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token program is part of the id. `readSolanaTokenStandard` from `@zkpay/chains/solana` asks the chain which one a mint has.
 
 ## Other imports
 
@@ -236,27 +239,29 @@ On Solana, add `standard: 'spl'` or `standard: 'token-2022'`, because the token 
 | `@zkpay/sdk/webhooks` | `verifyWebhook` alone, for small receivers. It checks everything but the payment address |
 | `@zkpay/sdk/testing` | `signTestEvent` and `createWebhookFixtures`, for your webhook tests |
 
+| `@zkpay/sdk/openapi` | Generated TypeScript types (`paths`, `components`, `operations`, `webhooks`) matching the pinned `openapi.sha256` |
+
 ### Chain adapters
 
-Wallets, explorers and recovery tools use these. The main imports load no chain library. The others need the one in the last column next to the SDK.
+Wallets, explorers and recovery tools use [`@zkpay/chains`](https://github.com/zkpaycc/ts-sdk/tree/main/packages/chains). `@zkpay/sdk` itself has zero chain library dependencies and exposes only chain-agnostic interfaces. The heavy subpaths of `@zkpay/chains` require their peer library:
 
 | Networks | Import | With a chain library | Library |
 | --- | --- | --- | --- |
-| EVM | `@zkpay/sdk/evm` | `/evm/pay`, `/evm/sweep` | `viem` |
-| Solana | `@zkpay/sdk/solana` | `/solana/pay`, `/solana/sweep` | `@solana/kit` |
-| Sui | `@zkpay/sdk/sui` | `/sui/pay`, `/sui/sweep`, `/sui/grpc` | `@mysten/sui` |
+| EVM | `@zkpay/chains/evm` | `/evm/pay`, `/evm/sweep` | `viem` |
+| Solana | `@zkpay/chains/solana` | `/solana/pay`, `/solana/sweep` | `@solana/kit` |
+| Sui | `@zkpay/chains/sui` | `/sui/pay`, `/sui/sweep`, `/sui/grpc` | `@mysten/sui` |
 
-Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), helpers for addresses and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
+Each main import has its adapter (`eip155Adapter`, `solanaAdapter`, `suiAdapter`), pure-JS helpers, and a reader over `fetch` (`createEip155Reader`, `createSolanaRpcReader`, `createSuiGraphqlReader`). `adapter.createReader(url, { network })` makes a reader that refuses an RPC of another network. A read that fails throws, so a balance of zero always means zero.
 
 To build a payment or a sweep you also need the contract behind an id. `anchorFromRegistry` from `@zkpay/sdk/mint` gives the one that `@zkpay/registry` lists for a network. It also finds a contract that is closed, because its payments stay. zkpay doesn't forward from every closed one, so before you pay, ask `isServed` from `@zkpay/registry` about the deployment. `adapter.checkAnchor(id, { reader })` checks the contract itself, so it also works for one that isn't listed. On Solana it takes your RPC's word for the code, on Sui only that the contract exists, so use `anchorFromRegistry` for one that is listed.
 
-Each `/pay` is for a wallet or a checkout that sends the payment itself. It has a function to plan the payment, one to send it and one to read the receipt:
+Each `/pay` is for a wallet or a checkout that sends the payment itself. Every family exposes the same four functions:
 
-| Networks | Plan | Send | Read the receipt |
-| --- | --- | --- | --- |
-| EVM | `planEvmPayment`, with the answer of `detectEvmAtomicCapability` as `atomicSupport` | `sendEvmPayment` | `decodeEvmPaymentReceipt` |
-| Solana | `prepareSolanaPayment`, which also tries the payment on your RPC | `sendSolanaPayment` | `decodeSolanaPaymentReceipt` |
-| Sui | `buildSuiPaymentTransaction` | `sendSuiPayment` | `decodeSuiPaymentReceipt` |
+| Networks | Plan | Capability check | Send | Read the receipt |
+| --- | --- | --- | --- | --- |
+| EVM | `planPayment` | `detectAtomicCapability` | `sendPayment` | `decodePaymentReceipt` |
+| Solana | `planPayment` | `detectAtomicCapability` | `sendPayment` | `decodePaymentReceipt` |
+| Sui | `planPayment` | `detectAtomicCapability` | `sendPayment` | `decodePaymentReceipt` |
 
 When sending fails with a `PaymentFailedError` or a `PaymentRefusedError`, nothing was paid. On Sui, the `cause.$kind` of a `PaymentFailedError` is `CongestedObjects` when too many payments used the contract at the same moment: plan the payment again, or send the coins straight to the payment address. After any other error from sending, look first whether the payment went through. With `signAndSend`, your app sends the Solana payment, so the SDK neither tries it again nor looks it up.
 

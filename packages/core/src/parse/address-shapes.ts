@@ -14,7 +14,7 @@ const isTonRawAddress: AddressShape = (text) => /^-?[0-9]+:[0-9a-fA-F]{64}$/.tes
 
 /** A NEAR account without a dot could be any word, so only the generated ones count. */
 const isNearAddress: AddressShape = (text) =>
-  /^(?:0x[0-9a-f]{40}|0u[0-9a-f]{40}|[0-9a-f]{64})$/.test(text) ||
+  /^(?:0x[0-9a-f]{40}|0s[0-9a-f]{40}|0u[0-9a-hjkmnp-tv-z]{52}|[0-9a-f]{64})$/.test(text) ||
   (text.includes('.') && isValidNearAccountId(text));
 
 const ADDRESS_SHAPES: Readonly<Record<KnownFamilyName, AddressShape>> = {

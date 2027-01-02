@@ -1,8 +1,8 @@
 import { encodeId } from '@zkpay/core';
 import { getPublicRpcs } from '@zkpay/registry/public-rpcs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FakeSuiNode } from '../../../../sdk/test/sui/fake-node.js';
-import { MAINNET_REF, makeSuiId, type SuiIdOptions } from '../../../../sdk/test/sui/payment.js';
+import { FakeSuiNode } from '../../../../chains/test/sui/fake-node.js';
+import { MAINNET_REF, makeSuiId, type SuiIdOptions } from '../../../../chains/test/sui/payment.js';
 import { runCli } from '../../../test/io.js';
 
 const KEY = ['--key', 'env:SUI_KEY', '--yes'];

@@ -11,9 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { withDeployments, withStatus } from '../test/merchant.js';
 import { anchorForNewPayment, anchorFromRegistry, anchorOfPayment } from './anchors.js';
 import { adapterOn, createChains, type Chains } from './chains.js';
-import { eip155Adapter } from './evm/index.js';
+import { eip155Adapter } from '@zkpay/chains/evm';
+import { deriveSuiRegistryId } from '@zkpay/chains/sui';
 import { resolveNetwork } from './networks.js';
-import { deriveSuiRegistryId } from './sui/deposit.js';
 
 const { BASE_SEPOLIA, SOLANA_DEVNET, SUI_TESTNET } = NETWORKS;
 
@@ -208,7 +208,7 @@ describe('anchorFromRegistry', () => {
         name: 'UnsupportedAnchorError',
         reason: 'anchor-mismatch',
         message: expect.stringMatching(
-          /does not know the \w+ \w+\. Update @zkpay\/sdk to the latest version\.$/,
+          /does not know the \w+ \w+\. Update @zkpay\/chains to the latest version\.$/,
         ) as string,
       }) as Error,
     );

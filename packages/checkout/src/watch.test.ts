@@ -172,6 +172,18 @@ describe('watchZkpayPayment', () => {
       expect(FakeSocket.latest.sent).toEqual(['ping']);
     });
 
+    it('accepts the full version 2 realtime payment.updated envelope', () => {
+      const payment = toPayment(minted, { sequence: 2 });
+      FakeSocket.latest.receive({
+        version: 2,
+        id: 'evt_v2_envelope',
+        type: 'payment.updated',
+        payment,
+      });
+
+      expect(sequences()).toEqual([0, 2]);
+    });
+
     it.each(['pong', 'not json', 'null', '{"type":"a-later-message"}'])(
       'ignores a message without a payment: %s',
       (message) => {

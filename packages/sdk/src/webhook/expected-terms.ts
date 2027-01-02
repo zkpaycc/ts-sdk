@@ -1,13 +1,13 @@
-import { AddressError } from '@zkpay/core';
+import { KNOWN_ADDRESS_FAMILIES, parseChainAddress } from '@zkpay/chains/addresses';
+import { AddressError, type AnyFamilyAdapter } from '@zkpay/core';
+import { assertOptions, type OptionNames } from '@zkpay/core/adapter-internal';
 import { bytesEqual } from '@zkpay/core/bytes';
 import type { RegistryClient } from '@zkpay/registry';
-import { ADDRESS_PARSERS, addressParseOf } from '../address-format.js';
 import { toAtomicAmount, type AmountInput } from '../amounts.js';
 import type { PayerPayment } from '../api/types.js';
 import { hasSymbol, unknownAssetError } from '../assets.js';
 import { SdkConfigError, WebhookVerificationError } from '../errors.js';
 import { resolveNetwork, type NetworkInput } from '../networks.js';
-import { assertOptions, type OptionNames } from '../options.js';
 import { isSameId } from '../payment-check.js';
 
 /** A term you leave out is not checked. */
@@ -54,8 +54,29 @@ function assertTerm(name: string, isMatch: boolean): void {
   );
 }
 
-function parsesOnOtherFamily(address: string, ownFamily: string): boolean {
-  for (const [family, parse] of ADDRESS_PARSERS) {
+function buildParserMap(
+  adapters?: readonly AnyFamilyAdapter[],
+): ReadonlyMap<string, (text: string) => Uint8Array> {
+  const parsers = new Map<string, (text: string) => Uint8Array>();
+  for (const family of KNOWN_ADDRESS_FAMILIES) {
+    parsers.set(family, (text) => {
+      const parsed = parseChainAddress(family, text);
+      if (parsed === undefined) throw new Error(`Missing parser for ${family}`);
+      return parsed;
+    });
+  }
+  for (const adapter of adapters ?? []) {
+    parsers.set(adapter.family, (text) => adapter.parseAddress(text));
+  }
+  return parsers;
+}
+
+function parsesOnOtherFamily(
+  address: string,
+  ownFamily: string,
+  parsers: ReadonlyMap<string, (text: string) => Uint8Array>,
+): boolean {
+  for (const [family, parse] of parsers) {
     if (family === ownFamily) continue;
     try {
       parse(address);
@@ -67,13 +88,18 @@ function parsesOnOtherFamily(address: string, ownFamily: string): boolean {
   return false;
 }
 
-function assertDestination(payment: PayerPayment, expectedDestination: string): void {
+function assertDestination(
+  payment: PayerPayment,
+  expectedDestination: string,
+  adapters?: readonly AnyFamilyAdapter[],
+): void {
   if (expectedDestination === '') {
     throw new SdkConfigError('expected.destination cannot be empty');
   }
   const family = payment.network.slice(0, payment.network.indexOf(':'));
   const actualAddress = payment.destination.slice(payment.network.length + 1);
-  const parse = addressParseOf(family);
+  const parsers = buildParserMap(adapters);
+  const parse = parsers.get(family);
   if (parse === undefined) {
     throw new WebhookVerificationError(
       'body_mismatch',
@@ -84,7 +110,7 @@ function assertDestination(payment: PayerPayment, expectedDestination: string): 
   try {
     expectedBytes = parse(expectedDestination);
   } catch (err: unknown) {
-    if (err instanceof AddressError && parsesOnOtherFamily(expectedDestination, family)) {
+    if (err instanceof AddressError && parsesOnOtherFamily(expectedDestination, family, parsers)) {
       assertTerm('destination', false);
     }
     throw err;
@@ -96,6 +122,7 @@ export function assertExpectedTerms(
   payment: PayerPayment,
   expected: VerifyWebhookExpectedTerms,
   registry: RegistryClient,
+  adapters?: readonly AnyFamilyAdapter[],
 ): void {
   assertOptions('expected', expected, EXPECTED_OPTIONS);
   const { network, asset, amount, destination } = expected;
@@ -110,6 +137,6 @@ export function assertExpectedTerms(
     assertTerm('amount', payment.amount === toAtomicAmount(amount).toString());
   }
   if (destination !== undefined) {
-    assertDestination(payment, destination);
+    assertDestination(payment, destination, adapters);
   }
 }

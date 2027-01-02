@@ -1,7 +1,7 @@
+import { formatChainAddress } from '@zkpay/chains/addresses';
 import { decodeId, digest, digestHex, paymentRef } from '@zkpay/core';
 import { NETWORKS } from '@zkpay/registry';
 import type { PaymentSettlement, PaymentTransfer, PayerPayment } from '../api/types.js';
-import { formatEip55Address } from '../evm/address.js';
 import type { WebhookEvent } from '../webhook/event.js';
 
 export interface Scene {
@@ -25,7 +25,9 @@ export function toUtcTime(seconds: number): string {
 }
 
 function toAccount(address: Uint8Array): string {
-  return `${NETWORK}:${formatEip55Address(address)}`;
+  const formatted = formatChainAddress('eip155', address);
+  if (formatted === undefined) throw new Error('eip155 formatter missing');
+  return `${NETWORK}:${formatted}`;
 }
 
 export function toPaidPayment(id: string, depositAddress: string, time: string): PayerPayment {

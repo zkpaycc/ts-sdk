@@ -1,3 +1,5 @@
+import { toleranceFloor } from '@zkpay/core';
+
 const PAID_STATUSES: ReadonlySet<string | undefined> = new Set([
   'paid',
   'paid_within_tolerance',
@@ -25,9 +27,7 @@ export function isDetectedInFull(payment: {
   if (payment.kind !== 'single' || payment.amount === null || payment.amount === undefined) {
     return false;
   }
-  const asked = BigInt(payment.amount);
-  const toleranceBps = BigInt(payment.tolerance_bps ?? 0);
-  const lowest = asked - (asked * toleranceBps) / 10_000n;
+  const lowest = toleranceFloor(BigInt(payment.amount), payment.tolerance_bps ?? 0);
   const confirmed = BigInt(payment.received?.confirmed ?? '0');
   const pending = BigInt(payment.received?.pending ?? '0');
   return confirmed + pending >= lowest;

@@ -60,7 +60,7 @@ export function findUndeclaredImports(sdkDir: string): string[] {
   return Object.entries(exports).flatMap(([name, target]) => {
     const file = path.join(sdkDir, target.default);
     if (!existsSync(file)) return [`${packageName}: "${name}" is not built`];
-    const chainLibrary = packageName === '@zkpay/sdk' ? CHAIN_LIBRARIES[name] : undefined;
+    const chainLibrary = packageName === '@zkpay/chains' ? CHAIN_LIBRARIES[name] : undefined;
     const isDeclared = (library: string): boolean =>
       library === chainLibrary || Object.hasOwn(dependencies, library);
     const types = listTypeImports(path.resolve(sdkDir, target.types));

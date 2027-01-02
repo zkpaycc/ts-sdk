@@ -11,12 +11,12 @@ import type { SweepOutcome, UnsignedSweep } from '@zkpay/core';
 import {
   SOLANA_MAX_SUPPORTED_TRANSACTION_VERSION,
   type FetchSolanaReader,
-} from '@zkpay/sdk/solana';
+} from '@zkpay/chains/solana';
 import {
   readSweepOutcome,
   toTransactionMessage,
   type SolanaTransactionLifetime,
-} from '@zkpay/sdk/solana/sweep';
+} from '@zkpay/chains/solana/sweep';
 import type { SignedTransaction, TransactionStatus } from '../../broadcast.js';
 
 type Request = FetchSolanaReader['request'];

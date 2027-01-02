@@ -5,6 +5,9 @@ import { familyRules } from './id/families/index.js';
 import { MAX_PAYLOAD_BYTES } from './id/payload.js';
 import type { DecodedId } from './id/types.js';
 
+export { sendRequest, type HttpAnswer, type HttpOptions } from './http.js';
+export { isRecord, parseJson } from './json.js';
+export { assertKnownOptions, assertOptions, type OptionNames } from './options.js';
 export { parseRpcEndpoint, type RpcEndpoint } from './rpc-endpoint.js';
 
 const verifiedAnchors = new WeakSet<object>();

@@ -1,3 +1,4 @@
+import { DEFAULT_LAUNCH_ADAPTERS } from '@zkpay/chains';
 import {
   UnsupportedFamilyError,
   createAdapterSet,
@@ -11,19 +12,22 @@ import {
   type RegistryClient,
   type Snapshot,
 } from '@zkpay/registry';
-import { eip155Adapter } from './evm/index.js';
-import { solanaAdapter } from './solana/index.js';
-import { suiAdapter } from './sui/index.js';
 
-export const DEFAULT_LAUNCH_ADAPTERS: readonly AnyFamilyAdapter[] = Object.freeze([
-  eip155Adapter,
-  solanaAdapter,
-  suiAdapter,
-]);
+export { DEFAULT_LAUNCH_ADAPTERS };
 
 export interface Chains {
   readonly registry: RegistryClient;
   readonly adapters: AdapterSet;
+}
+
+export function mergeAdapters(
+  extra: readonly AnyFamilyAdapter[] = [],
+): readonly AnyFamilyAdapter[] {
+  if (extra.length === 0) return DEFAULT_LAUNCH_ADAPTERS;
+  const byCode = new Map(
+    [...DEFAULT_LAUNCH_ADAPTERS, ...extra].map((adapter) => [adapter.code, adapter]),
+  );
+  return [...byCode.values()];
 }
 
 export function createChains(

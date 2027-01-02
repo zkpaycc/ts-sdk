@@ -2,9 +2,9 @@ import { decodeId, digest, type AnchorCheck, type AnyFamilyAdapter } from '@zkpa
 import { bytesToHex } from '@zkpay/core/bytes';
 import { describe, expect, it } from 'vitest';
 import { readVectorSuite } from '../../../../tools/spec-vectors.js';
-import { eip155Adapter } from '../../src/evm/index.js';
-import { solanaAdapter } from '../../src/solana/index.js';
-import { suiAdapter } from '../../src/sui/index.js';
+import { eip155Adapter } from '@zkpay/chains/evm';
+import { solanaAdapter } from '@zkpay/chains/solana';
+import { suiAdapter } from '@zkpay/chains/sui';
 import { replaySolana, replaySui, type ChainRead } from './recorded-chain.js';
 
 interface DepositVector {

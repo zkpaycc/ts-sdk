@@ -11,6 +11,7 @@ import {
   type Term,
   type VerifiedAnchor,
 } from '@zkpay/core';
+import { assertOptions, type OptionNames } from '@zkpay/core/adapter-internal';
 import { encodeMinimalUint } from '@zkpay/core/bytes';
 import { DEFAULT_ENDPOINTS, type Snapshot } from '@zkpay/registry';
 import { toAtomicAmount, type AmountInput } from './amounts.js';
@@ -18,7 +19,6 @@ import { anchorForNewPayment } from './anchors.js';
 import { resolveAsset, type AssetInput } from './assets.js';
 import { adapterOn, createChains, type Chains } from './chains.js';
 import { resolveNetwork, type NetworkInput } from './networks.js';
-import { assertOptions, type OptionNames } from './options.js';
 import { toUnixSeconds } from './quote-expiry.js';
 import { parseBaseUrl } from './urls.js';
 

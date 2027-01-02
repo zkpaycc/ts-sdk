@@ -14,9 +14,9 @@ import {
   createSolanaRpcReader,
   schemeConstants,
   type SolanaTokenProgramKind,
-} from '@zkpay/sdk/solana';
+} from '@zkpay/chains/solana';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SolanaCluster } from '../../../../sdk/test/solana/cluster.js';
+import { SolanaCluster } from '../../../../chains/test/solana/cluster.js';
 import {
   readTokenAmount,
   writeAccount,
@@ -24,7 +24,7 @@ import {
   writeToken2022Mint,
   writeTokenAccount,
   type TokenAccountFields,
-} from '../../../../sdk/test/solana/litesvm-accounts.js';
+} from '../../../../chains/test/solana/litesvm-accounts.js';
 import {
   MERCHANT,
   SOL,
@@ -33,7 +33,7 @@ import {
   makeSolanaPayment,
   tokenAccountOf,
   tokenAsset,
-} from '../../../../sdk/test/solana/payment.js';
+} from '../../../../chains/test/solana/payment.js';
 import { runCli, type Person } from '../../../test/io.js';
 import { makeSolanaWallet } from '../../../test/solana-wallet.js';
 

@@ -1,0 +1,102 @@
+{
+  "name": "@zkpay/chains",
+  "version": "2.14.0",
+  "description": "Chain adapters, readers, payment builders, sweepers, and pure-JS chain helpers for zkpay.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zkpaycc/ts-sdk.git",
+    "directory": "packages/chains"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./addresses": {
+      "types": "./dist/addresses.d.ts",
+      "default": "./dist/addresses.js"
+    },
+    "./evm": {
+      "types": "./dist/evm/index.d.ts",
+      "default": "./dist/evm/index.js"
+    },
+    "./evm/pay": {
+      "types": "./dist/evm/pay.d.ts",
+      "default": "./dist/evm/pay.js"
+    },
+    "./evm/sweep": {
+      "types": "./dist/evm/sweep.d.ts",
+      "default": "./dist/evm/sweep.js"
+    },
+    "./solana": {
+      "types": "./dist/solana/index.d.ts",
+      "default": "./dist/solana/index.js"
+    },
+    "./solana/pay": {
+      "types": "./dist/solana/pay.d.ts",
+      "default": "./dist/solana/pay.js"
+    },
+    "./solana/sweep": {
+      "types": "./dist/solana/sweep.d.ts",
+      "default": "./dist/solana/sweep.js"
+    },
+    "./sui": {
+      "types": "./dist/sui/index.d.ts",
+      "default": "./dist/sui/index.js"
+    },
+    "./sui/pay": {
+      "types": "./dist/sui/pay.d.ts",
+      "default": "./dist/sui/pay.js"
+    },
+    "./sui/sweep": {
+      "types": "./dist/sui/sweep.d.ts",
+      "default": "./dist/sui/sweep.js"
+    },
+    "./sui/grpc": {
+      "types": "./dist/sui/grpc.d.ts",
+      "default": "./dist/sui/grpc.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "test:anvil": "vitest run --root ../.. --dir . .anvil.test.ts",
+    "test:localnet": "vitest run --root ../.. --dir . .localnet.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@zkpay/core": "workspace:^",
+    "@zkpay/registry": "workspace:^"
+  },
+  "peerDependencies": {
+    "@mysten/sui": "^3.2.0",
+    "@solana/kit": "^8.6.0",
+    "viem": "^2.58.14"
+  },
+  "peerDependenciesMeta": {
+    "@mysten/sui": {
+      "optional": true
+    },
+    "@solana/kit": {
+      "optional": true
+    },
+    "viem": {
+      "optional": true
+    }
+  }
+}

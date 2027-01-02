@@ -1,11 +1,11 @@
 import { encodeId } from '@zkpay/core';
 import { getSnapshot } from '@zkpay/registry';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { startEvmNode } from '../test/evm/fake-node.js';
-import { makeEvmId } from '../test/evm/payment.js';
+import { startEvmNode } from '../../chains/test/evm/fake-node.js';
+import { makeEvmId } from '../../chains/test/evm/payment.js';
 import type { JsonRpcServer } from '../test/json-rpc-server.js';
 import { WALLETS, withAnvil } from '../test/merchant.js';
-import { SolanaCluster } from '../test/solana/cluster.js';
+import { SolanaCluster } from '../../chains/test/solana/cluster.js';
 import { createZkpay, type AssetInput, type ReadDepositResult, type ZkpayClient } from './index.js';
 
 const USDC = 'eip155:84532/erc20:0x036cbd53842c5426634e7929541ec2318f3dcf7e';

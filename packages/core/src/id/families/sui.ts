@@ -5,7 +5,7 @@ import {
   nonZeroOfLength,
   ofLength,
   type FamilyRules,
-  type SuiNetworkRefMap,
+  type NetworkRefMap,
 } from './rules.js';
 
 const NATIVE_COIN_TYPE = `0x${'2'.padStart(64, '0')}::sui::SUI`;
@@ -15,13 +15,13 @@ function isTokenType(asset: Uint8Array): boolean {
   return coinType !== NATIVE_COIN_TYPE && isCanonicalSuiStructTag(coinType);
 }
 
-function toCaip2(networkRef: Uint8Array, suiRefMap: SuiNetworkRefMap = {}): string | undefined {
+function toCaip2(networkRef: Uint8Array, refMap: NetworkRefMap = {}): string | undefined {
   const identifier = bytesToHex(networkRef);
-  return suiRefMap[identifier] ?? suiRefMap[`0x${identifier}`];
+  return refMap[identifier] ?? refMap[`0x${identifier}`];
 }
 
-function fromCaip2(reference: string, suiRefMap: SuiNetworkRefMap = {}): Uint8Array | undefined {
-  const entry = Object.entries(suiRefMap).find(([, caip2]) => caip2 === `sui:${reference}`);
+function fromCaip2(reference: string, refMap: NetworkRefMap = {}): Uint8Array | undefined {
+  const entry = Object.entries(refMap).find(([, caip2]) => caip2 === `sui:${reference}`);
   return entry === undefined ? undefined : hexToBytes(entry[0]);
 }
 

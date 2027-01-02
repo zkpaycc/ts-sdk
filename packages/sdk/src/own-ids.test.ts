@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { FOREIGN_WALLET, WALLETS, withStatus } from '../test/merchant.js';
 import { DestinationMismatchError, SdkConfigError, createZkpay, type ZkpayConfig } from './index.js';
 import { anchorFromRegistry, mintId } from './mint.js';
-import { deriveSuiRegistryId } from './sui/deposit.js';
+import { deriveSuiRegistryId } from '@zkpay/chains/sui';
 
 type Fields = DecodedId['fields'];
 
